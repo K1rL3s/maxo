@@ -10,6 +10,7 @@ from maxo.enums import ChatType
 from maxo.fsm.state import State
 from maxo.types import Message, MessageBody, MessageCreated, Recipient, User
 from tests.constants import NOW
+from tests.factories import make_user as _make_user
 
 WidgetData = dict[str, dict[Any, Any] | list[Any] | int | str | float | None]
 
@@ -43,12 +44,7 @@ async def wait_for_messages(
 
 
 def make_user(user_id: int = 1) -> User:
-    return User(
-        user_id=user_id,
-        is_bot=False,
-        first_name="U",
-        last_activity_time=NOW,
-    )
+    return _make_user(user_id=user_id, first_name="U")
 
 
 def make_message_created(text: str = "hi") -> MessageCreated:
