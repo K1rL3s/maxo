@@ -1,17 +1,15 @@
 from maxo.enums import ChatType
 from maxo.types import Callback, Message, MessageBody, Recipient, User
 from tests.constants import NOW
+from tests.factories import make_user as _make_user
 
 
 def make_user() -> User:
-    return User(
-        user_id=1,
+    return _make_user(
         first_name="Alice",
         last_name="Tester",
         name="Alice T.",
         username="alice",
-        is_bot=False,
-        last_activity_time=NOW,
     )
 
 
