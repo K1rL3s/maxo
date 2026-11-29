@@ -19,7 +19,6 @@ from maxo.types import (
     MessageCreated,
     Recipient,
     UpdateContext,
-    User,
 )
 from maxo.utils.chat_action import (
     DEFAULT_INITIAL_SLEEP,
@@ -28,7 +27,7 @@ from maxo.utils.chat_action import (
     ChatActionSender,
 )
 from tests.constants import NOW
-from tests.factories import make_flagged_handler
+from tests.factories import make_flagged_handler, make_user
 
 CHAT_ID = 42
 
@@ -39,23 +38,9 @@ def make_update(chat_id: int | None = CHAT_ID) -> MessageCreated:
             body=MessageBody(mid="test", seq=1, text="hello"),
             recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=chat_id),
             timestamp=NOW,
-            sender=User(
-                user_id=1,
-                first_name="Test",
-                is_bot=False,
-                last_activity_time=NOW,
-            ),
+            sender=make_user(),
         ),
         timestamp=NOW,
-    )
-
-
-def make_user() -> User:
-    return User(
-        user_id=1,
-        first_name="Test",
-        is_bot=False,
-        last_activity_time=NOW,
     )
 
 
