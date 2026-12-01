@@ -67,6 +67,22 @@ class Dispatcher(Router):
                 FSMContextMiddleware(storage, events_isolation),
             )
 
+    def __getitem__(self, key: str) -> Any:
+        """Как в aiogram: dp["key"] вместо dp.workflow_data["key"]."""
+        return self.workflow_data[key]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        """Как в aiogram: dp["key"] = value вместо dp.workflow_data["key"] = value."""
+        self.workflow_data[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        """Как в aiogram: del dp["key"] вместо del dp.workflow_data["key"]."""
+        del self.workflow_data[key]
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Как в aiogram: dp.get("key") вместо dp.workflow_data.get("key")."""
+        return self.workflow_data.get(key, default)
+
     async def start_polling(
         self,
         bot: Bot,
