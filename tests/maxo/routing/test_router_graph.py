@@ -82,13 +82,7 @@ def test_validate_router_graph_rejects_deep_cycle() -> None:
 
 
 def test_validate_router_graph_cycle_includes_closing_router() -> None:
-    """CycleRoutersError should include the router that closes the cycle.
-
-    Regression test for #291: without the closing router appended, the
-    rendered diagram's arrow never closes on the node that actually forms
-    the cycle, and `.routers` silently drops the router the caller most
-    needs to see.
-    """
+    """Regression test for #291."""
     router = Router("root")
     child = Router("child")
 
