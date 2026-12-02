@@ -11,7 +11,7 @@ Bot
     bot = Bot("TOKEN")
 
     # Загрузить информацию о боте и закрыть сессию на выходе
-    async with Bot("TOKEN") as bot:
+    async with bot:
         print((await bot.me()).username)
 
 HTTP-сессия создаётся лениво при первом запросе и закрывается в ``bot.close()``.
@@ -87,6 +87,7 @@ HTTP-клиент
 Все исключения - в ``maxo.errors``, общий предок - ``MaxoError``.
 
 - ``MaxBotApiError`` - API ответил ошибкой. Подкласс выбирается по HTTP-статусу (``MaxBotBadRequestError``, ``MaxBotNotFoundError``, ``MaxBotServerError`` и т.д.), сам статус - в ``status_code``, разобранное тело - в ``code``, ``error``, ``message``, исходное - в ``raw_data``. Ответ ``200`` с ``success: false`` или ``error_code`` в теле тоже даёт ``MaxBotBadRequestError``.
+  Исключение - ``AddMembers``, который возвращает частичный результат при ``success: false``.
 - ``adaptix.load_error.LoadError`` - ответ не разобрался в модель maxo. Пробрасывается как есть, вместе с путём до поля.
 - ``MaxBotNetworkError`` (и ``MaxBotTimeoutError``) - запрос не дошёл, повтор может помочь. ``MaxBotRequestError`` - запрос не собрать или не отправить (кривой URL и т.п.), повтор не поможет.
 

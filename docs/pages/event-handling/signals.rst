@@ -66,7 +66,7 @@
 
     @dispatcher.after_startup()
     async def on_startup(bot: Bot) -> None:
-        info = await bot.me()  # при первом вызове запросит API, дальше из кэша
+        info = await bot.me()  # данные уже загружены при запуске
         print(f"Бот @{info.username} запущен!")
 
     @dispatcher.before_shutdown()

@@ -18,11 +18,10 @@ from maxo.types import Updates
 
 class WebhookEngine(ABC):
     """
-    Base webhook engine for processing Telegram bot updates.
+    Базовый движок вебхуков MAX.
 
-    Handles incoming webhook requests, bot resolution, security checks,
-    routing, and dispatching updates to the maxo dispatcher. Supports
-    both synchronous and background processing.
+    По запросу находит бота, проверяет запрос и передаёт апдейт в Dispatcher.
+    Апдейты можно обрабатывать сразу или в фоне
     """
 
     def __init__(
@@ -58,7 +57,6 @@ class WebhookEngine(ABC):
         raise NotImplementedError
 
     def _build_workflow_data(self, app: Any, **kwargs: Any) -> dict[str, Any]:
-        """Build workflow data for startup/shutdown events."""
         return {
             "app": app,
             "webhook_engine": self,
@@ -129,7 +127,7 @@ class WebhookEngine(ABC):
         result = await self.dispatcher.feed_max_update(
             bot=bot,
             update=update,
-        )  # **self.data
+        )
         if isinstance(result, MaxoMethod):
             await self._answer(bot=bot, method=result)
 

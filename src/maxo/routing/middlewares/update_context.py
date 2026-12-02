@@ -28,7 +28,6 @@ from maxo.types.user_added_to_chat import UserAddedToChat
 from maxo.types.user_removed_from_chat import UserRemovedFromChat
 
 
-# Самодельный объект
 class UpdateContext(MaxoType):
     """
     Контекст апдейта.
@@ -52,8 +51,8 @@ UPDATE_CONTEXT_KEY: Final = "update_context"
 EVENT_FROM_USER_KEY: Final = "event_from_user"
 EVENT_CHAT_KEY: Final = "event_chat"
 
-# Подражание aiogram
-EVENT_CONTEXT_KEY: Final = "event_context"  # same as UPDATE_CONTEXT_KEY
+# Совместимость с aiogram: оба ключа ведут к одному контексту.
+EVENT_CONTEXT_KEY: Final = "event_context"
 
 
 class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):

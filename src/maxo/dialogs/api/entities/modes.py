@@ -3,28 +3,25 @@ from enum import Enum
 
 class ShowMode(Enum):
     """
-    Modes of show dialog message when new update handled.
+    Как показывать сообщение диалога после апдейта.
 
-    **AUTO**:
-        default show mode.
+    **AUTO**
+        Режим по умолчанию. Выбирает ``SEND``, если пришло новое сообщение
+        в личном чате и диалог открыт в стеке по умолчанию. Иначе выбирает ``EDIT``
 
-        Uses `SEND mode` when new message from user handled or `EDIT mode`
-        when any other updated handled.
+    **EDIT**
+        Редактирует сообщение диалога. Если редактировать ещё нечего,
+        отправляет новое
 
-    **EDIT**:
-        edit dialog message
+    **SEND**
+        Отправляет новое сообщение диалога
 
-    **SEND**:
-        send new dialog message
+    **DELETE_AND_SEND**
+        Удаляет предыдущее сообщение и отправляет новое. Если API отвечает,
+        что сообщение удалить нельзя, снимает с него клавиатуру
 
-    **DELETE_AND_SEND**:
-        delete and send new dialog message
-
-        `Attention`: Telegram's restrictions will prevent the deletion of the
-        message when more than 2 days has elapsed.
-
-    **NO_UPDATE**:
-        will not update and rerender the dialog message
+    **NO_UPDATE**
+        Пропускает отрисовку, оставляя сообщение диалога как есть
     """
 
     AUTO = "auto"
@@ -36,27 +33,17 @@ class ShowMode(Enum):
 
 class StartMode(Enum):
     """
-    Modes of starting a new dialog.
+    В каком стеке запустить диалог.
 
-    **NORMAL**:
-        default start mode.
+    **NORMAL**
+        По умолчанию открывает диалог в текущем стеке
 
-        This mode continues from the current state without resetting or
-        creating a new stack.
+    **RESET_STACK**
+        Очищает текущий стек и открывает диалог в нём
 
-    **RESET_STACK**:
-        reset the current stack.
-
-        This mode clears the existing stack and starts fresh. It is used when
-        the existing stack needs to be discarded and a new operation stack
-        is required.
-
-    **NEW_STACK**:
-        start with a new stack.
-
-        This mode initiates a new stack while retaining the old one, useful
-        when a new sequence of operations is to be started alongside the
-        current one.
+    **NEW_STACK**
+        Открывает диалог в новом стеке и сохраняет текущий. Подходит, когда
+        пользователь должен иметь возможность продолжить работу в обоих стеках
     """
 
     NORMAL = "NORMAL"

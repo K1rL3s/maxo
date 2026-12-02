@@ -126,11 +126,12 @@ async def main() -> None:
     key_builder = DefaultKeyBuilder(prefix="fsm", separator=":", with_bot_id=False)
     storage = RedisStorage.from_url(url=redis_url, key_builder=key_builder)
     event_isolation = storage.create_isolation()
+    # Общим состоянием MAX и Telegram управляет SharedFSMContextMiddleware.
     dp = Dispatcher(
-        key_builder=None,  # because use custom FSM
-        storage=None,  # because use custom FSM
-        events_isolation=None,  # because use custom FSM
-        disable_fsm=True,  # because use custom FSM
+        key_builder=None,
+        storage=None,
+        events_isolation=None,
+        disable_fsm=True,
         workflow_data={"user_repo": user_repo},
     )
     dp.update.middleware.outer(CurrentUserMiddleware())

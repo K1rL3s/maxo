@@ -179,19 +179,17 @@ class Dialog(Router, DialogProtocol):
         dialog_manager: DialogManager,
     ) -> bool:
         if not dialog_manager.has_context():
-            # nothing to show
             return False
         if dialog_manager.current_context() != old_context:
-            # dialog switched, so it is already refreshed
+            # При смене диалога новое окно уже показано.
             return False
         if processed:
-            # something happened
             return True
         update_context: UpdateContext = dialog_manager.middleware_data[
             UPDATE_CONTEXT_KEY
         ]
         if update_context.chat_type == ChatType.DIALOG:  # noqa: SIM103
-            # for private chats we can ensure dialog is visible
+            # В личном чате можно снова показать окно, даже если ввод не обработан.
             return True
         return False
 

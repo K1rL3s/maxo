@@ -96,11 +96,11 @@ def test_zero_arg_super(class_: type[_Greeter], greeting: str) -> None:
 def test_class_cell_is_filled_before_dataclass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Python 3.14.0-3.14.4 `dataclass` crashes on an empty `__class__` cell;
-    # newer patches don't, so check the cell directly.
+    # В Python 3.14.0-3.14.4 dataclass падает на пустой ячейке __class__.
+    # Проверяем саму ячейку, чтобы тест ловил регрессию и в новых версиях.
     wrapped: list[type] = []
 
-    def spy(**kwargs: Any) -> Callable[[type], type]:  # Any: dataclass kwargs
+    def spy(**kwargs: Any) -> Callable[[type], type]:  # Any: параметры dataclass
         def wrap(class_: type) -> type:
             greet = vars(class_)["greet"]
             cell = greet.__closure__[greet.__code__.co_freevars.index("__class__")]

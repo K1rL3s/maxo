@@ -64,13 +64,11 @@ Based on реверс-инженере генерируемых ссылок н�
 
 def id_to_message_url(sequence_id: int, chat_id: int) -> str:
     """Преобразует числовой ID сообщения в ссылку на сообщение."""
-    # Преобразуем число в 8 байт в формате big-endian
     bytes_data = sequence_id.to_bytes(_MESSAGE_ID_BYTE_LENGTH, byteorder="big")
 
-    # Кодируем в base64
     base64_std = base64.b64encode(bytes_data).decode("ascii")
 
-    # Делаем URL-safe: удаляем padding и заменяем символы
+    # В ссылках MAX идентификатор записан в URL-safe base64 без padding.
     base64_url = base64_std.rstrip("=").replace("+", "-").replace("/", "_")
 
     return create_max_http_link("c", str(chat_id), base64_url)
@@ -84,19 +82,16 @@ def url_to_message_id(url: str) -> int:
         ValueError: Если URL не содержит корректный идентификатор сообщения.
     """
     try:
-        # Извлекаем последнюю часть пути URL (без query и fragment)
         path = urlsplit(url).path
         base64_url = path.rstrip("/").rsplit("/", 1)[-1]
 
-        # Восстанавливаем стандартный base64
         base64_std = base64_url.replace("-", "+").replace("_", "/")
 
-        # Восстанавливаем padding
         padding = (4 - len(base64_std) % 4) % 4
         if padding:
             base64_std += "=" * padding
 
-        # Декодируем, отклоняя мусорные символы вместо их молчаливого пропуска
+        # Без validate=True декодер пропускает посторонние символы.
         bytes_data = base64.b64decode(base64_std, validate=True)
     except (binascii.Error, ValueError) as error:
         raise ValueError(f"Invalid message URL: {url!r}") from error

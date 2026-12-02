@@ -104,8 +104,9 @@ select_window = Window(
     List(
         field=Format("+ {item.emoji} {item.name} - {item.id}"),
         items=FRUITS_KEY,
-        # Alternatives:
+        # Вложенный список в любом из этих виджетов можно взять так:
         # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
+        # Или через F из magic_filter:
         # items=F[OTHER_KEY][FRUITS_KEY],
     ),
     Column(
@@ -113,9 +114,6 @@ select_window = Window(
             text=Format("{item.emoji} {item.name} ({item.id})"),
             id="sel",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
             on_click=on_item_selected,
         ),
@@ -133,9 +131,6 @@ radio_window = Window(
             unchecked_text=Format("⚪️ {item.emoji} {item.name}"),
             id="radio",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
         ),
     ),
@@ -152,9 +147,6 @@ multiselect_window = Window(
             unchecked_text=Format("{item.emoji} {item.name}"),
             id="multi",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
         ),
     ),

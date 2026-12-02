@@ -4,32 +4,22 @@ from enum import Enum
 class LaunchMode(Enum):
     """
 
-    Modes of launching new dialog.
+    Режимы запуска диалога в стеке.
 
-    **ROOT**:
-        dialogs will be always a root dialog in stack.
+    **ROOT**
+        Очищает стек и делает диалог первым в нём. Подходит для главного меню,
+        к которому нужно вернуться из любой точки
 
-        Starting such dialogs will automatically reset stack.
+    **EXCLUSIVE**
+        Очищает стек и держит в нём только этот диалог. Поверх него нельзя
+        запустить другой диалог. Так можно показать обязательный баннер
 
-        Example: main menu
+    **SINGLE_TOP**
+        При повторном запуске заменяет верхний диалог, если это тот же диалог.
+        Например, открытие другой карточки товара заменит текущую карточку
 
-    **EXCLUSIVE**:
-        dialogs can be only a single dialog in stack.
-
-        Starting such dialogs will automatically reset stack.
-        Starting other dialogs on top of them is forbidden
-
-        Example: banners
-
-    **SINGLE_TOP**:
-        dialogs will not be repeated on top of stack.
-
-        Starting the same dialog right on top of it will just replace it.
-
-        Example: product page
-
-    **STANDARD**:
-        dialogs have no limitations themselves
+    **STANDARD**
+        Добавляет диалог в стек без дополнительных ограничений
     """
 
     STANDARD = "standard"

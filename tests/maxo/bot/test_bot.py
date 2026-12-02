@@ -115,7 +115,7 @@ async def test_bot_call_method(mock_bot: Bot, mock_client: AsyncMock) -> None:
 async def test_close_before_first_request_is_noop(bot: Bot) -> None:
     await bot.close()
 
-    assert bot._client is None  # nothing was created, nothing to close
+    assert bot._client is None
 
 
 async def test_close_twice_is_noop(mock_bot: Bot, mock_client: AsyncMock) -> None:
@@ -131,7 +131,6 @@ async def test_client_access_never_hits_network(
     mock_bot: Bot,
     mock_client: AsyncMock,
 ) -> None:
-    """Accessing `.client` repeatedly must not touch the network at all."""
     assert mock_bot.client is mock_client
     assert mock_bot.client is mock_client
 
@@ -177,7 +176,7 @@ async def test_concurrent_me_calls_api_once(
     bot_info: BotInfo,
 ) -> None:
     async def slow_info(*_: object, **__: object) -> BotInfo:
-        await asyncio.sleep(0)  # let the other tasks reach the lock
+        await asyncio.sleep(0)  # Даём остальным задачам дойти до блокировки.
         return bot_info
 
     mock_client.call_method.side_effect = slow_info
@@ -328,8 +327,6 @@ async def test_get_my_info_always_hits_network(
     mock_client: AsyncMock,
     bot_info: BotInfo,
 ) -> None:
-    """Unlike `start()`, repeated `get_my_info()` calls must not be cached —
-    it's the "give me fresh data now" escape hatch."""
     mock_client.call_method.return_value = bot_info
 
     await mock_bot.get_my_info()

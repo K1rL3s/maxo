@@ -375,8 +375,6 @@ class TestPayload:
         ],
     )
     def test_unpack_optional_wo_default(self, hint: Any) -> None:
-        """Test Payload without default optional."""
-
         class TgData(Payload, prefix="tg"):
             chat_id: int
             thread_id: hint
@@ -384,8 +382,6 @@ class TestPayload:
         assert TgData.unpack("tg:123:") == TgData(chat_id=123, thread_id=None)
 
     def test_unpack_optional_wo_default_union_type(self) -> None:
-        """Test Payload without default optional."""
-
         class TgData(Payload, prefix="tg"):
             chat_id: int
             thread_id: int | None
