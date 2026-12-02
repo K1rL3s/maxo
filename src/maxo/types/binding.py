@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 @cache
-def _field_classes(class_: type) -> dict[str, tuple[type, ...]]:
+def _field_classes(class_: type) -> dict[str, tuple[type | typing.TypeVar, ...]]:
     if not dataclasses.is_dataclass(class_):
         return {}
 
@@ -25,13 +25,13 @@ def _field_classes(class_: type) -> dict[str, tuple[type, ...]]:
                 exec_type_checking(sys.modules[module_name])
         hints = typing.get_type_hints(class_)
 
-    result: dict[str, tuple[type, ...]] = {}
+    result: dict[str, tuple[type | typing.TypeVar, ...]] = {}
     for field in dataclasses.fields(class_):
-        classes: list[type] = []
+        classes: list[type | typing.TypeVar] = []
         stack = [hints[field.name]]
         while stack:
             value = stack.pop()
-            if isinstance(value, type):
+            if isinstance(value, (type, typing.TypeVar)):
                 classes.append(value)
             else:
                 stack.extend(typing.get_args(value))
@@ -40,17 +40,20 @@ def _field_classes(class_: type) -> dict[str, tuple[type, ...]]:
 
 
 @cache
-def _leads_to_facade(class_: Any) -> bool:
-    stack = [class_]
-    seen: set[Any] = set()
+def _leads_to_facade(class_: type | typing.TypeVar) -> bool:
+    stack: list[type | typing.TypeVar] = [class_]
+    seen: set[type] = set()
     while stack:
         current = stack.pop()
+        if isinstance(current, typing.TypeVar):
+            return True
         if issubclass(current, FacadeMaxoType):
             return True
         if current in seen:
             continue
         seen.add(current)
-        for classes in _field_classes(current).values():
+        fields = _field_classes(current)  # type: ignore[arg-type]
+        for classes in fields.values():
             stack.extend(classes)
     return False
 

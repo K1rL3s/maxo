@@ -9,6 +9,7 @@ from maxo.bot.methods import AnswerOnCallback, EditMessage, GetMyInfo, SendMessa
 from maxo.bot.warming_up import _LOADED_HINTS, _METHODS
 from maxo.enums import TextFormat
 from maxo.omit import is_defined, is_omitted
+from maxo.routing.events import ErrorEvent, MaxoUpdate
 from maxo.serialization import get_retort
 from maxo.types import (
     Attachments,
@@ -149,6 +150,18 @@ def test_bind_reaches_whole_tree_from_root() -> None:
 
     update.as_(None)
     assert update.message._bot is None
+
+
+def test_error_event_binds_and_unbinds_nested_update() -> None:
+    bot = make_bot()
+    update = get_retort().load(UPDATE, MessageCreated)
+    error = ErrorEvent(exception=ValueError(), update=MaxoUpdate(update=update))
+
+    error.as_(bot)
+    assert error.bot is update.bot is update.message.bot is bot
+
+    error.as_(None)
+    assert error._bot is update._bot is update.message._bot is None
 
 
 def test_bind_descends_into_dict_values() -> None:
