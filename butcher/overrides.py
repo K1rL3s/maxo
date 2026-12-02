@@ -360,6 +360,7 @@ TYPES_EXTRA_EXPORTS: tuple[ExtraExport, ...] = (
             "MaxoType",
         ),
     ),
+    ExtraExport(module="binding", names=("bind_bot",)),
     ExtraExport(
         module="clear_subscriptions_result",
         names=("ClearSubscriptionsResult",),

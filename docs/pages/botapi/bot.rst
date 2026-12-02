@@ -46,8 +46,13 @@ HTTP-клиент
         connector=TCPConnector(ssl=build_ssl_context()),
         proxy="http://proxy:3128",
         timeout=ClientTimeout(total=60),
+        raise_for_status=False,
     )
     bot = Bot("TOKEN", client=default_client(session=session))
+
+При передаче своей сессии используйте ``raise_for_status=False``, чтобы maxo
+мог разобрать ответ API. Например, HTTP 429 преобразуется в
+``MaxBotTooManyRequestsError``.
 
 Сериализация, разбор ответов и базовый URL берутся из клиента. Если собираете клиент сами, передайте ``get_retort()`` в ``request_dumper`` и ``response_loader`` и ``base_url=maxo.bot.client.BASE_URL``.
 

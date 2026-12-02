@@ -1,24 +1,55 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from inspect import Parameter, signature
 from typing import Any
 
 import pytest
 
 from maxo.errors import AttributeIsEmptyError
-from maxo.types import base
+from maxo.types import (
+    BotAddedToChat,
+    CommentCreated,
+    MessageCallback,
+    MessageCreated,
+    base,
+)
 from maxo.types.base import FacadeMaxoType, MaxoType
 
 
-def test_facade_property_cannot_become_field_default() -> None:
-    class Facade:
-        @property
-        def chat_id(self) -> int:
-            return 0
+@pytest.mark.parametrize(
+    ("model", "field_name"),
+    [
+        (BotAddedToChat, "chat_id"),
+        (CommentCreated, "message"),
+        (MessageCallback, "callback"),
+        (MessageCreated, "message"),
+    ],
+)
+def test_model_field_with_facade_stays_required(
+    model: type[MaxoType],
+    field_name: str,
+) -> None:
+    assert signature(model).parameters[field_name].default is Parameter.empty
 
-    with pytest.raises(TypeError, match=r"Host\.chat_id .* Facade\.chat_id"):
 
-        class Host(MaxoType, Facade):
-            chat_id: int
+def test_default_can_come_from_mixin() -> None:
+    class Mixin:
+        count = 1
+
+    class Host(MaxoType, Mixin):
+        count: int
+
+    assert signature(Host).parameters["count"].default == 1
+
+
+def test_explicit_default_overrides_mixin_attribute() -> None:
+    class Mixin:
+        count = 1
+
+    class Host(MaxoType, Mixin):
+        count: int = 2
+
+    assert Host().count == 2
 
 
 class _Greeter(MaxoType):

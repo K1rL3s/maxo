@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Self, dataclass_transform
 
@@ -33,19 +33,6 @@ class _MaxoTypeMetaClass(type):
 
         data_class: type = dataclass(slots=slots, kw_only=True)(class_)
 
-        # `dataclass` takes field defaults via `getattr`,
-        # so an attribute of a plain base would silently become one
-        plain_bases = [base for base in class_.__mro__ if not is_dataclass(base)]
-        for field_ in fields(class_):
-            for base in plain_bases:
-                if field_.name in vars(base):
-                    msg = (
-                        f"{class_.__name__}.{field_.name} gets its default from "
-                        f"{base.__name__}.{field_.name}; declare it there "
-                        "under `if TYPE_CHECKING:` only"
-                    )
-                    raise TypeError(msg)
-
         # `slots=True` returns a new class, but `super()` in its methods still
         # points to the old one. Python < 3.13.14 doesn't fix it itself.
         if classcell is not None:
@@ -58,7 +45,8 @@ class MaxoType(metaclass=_MaxoTypeMetaClass):
     База всех dataclass'ов maxo. Бота не хранит.
 
     Наследники сами становятся `@dataclass(slots=True, kw_only=True)`;
-    `class X(MaxoType, slots=False)` отключает слоты.
+    `class X(MaxoType, slots=False)` отключает слоты. Значения по умолчанию
+    определяются по правилам `dataclasses.dataclass`.
     """
 
 

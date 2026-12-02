@@ -50,6 +50,8 @@ def default_client(
 
     `ssl_context`, `limit` и `timeout` настраивают создаваемую здесь сессию,
     поэтому вместе со своей `session` они дают `TypeError`.
+    Передавайте `session` с `raise_for_status=False`, чтобы maxo мог разобрать
+    ответы API и выбросить соответствующие исключения.
     """
     from aiohttp import ClientSession, TCPConnector  # noqa: PLC0415
     from unihttp.clients.aiohttp import AiohttpAsyncClient  # noqa: PLC0415

@@ -67,6 +67,17 @@
 Реторта поле ``_bot`` не читает и не пишет: в JSON его нет ни при загрузке,
 ни при выгрузке. Сравнение ``==`` и ``repr`` его тоже не учитывают.
 
+Для выгрузки данных сообщения в формате MAX API используйте
+``get_retort().dump(message)``. Вызов ``dataclasses.asdict(message)`` пытается
+глубоко скопировать привязанного бота вместе с HTTP-клиентом и может завершиться
+с ``TypeError``.
+
+.. code-block:: python
+
+    from maxo.serialization import get_retort
+
+    data = get_retort().dump(message)
+
 Собственный тип с ботом
 -----------------------
 

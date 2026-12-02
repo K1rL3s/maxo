@@ -1,4 +1,5 @@
 import platform
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -42,5 +43,7 @@ class AuthMiddleware(AsyncMiddleware):
     ) -> HTTPResponse[Any]:
         # `netloc` also catches "//host/path", which urljoin resolves elsewhere
         if not urlsplit(request.url).netloc:
-            request.header.setdefault("Authorization", self._token)
+            headers = request.header.copy()
+            headers.setdefault("Authorization", self._token)
+            request = replace(request, header=headers)
         return await next_handler(request)

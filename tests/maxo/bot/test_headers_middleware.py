@@ -22,17 +22,21 @@ def _request(url: str) -> HTTPRequest:
     )
 
 
-async def _handle(url: str) -> HTTPRequest:
-    request = _request(url)
-    await AuthMiddleware(TOKEN).handle(request, AsyncMock())
-    return request
+async def _handle(request: HTTPRequest) -> HTTPRequest:
+    next_handler = AsyncMock()
+    await AuthMiddleware(TOKEN).handle(request, next_handler)
+    (forwarded,) = next_handler.call_args.args
+    assert isinstance(forwarded, HTTPRequest)
+    return forwarded
 
 
 @pytest.mark.parametrize("url", ["messages", "/me", "chats/1/members"])
 async def test_token_goes_to_api_paths(url: str) -> None:
-    request = await _handle(url)
+    request = _request(url)
+    forwarded = await _handle(request)
 
-    assert request.header["Authorization"] == TOKEN
+    assert forwarded.header["Authorization"] == TOKEN
+    assert "Authorization" not in request.header
 
 
 @pytest.mark.parametrize(
@@ -46,7 +50,7 @@ async def test_token_goes_to_api_paths(url: str) -> None:
 async def test_token_never_goes_to_other_hosts(url: str) -> None:
     """An absolute URL bypasses `base_url` to another host: no token goes there,
     even if the request went through the API client by mistake."""
-    request = await _handle(url)
+    request = await _handle(_request(url))
 
     assert "Authorization" not in request.header
 
@@ -55,9 +59,9 @@ async def test_explicit_header_is_kept() -> None:
     request = _request("messages")
     request.header["Authorization"] = "other"
 
-    await AuthMiddleware(TOKEN).handle(request, AsyncMock())
+    forwarded = await _handle(request)
 
-    assert request.header["Authorization"] == "other"
+    assert forwarded.header["Authorization"] == "other"
 
 
 async def test_user_agent_is_set_and_explicit_one_kept() -> None:
