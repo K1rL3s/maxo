@@ -155,7 +155,7 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         if self._info is None:
             async with self._me_lock:
                 if self._info is None:
-                    return await self.get_my_info()
+                    self._info = await self.get_my_info()
         return self._info
 
     @deprecated("Используйте `await bot.me()`", stacklevel=2)
