@@ -124,9 +124,9 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
     def token(self) -> str:
         return self._token
 
-    @deprecated("Используйте `async with bot`", stacklevel=2)
     @asynccontextmanager
     async def context(self, auto_close: bool = True) -> AsyncIterator[Self]:
+        """Загружает сведения о боте и при auto_close закрывает свой HTTP-клиент."""
         try:
             await self.me()
             yield self

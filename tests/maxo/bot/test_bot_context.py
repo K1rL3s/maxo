@@ -25,7 +25,7 @@ async def test_aenter_closes_client_when_me_fails(
 
 @pytest.mark.parametrize("auto_close", [True, False])
 @pytest.mark.parametrize("fail_in", [None, "me", "body"])
-async def test_deprecated_context_closes_when_requested(
+async def test_context_closes_when_requested(
     monkeypatch: pytest.MonkeyPatch,
     auto_close: bool,
     fail_in: str | None,
@@ -36,12 +36,9 @@ async def test_deprecated_context_closes_when_requested(
     me = AsyncMock(side_effect=RuntimeError("me") if fail_in == "me" else None)
     monkeypatch.setattr(bot, "me", me)
 
-    with pytest.warns(DeprecationWarning, match="async with bot"):
-        context = bot.context(auto_close=auto_close)  # type: ignore[deprecated]
-
     expected = pytest.raises(RuntimeError, match=fail_in) if fail_in else nullcontext()
     with expected:
-        async with context as entered:
+        async with bot.context(auto_close=auto_close) as entered:
             assert entered is bot
             client.close.assert_not_awaited()
             if fail_in == "body":
