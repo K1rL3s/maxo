@@ -262,8 +262,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -351,8 +350,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -400,8 +398,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -446,8 +443,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -495,8 +491,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -542,8 +537,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -590,8 +584,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -637,6 +630,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -767,8 +763,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -824,8 +819,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
@@ -890,8 +884,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -1123,14 +1116,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "description": "Это исключение возникает, когда пользователь приостановил бота или у него нет доступа к чату",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -1199,6 +1185,9 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -1280,8 +1269,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -1569,8 +1557,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "500": {
                         "$ref": "#/components/responses/InternalError"
@@ -1673,8 +1660,7 @@
                         "$ref": "#/components/responses/Unauthorized"
                     },
                     "403": {
-                        "$ref": "#/components/responses/Forbidden",
-                        "description": "Ошибка доступа. У вас нет доступа к этому ресурсу"
+                        "$ref": "#/components/responses/Forbidden"
                     },
                     "404": {
                         "description": "В случае, если сообщение не найдено или бот не имеет доступа к нему",
@@ -1871,7 +1857,7 @@
                 }
             },
             "Forbidden": {
-                "description": "Ошибка доступа. У вас нет прав на доступ к этому ресурсу",
+                "description": "Ошибка доступа бота к чату или каналу<br/><br/> **Возможные причины:**<br/>- Пользователь приостановил бота, удалил чат или канал с ботом<br/>- Бот не является администратором чата или канала, или у него недостаточно прав<br/> **Рекомендации:**<br/> - Предложите пользователю открыть бота и начать с ним диалог<br/> - Проверьте, что бот является администратором чата или канала и имеет [соответствующие права](/docs-api/methods/POST/chats/-chatId-/members/admins#Доступные%20права%20администратора)",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -1982,7 +1968,6 @@
                 "required": [
                     "user_id",
                     "first_name",
-                    "username",
                     "is_bot",
                     "last_activity_time",
                     "name"
