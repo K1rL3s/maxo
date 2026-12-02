@@ -126,7 +126,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
 
     @asynccontextmanager
     async def context(self, auto_close: bool = True) -> AsyncIterator[Self]:
-        """Загружает сведения о боте и при auto_close закрывает свой HTTP-клиент."""
         try:
             await self.me()
             yield self
