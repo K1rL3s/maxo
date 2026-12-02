@@ -22,8 +22,8 @@ class ErrorMiddleware(BaseMiddleware[Any]):
             exception_event = ErrorEvent(
                 exception=exception,
                 update=update,
-                _bot=ctx.get("bot"),
             )
+            exception_event.as_(ctx.get("bot"))
             new_ctx = Ctx(dict(ctx))
             new_ctx["update"] = exception_event
             result = await self._router.trigger(new_ctx)
