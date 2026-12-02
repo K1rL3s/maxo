@@ -18,6 +18,7 @@ from maxo.omit import Omittable, Omitted, is_defined
 from maxo.routing.middlewares.update_context import UpdateContext
 from maxo.types import (
     AudioAttachment,
+    BotAddedToChat,
     BotAdminPermissionsChanged,
     BotCommand,
     BotInfo,
@@ -1546,3 +1547,18 @@ def test_linked_message_generated_url_is_none_for_inaccessible_chat() -> None:
     )
 
     assert linked.generated_url is None
+
+
+def test_bot_added_unsafe_user() -> None:
+    user = make_user()
+    old_event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False, user=user)
+    assert old_event.unsafe_user is user
+
+    event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False)
+    with pytest.raises(AttributeIsEmptyError):
+        _ = event.unsafe_user
+
+
+def test_user_without_username() -> None:
+    user = User(user_id=1, first_name="Alice", is_bot=False)
+    assert user.username is None
