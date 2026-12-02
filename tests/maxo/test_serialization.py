@@ -613,7 +613,7 @@ def test_simple_query_result_code(
     model: type[types.SimpleQueryResult],
     code: str | None,
 ) -> None:
-    retort = create_retort(warming_up=False)
+    retort = get_retort()
     result = retort.load({"success": False, "code": code}, model)
 
     assert result.code == code
@@ -626,7 +626,7 @@ def test_simple_query_result_code(
 
 
 def test_simple_query_result_code_omitted() -> None:
-    retort = create_retort(warming_up=False)
+    retort = get_retort()
     result = retort.load({"success": True}, types.SimpleQueryResult)
 
     assert is_omitted(result.code)
