@@ -219,18 +219,26 @@ class TestPayload:
         with pytest.raises(ValueError, match="Resulted callback data is too long"):
             CyrillicPayload2(data=cyrillic_str).pack()
 
-    def test_pack_does_not_use_dataclasses_asdict(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        # Регрессия производительности: asdict рекурсивно копирует
-        # вложенные структуры на каждый pack() в hot-path сборки клавиатур.
-        def _boom(*args: object, **kwargs: object) -> None:
-            raise AssertionError("pack() must not call dataclasses.asdict")
+    def test_pack_does_not_deepcopy_field_values(self) -> None:
+        # Регрессия производительности: dataclasses.asdict() рекурсивно
+        # копирует (через copy.deepcopy) каждое листовое значение полей -
+        # лишняя работа в hot-path сборки клавиатур. Проверяем через
+        # __deepcopy__-счётчик на самом значении, а не через подмену
+        # конкретной функции: так регрессия ловится независимо от того,
+        # как именно появится копирование (dataclasses.asdict напрямую,
+        # его alias или copy.deepcopy где-то ещё), а не только от того,
+        # что именно под этим именем окажется в dataclasses на момент
+        # запуска теста.
+        deepcopy_calls = 0
 
-        monkeypatch.setattr(dataclasses, "asdict", _boom)
+        class TrackedInt(int):
+            def __deepcopy__(self, memo: dict[int, object]) -> "TrackedInt":
+                nonlocal deepcopy_calls
+                deepcopy_calls += 1
+                return self
 
-        assert MyPayload(foo="test", bar=42).pack() == "test:test:42"
+        assert MyPayload(foo="test", bar=TrackedInt(42)).pack() == "test:test:42"
+        assert deepcopy_calls == 0
 
     def test_unsupported_type_in_pack(self) -> None:
         class UnsupportedPayload(Payload, prefix="uns"):
