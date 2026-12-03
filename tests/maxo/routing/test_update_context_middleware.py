@@ -38,12 +38,12 @@ from maxo.types import (
     MessageEdited,
     MessageRemoved,
     Recipient,
-    User,
     UserAddedToChat,
     UserRemovedFromChat,
     UserWithPhoto,
 )
 from tests.constants import NOW
+from tests.factories import make_user
 
 
 class ChatFetchingBot:
@@ -56,15 +56,6 @@ class ChatFetchingBot:
 
     async def get_members(self, **kwargs: Any) -> Any:
         return await self._get_members(self, **kwargs)
-
-
-def make_user(user_id: int = 1, first_name: str = "Test") -> User:
-    return User(
-        user_id=user_id,
-        first_name=first_name,
-        is_bot=False,
-        last_activity_time=NOW,
-    )
 
 
 def make_message_created(chat_id: int = 1, user_id: int = 1) -> MessageCreated:

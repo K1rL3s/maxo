@@ -19,15 +19,7 @@ from maxo.dialogs.utils import (
 from maxo.enums import ChatType
 from maxo.types import CallbackButton, MessageButton, Recipient, User
 from tests.constants import NOW
-
-
-def make_user() -> User:
-    return User(
-        user_id=1,
-        is_bot=False,
-        first_name="Alice",
-        last_activity_time=NOW,
-    )
+from tests.factories import make_user
 
 
 def test_is_recipient_loaded() -> None:
@@ -112,7 +104,7 @@ def test_add_intent_id_mutates_callback_buttons_only() -> None:
 def test_loaded_helpers() -> None:
     recipient = Recipient(chat_id=1, user_id=1, chat_type=ChatType.DIALOG)
     fake_recipient = FakeRecipient(chat_id=1, user_id=1, chat_type=ChatType.DIALOG)
-    user = make_user()
+    user = make_user(first_name="Alice")
     fake_user = FakeUser(
         user_id=1,
         is_bot=False,
