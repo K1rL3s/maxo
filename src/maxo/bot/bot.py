@@ -136,6 +136,10 @@ class Bot(BaseAsyncClient):
     def token(self) -> str:
         return self._token
 
+    @property
+    def id(self) -> int:
+        return self.state.info.id
+
     @asynccontextmanager
     async def context(self, auto_close: bool = True) -> AsyncIterator[Self]:
         try:
@@ -182,6 +186,9 @@ class Bot(BaseAsyncClient):
         except MaxBotApiError as e:
             # Webhook-ответ не позволяет вернуть ошибку вызывающему коду.
             loggers.bot.error("Failed to make answer: %s: %s", e.__class__.__name__, e)
+
+    async def __call__(self, method: BaseMethod[ResponseType]) -> ResponseType:
+        return await self.call_method(method)
 
     async def __aenter__(self) -> Self:
         await self.start()
