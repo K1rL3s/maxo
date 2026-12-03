@@ -8,6 +8,7 @@ from maxo.bot.bot import Bot
 from maxo.bot.state import ClosedBotState, EmptyBotState, RunningBotState
 from maxo.bot.upload import UploadConfig, UploadMethod
 from maxo.errors import MaxBotApiError, UnsubscribeError
+from maxo.errors.state import StateError
 from maxo.types import (
     BotInfo,
     GetSubscriptionsResult,
@@ -94,6 +95,39 @@ async def test_bot_call_method(bot: Bot) -> None:
         result: object = await bot.call_method(MagicMock())
         assert result == "test_result"
         mock_state.api_client.call_method.assert_awaited_once()
+
+
+async def test_bot_is_callable_like_call_method(bot: Bot) -> None:
+    # aiogram-парность: await bot(method) - короткая запись над call_method.
+    with patch.object(bot, "_state", MagicMock()) as mock_state:
+        mock_state.api_client.call_method = AsyncMock(return_value="test_result")
+        method = MagicMock()
+        result: object = await bot(method)
+        assert result == "test_result"
+        mock_state.api_client.call_method.assert_awaited_once_with(method)
+
+
+def test_bot_id_returns_user_id_of_the_running_bot() -> None:
+    bot = make_bot()
+    bot._state = RunningBotState(
+        info=BotInfo(
+            user_id=12345,
+            is_bot=True,
+            first_name="Test",
+            username="testbot",
+            last_activity_time=NOW,
+        ),
+        api_client=AsyncMock(),
+    )
+
+    assert bot.id == 12345
+
+
+def test_bot_id_raises_before_the_bot_is_started(bot: Bot) -> None:
+    assert isinstance(bot.state, EmptyBotState)
+
+    with pytest.raises(StateError):
+        _ = bot.id
 
 
 async def test_bot_silent_call_method(
