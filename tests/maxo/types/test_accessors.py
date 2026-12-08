@@ -963,7 +963,7 @@ def test_attachment_factories_and_unsafe_fields() -> None:
         max_info=max_info,
         vcf_info="BEGIN:VCARD",
     )
-    photo_request = PhotoAttachmentRequest.factory(photos=["a", "b"])
+    photo_request = PhotoAttachmentRequest.factory(photos=[PHOTO_ID, TOKEN])
     photo_payload = PhotoAttachmentRequestPayload(
         photos=[PhotoToken(token=PHOTO_ATTACHMENT_ID)],
         token=PHOTO_ID,
@@ -987,7 +987,10 @@ def test_attachment_factories_and_unsafe_fields() -> None:
 
     assert contact.payload.unsafe_max_info is max_info
     assert contact.payload.unsafe_vcf_info == "BEGIN:VCARD"
-    assert photo_request.payload.unsafe_photos[0].token == chr(97)
+    assert photo_request.payload.unsafe_photos == [
+        PhotoToken(token=PHOTO_ID),
+        PhotoToken(token=TOKEN),
+    ]
     assert photo_payload.unsafe_token == PHOTO_ID
     assert share.unsafe_title == "Title"
     assert share.unsafe_description == "Desc"
@@ -1092,7 +1095,7 @@ def test_remaining_optional_branches() -> None:
     assert share.unsafe_title == "Title"
     assert modify.unsafe_failed_user_details[0].user_ids == [1]
     assert modify.unsafe_failed_user_ids == [1]
-    assert photo_payload.unsafe_photos[0].token == PHOTO_ID
+    assert photo_payload.unsafe_photos == [PhotoToken(token=PHOTO_ID)]
     assert photo_payload.unsafe_token == TOKEN
     assert photo_payload.unsafe_url == "https://example.com"
     assert contact_request.payload.unsafe_vcf_info == "BEGIN:VCARD"

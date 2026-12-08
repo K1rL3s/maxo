@@ -150,10 +150,8 @@ MODEL_FIELD_OVERRIDES: dict[tuple[str, str], FieldOverride] = {
         omittable=True,
         comment="type: ignore[assignment]",
     ),
-    # В свагере `photos` - map, но на деле приходит список токенов.
     ("PhotoAttachmentRequestPayload", "photos"): FieldOverride(
-        annotation="list[PhotoToken] | None",
-        comment="TODO: Проверить кто это",
+        annotation="dict[str, PhotoToken] | list[PhotoToken] | None",
     ),
     # Описание Swagger допускает отсутствие поля при скрытом онлайн-статусе,
     # хотя оно ошибочно осталось в required.

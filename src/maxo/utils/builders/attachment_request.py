@@ -14,6 +14,7 @@ from maxo.types.inline_keyboard_attachment_request import (
 )
 from maxo.types.location_attachment_request import LocationAttachmentRequest
 from maxo.types.photo_attachment_request import PhotoAttachmentRequest
+from maxo.types.photo_token import PhotoToken
 from maxo.types.share_attachment_request import ShareAttachmentRequest
 from maxo.types.sticker_attachment_request import StickerAttachmentRequest
 from maxo.types.video_attachment_request import VideoAttachmentRequest
@@ -35,6 +36,9 @@ class AttachmentRequestBuilder:
     def add_image(self, *, token: str) -> Self: ...
 
     @overload
+    def add_image(self, *, photos: dict[str, PhotoToken]) -> Self: ...
+
+    @overload
     def add_image(self, *, token: str, photos: list[str]) -> Self: ...
 
     def add_image(
@@ -42,7 +46,7 @@ class AttachmentRequestBuilder:
         *,
         url: Omittable[str | None] = Omitted(),
         token: Omittable[str | None] = Omitted(),
-        photos: Omittable[list[str] | None] = Omitted(),
+        photos: Omittable[dict[str, PhotoToken] | list[str] | None] = Omitted(),
     ) -> Self:
         self._items.append(
             PhotoAttachmentRequest.factory(url=url, token=token, photos=photos),
