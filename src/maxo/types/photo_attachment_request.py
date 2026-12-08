@@ -1,7 +1,7 @@
 from typing import Self
 
 from maxo.enums.attachment_request_type import AttachmentRequestType
-from maxo.omit import Omittable, Omitted, is_defined
+from maxo.omit import Omittable, Omitted
 from maxo.types.attachment_request import AttachmentRequest
 from maxo.types.photo_attachment_request_payload import PhotoAttachmentRequestPayload
 from maxo.types.photo_token import PhotoToken
@@ -24,7 +24,7 @@ class PhotoAttachmentRequest(AttachmentRequest):
         *,
         url: Omittable[str | None] = Omitted(),
         token: Omittable[str | None] = Omitted(),
-        photos: Omittable[list[str] | None] = Omitted(),  # TODO: Проверить кто это
+        photos: Omittable[dict[str, PhotoToken] | list[str] | None] = Omitted(),
     ) -> Self:
         """
         Фабричный метод.
@@ -34,11 +34,11 @@ class PhotoAttachmentRequest(AttachmentRequest):
         Args:
             url: Любой внешний URL изображения, которое вы хотите прикрепить. От 1 символа.
             token: Токен существующего вложения.
-            photos: Токены, полученные после загрузки изображений
+            photos: Словарь токенов по ID из ответа загрузки или список токенов
 
         """
-        photos_tokens: Omittable[list[PhotoToken] | None]
-        if is_defined(photos):
+        photos_tokens: Omittable[dict[str, PhotoToken] | list[PhotoToken] | None]
+        if isinstance(photos, list):
             photos_tokens = [PhotoToken(token=photo_token) for photo_token in photos]
         else:
             photos_tokens = photos

@@ -48,6 +48,7 @@ from maxo.types import (
     VideoThumbnail,
 )
 from maxo.types.base import MaxoType
+from maxo.utils.builders.attachment_request import AttachmentRequestBuilder
 from tests.factories import make_bot
 
 
@@ -629,3 +630,20 @@ def test_simple_query_result_code_omitted() -> None:
     assert "code" not in retort.dump(result)
     with pytest.raises(AttributeIsEmptyError):
         _ = result.unsafe_code
+
+
+def test_send_message_preserves_uploaded_photo_ids() -> None:
+    retort = create_retort(warming_up=False)
+    photos = {
+        "123": {"token": "first"},
+        "456": {"token": "second"},
+    }
+    uploaded = retort.load({"photos": photos}, UploadMediaResult)
+    assert isinstance(uploaded.photos, dict)
+
+    attachments = AttachmentRequestBuilder().add_image(photos=uploaded.photos).build()
+    request = retort.dump(SendMessage(attachments=list(attachments)))
+
+    assert request["body"]["attachments"] == [
+        {"type": "image", "payload": {"photos": photos}},
+    ]
