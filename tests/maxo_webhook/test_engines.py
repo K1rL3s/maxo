@@ -98,7 +98,7 @@ class TestSimpleEngine:
         dispatcher: Dispatcher,
         bot: MagicMock,
     ) -> None:
-        dispatcher.feed_signal = AsyncMock()
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
         bot.close = AsyncMock()
 
         await engine.on_startup(app=MagicMock())
@@ -111,7 +111,7 @@ class TestSimpleEngine:
         dispatcher: Dispatcher,
         bot: MagicMock,
     ) -> None:
-        dispatcher.feed_signal = AsyncMock()
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
         bot.start = AsyncMock(side_effect=RuntimeError("429 Too Many Requests"))
         bot.close = AsyncMock()
 
@@ -126,7 +126,7 @@ class TestSimpleEngine:
         dispatcher: Dispatcher,
         bot: MagicMock,
     ) -> None:
-        dispatcher.feed_signal = AsyncMock(side_effect=RuntimeError("signal failed"))
+        dispatcher.feed_signal = AsyncMock(side_effect=RuntimeError("signal failed"))  # type: ignore[method-assign]
         bot.close = AsyncMock()
 
         with pytest.raises(RuntimeError, match="signal failed"):
@@ -140,7 +140,7 @@ class TestSimpleEngine:
         dispatcher: Dispatcher,
         bot: MagicMock,
     ) -> None:
-        dispatcher.feed_signal = AsyncMock(
+        dispatcher.feed_signal = AsyncMock(  # type: ignore[method-assign]
             side_effect=[None, RuntimeError("after startup failed")],
         )
         bot.close = AsyncMock()
@@ -156,7 +156,7 @@ class TestSimpleEngine:
         dispatcher: Dispatcher,
         bot: MagicMock,
     ) -> None:
-        dispatcher.feed_signal = AsyncMock()
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
         bot.start = AsyncMock(side_effect=RuntimeError("start failed"))
         bot.close = AsyncMock(side_effect=RuntimeError("close failed"))
 
