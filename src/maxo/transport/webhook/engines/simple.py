@@ -1,3 +1,4 @@
+from contextlib import suppress
 from typing import Any
 
 from maxo import Bot, Dispatcher
@@ -72,11 +73,19 @@ class SimpleEngine(WebhookEngine):
         workflow_data = self._build_workflow_data(app=app, bot=self.bot, **kwargs)
         self.dispatcher.workflow_data.update(workflow_data)
 
-        await self.dispatcher.feed_signal(BeforeStartup(), self.bot)
+        try:
+            await self.dispatcher.feed_signal(BeforeStartup(), self.bot)
 
-        await self.bot.start()
+            await self.bot.start()
 
-        await self.dispatcher.feed_signal(AfterStartup(), self.bot)
+            await self.dispatcher.feed_signal(AfterStartup(), self.bot)
+        except BaseException:
+            # Startup can fail at any stage (signal, API call, cancellation).
+            # The client the bot opened for this startup must not outlive it,
+            # otherwise the HTTP session stays open after the app runner stops.
+            with suppress(Exception):
+                await self.bot.close()
+            raise
 
     async def on_shutdown(self, app: Any, *args: Any, **kwargs: Any) -> None:
         """

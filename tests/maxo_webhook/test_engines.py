@@ -92,6 +92,77 @@ class TestSimpleEngine:
             AfterStartup,
         )
 
+    async def test_on_startup_does_not_close_bot_on_success(
+        self,
+        engine: SimpleEngine,
+        dispatcher: Dispatcher,
+        bot: MagicMock,
+    ) -> None:
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
+        bot.close = AsyncMock()
+
+        await engine.on_startup(app=MagicMock())
+
+        bot.close.assert_not_awaited()
+
+    async def test_on_startup_closes_bot_when_start_fails(
+        self,
+        engine: SimpleEngine,
+        dispatcher: Dispatcher,
+        bot: MagicMock,
+    ) -> None:
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
+        bot.start = AsyncMock(side_effect=RuntimeError("429 Too Many Requests"))
+        bot.close = AsyncMock()
+
+        with pytest.raises(RuntimeError, match="429"):
+            await engine.on_startup(app=MagicMock())
+
+        bot.close.assert_awaited_once()
+
+    async def test_on_startup_closes_bot_when_before_startup_fails(
+        self,
+        engine: SimpleEngine,
+        dispatcher: Dispatcher,
+        bot: MagicMock,
+    ) -> None:
+        dispatcher.feed_signal = AsyncMock(side_effect=RuntimeError("signal failed"))  # type: ignore[method-assign]
+        bot.close = AsyncMock()
+
+        with pytest.raises(RuntimeError, match="signal failed"):
+            await engine.on_startup(app=MagicMock())
+
+        bot.close.assert_awaited_once()
+
+    async def test_on_startup_closes_bot_when_after_startup_fails(
+        self,
+        engine: SimpleEngine,
+        dispatcher: Dispatcher,
+        bot: MagicMock,
+    ) -> None:
+        dispatcher.feed_signal = AsyncMock(  # type: ignore[method-assign]
+            side_effect=[None, RuntimeError("after startup failed")],
+        )
+        bot.close = AsyncMock()
+
+        with pytest.raises(RuntimeError, match="after startup failed"):
+            await engine.on_startup(app=MagicMock())
+
+        bot.close.assert_awaited_once()
+
+    async def test_on_startup_keeps_original_error_when_close_fails(
+        self,
+        engine: SimpleEngine,
+        dispatcher: Dispatcher,
+        bot: MagicMock,
+    ) -> None:
+        dispatcher.feed_signal = AsyncMock()  # type: ignore[method-assign]
+        bot.start = AsyncMock(side_effect=RuntimeError("start failed"))
+        bot.close = AsyncMock(side_effect=RuntimeError("close failed"))
+
+        with pytest.raises(RuntimeError, match="start failed"):
+            await engine.on_startup(app=MagicMock())
+
     async def test_on_shutdown(
         self,
         engine: SimpleEngine,
