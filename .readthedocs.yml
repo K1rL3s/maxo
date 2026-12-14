@@ -8,7 +8,7 @@ build:
     post_create_environment:
       - pip install uv==0.11.28
     install:
-      - uv pip install -e ".[dishka,redis]" --group=docs -p $READTHEDOCS_VIRTUALENV_PATH/bin/python
+      - uv pip install -e ".[magic_filter,dishka,redis,fastapi,preview]" --group=docs -p $READTHEDOCS_VIRTUALENV_PATH/bin/python
 
 sphinx:
   configuration: docs/conf.py
