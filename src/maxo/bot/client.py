@@ -12,14 +12,14 @@ if TYPE_CHECKING:
     from aiohttp import ClientSession, ClientTimeout
     from unihttp.clients.aiohttp import AiohttpAsyncClient
 
-CA_CERT_PATH = (pathlib.Path(__file__).parent / "russiantrustedca.pem").resolve()
+CA_CERT_PATH = pathlib.Path(__file__).with_name("russiantrustedca.pem")
 BASE_URL = "https://platform-api2.max.ru/"
 _DEFAULT_LIMIT = 100  # same as aiohttp `TCPConnector`
 
 
 def build_ssl_context() -> ssl.SSLContext:
     context = ssl.create_default_context()
-    context.load_verify_locations(cafile=CA_CERT_PATH)
+    context.load_verify_locations(cafile=CA_CERT_PATH.resolve())
     return context
 
 
