@@ -106,7 +106,9 @@ def test_dump_datetime_query_as_milliseconds() -> None:
         EditComment(message_id="post", comment_id="comment"),
     ],
 )
-def test_comment_body_uses_bot_defaults(method: object) -> None:
+def test_comment_body_uses_bot_defaults(
+    method: SendComment | EditComment,
+) -> None:
     defaults = BotDefaults(
         text_format=TextFormat.MARKDOWN,
         disable_link_preview=True,
