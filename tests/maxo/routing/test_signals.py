@@ -349,6 +349,21 @@ async def test_feed_update_rebinds_nested_update(
     assert update.message.bot is bot
 
 
+async def test_feed_update_binds_workflow_bot(
+    update: MessageCreated,
+    bot: Bot,
+) -> None:
+    dp = Dispatcher(disable_fsm=True, workflow_data={"bot": bot})
+    wrapped = MaxoUpdate(update=update)
+
+    await dp.feed_update(wrapped)
+    assert update.message.bot is bot
+
+    other = Bot("other")
+    await dp.feed_update(wrapped, other)
+    assert update.message.bot is other
+
+
 async def test_signal_skip_handler_runs_next_handlers() -> None:
     dp = Dispatcher()
     router = Router()
