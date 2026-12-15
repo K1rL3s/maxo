@@ -151,19 +151,20 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
 
     async def me(self) -> BotInfo:
         """Ленивый `get_my_info`: запрос к API только при первом вызове."""
-        if self._info is None:
-            async with self._me_lock:
-                if self._info is None:
-                    self._info = await self.get_my_info()
-        return self._info
+        return await self._get_my_info()
 
     @deprecated("Используйте `await bot.me()`", stacklevel=2)
     async def start(self) -> BotInfo:
         return await self.me()
 
     async def get_my_info(self) -> BotInfo:
-        self._info = await self.call_method(GetMyInfo())
-        return self._info
+        return await self._get_my_info(refresh=True)
+
+    async def _get_my_info(self, *, refresh: bool = False) -> BotInfo:
+        async with self._me_lock:
+            if refresh or self._info is None:
+                self._info = await self.call_method(GetMyInfo())
+            return self._info
 
     async def close(self) -> None:
         if self._owns_client and self._client is not None:
