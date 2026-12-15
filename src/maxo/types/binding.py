@@ -61,7 +61,7 @@ def _leads_to_facade(class_: type | typing.TypeVar) -> bool:
             continue
         seen.add(current)
         cls: type = current
-        fields = _field_classes(cls)  # type: ignore[arg-type]
+        fields = _field_classes(cls)
         for classes in fields.values():
             stack.extend(classes)
     return False
