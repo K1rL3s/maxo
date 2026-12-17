@@ -61,9 +61,12 @@ yaml английские, поэтому пришедшее только из y
 дописывается в `max-swagger.json` с русским описанием: текст из json, типы и
 флаги из yaml.
 
-С ноября 2026 года в документации сайта у `BotAddedToChatUpdate` нет
-`user`, а в YAML поле ещё обязательно. В JSON оно оставлено необязательным
-для загрузки старых событий. Поле `AudioAttachment.transcription` отсутствует
+Для каналов MAX опускает `user` в `BotAddedToChatUpdate` с ноября 2026 года
+и в `BotRemovedFromChatUpdate` с декабря. В YAML поле ещё обязательно.
+В JSON оба поля необязательны. У `CommentRemovedUpdate` поле `user_id`
+может отсутствовать или быть `null`, если комментарий оставлен от имени канала.
+
+Поле `AudioAttachment.transcription` отсутствует
 в описании сайта, но остаётся необязательным в YAML и в maxo.
 
 MAX может опустить `User.username` или передать `null`. В обоих случаях

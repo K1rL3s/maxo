@@ -209,10 +209,10 @@
      - Участник покинул групповой чат или был удален.
    * - ``@router.bot_added_to_chat``
      - :class:`~maxo.types.bot_added_to_chat.BotAddedToChat`
-     - Бот добавлен в групповой чат.
+     - Бот добавлен в групповой чат или канал.
    * - ``@router.bot_removed_from_chat``
      - :class:`~maxo.types.bot_removed_from_chat.BotRemovedFromChat`
-     - Бот удален из группового чата.
+     - Бот удалён из группового чата или канала.
    * - ``@router.bot_admin_permissions_changed``
      - :class:`~maxo.types.bot_admin_permissions_changed.BotAdminPermissionsChanged`
      - Изменены права бота-администратора в групповом чате или канале.

@@ -21,6 +21,7 @@ from maxo.types import (
     BotAdminPermissionsChanged,
     BotCommand,
     BotInfo,
+    BotRemovedFromChat,
     BotStopped,
     Callback,
     CallbackButton,
@@ -1550,12 +1551,15 @@ def test_linked_message_generated_url_is_none_for_inaccessible_chat() -> None:
     assert linked.generated_url is None
 
 
-def test_bot_added_unsafe_user() -> None:
+@pytest.mark.parametrize("event_type", [BotAddedToChat, BotRemovedFromChat])
+def test_membership_unsafe_user(
+    event_type: type[BotAddedToChat] | type[BotRemovedFromChat],
+) -> None:
     user = make_user()
-    old_event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False, user=user)
+    old_event = event_type(timestamp=NOW, chat_id=1, is_channel=False, user=user)
     assert old_event.unsafe_user is user
 
-    event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False)
+    event = event_type(timestamp=NOW, chat_id=1, is_channel=True)
     with pytest.raises(AttributeIsEmptyError):
         _ = event.unsafe_user
 

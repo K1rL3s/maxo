@@ -45,9 +45,13 @@ Updates
    :show-inheritance:
 
 .. autoclass:: maxo.types.CommentRemoved
+   :no-index:
    :members:
    :undoc-members:
    :show-inheritance:
+
+Если комментарий написан от имени канала, ``CommentRemoved.user_id`` может
+отсутствовать или быть ``None``. Проверяйте его через ``maxo.omit.is_defined``.
 
 .. autoclass:: maxo.types.BotStarted
    :members:
@@ -64,15 +68,16 @@ Updates
    :undoc-members:
    :show-inheritance:
 
-С ноября 2026 года MAX присылает событие ``bot_added`` без поля ``user``.
-Для старых событий поле доступно как ``Omittable[User]``. Если поле
-отсутствует, контекст события содержит ``chat_id`` и тип чата, а ``user_id``
-равен ``None``.
-
 .. autoclass:: maxo.types.BotRemovedFromChat
+   :no-index:
    :members:
    :undoc-members:
    :show-inheritance:
+
+Для каналов MAX пропускает поле ``user`` в ``bot_added`` и ``bot_removed``.
+В групповых чатах оно может прийти. Оба события используют ``Omittable[User]``.
+Если поле отсутствует, контекст сохраняет ``chat_id`` и тип чата, а ``user_id``
+равен ``None``.
 
 .. autoclass:: maxo.types.BotAdminPermissionsChanged
    :members:

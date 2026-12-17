@@ -4,6 +4,7 @@ import logging
 import os
 
 from maxo import Bot, Dispatcher
+from maxo.omit import is_defined
 from maxo.types import (
     BotAddedToChat,
     BotAdminPermissionsChanged,
@@ -98,7 +99,7 @@ async def bot_removed_from_chat_handler(bot_removed: BotRemovedFromChat) -> None
     logger.info(
         "Бот был удален из чата (ID: %s) пользователем (ID: %s)",
         bot_removed.chat_id,
-        bot_removed.user.user_id,
+        bot_removed.user.user_id if is_defined(bot_removed.user) else None,
     )
 
 
@@ -196,7 +197,7 @@ async def comment_removed_handler(comment_removed: CommentRemoved) -> None:
     logger.info(
         "Комментарий %s удалён пользователем %s",
         comment_removed.message_id,
-        comment_removed.user_id,
+        comment_removed.user_id if is_defined(comment_removed.user_id) else None,
     )
 
 

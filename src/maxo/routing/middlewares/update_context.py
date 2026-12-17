@@ -180,7 +180,7 @@ class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
             chat_type = _recipient.chat_type
         elif isinstance(update, CommentRemoved):
             chat_id = update.chat_id
-            user_id = update.user_id
+            user_id = update.user_id if is_defined(update.user_id) else None
             chat_type = ChatType.CHANNEL
         elif isinstance(update, MessageRemoved):
             chat_id = update.chat_id
