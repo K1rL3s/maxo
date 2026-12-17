@@ -21,6 +21,7 @@ from maxo.types import (
     BotAdminPermissionsChanged,
     BotCommand,
     BotInfo,
+    BotRemovedFromChat,
     BotStopped,
     Callback,
     CallbackButton,
@@ -69,6 +70,9 @@ from maxo.types import (
     PhotoToken,
     Recipient,
     RequestGeoLocationButton,
+    ScheduledMessage,
+    ScheduledMessageCreated,
+    ScheduledMessageFailed,
     ShareAttachment,
     ShareAttachmentPayload,
     SimpleQueryResult,
@@ -513,10 +517,9 @@ def test_new_message_body_accessors() -> None:
     assert body.unsafe_text == "text"
 
     omitted = NewMessageBody()
-    with pytest.raises(AttributeIsEmptyError):
-        _ = omitted.unsafe_format
-    with pytest.raises(AttributeIsEmptyError):
-        _ = omitted.unsafe_notify
+    for field in ("attachments", "format", "link", "notify", "text"):
+        with pytest.raises(AttributeIsEmptyError):
+            getattr(omitted, f"unsafe_{field}")
 
 
 def test_media_attachment_to_request_factories() -> None:
@@ -1550,12 +1553,15 @@ def test_linked_message_generated_url_is_none_for_inaccessible_chat() -> None:
     assert linked.generated_url is None
 
 
-def test_bot_added_unsafe_user() -> None:
+@pytest.mark.parametrize("event_type", [BotAddedToChat, BotRemovedFromChat])
+def test_membership_unsafe_user(
+    event_type: type[BotAddedToChat] | type[BotRemovedFromChat],
+) -> None:
     user = make_user()
-    old_event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False, user=user)
+    old_event = event_type(timestamp=NOW, chat_id=1, is_channel=False, user=user)
     assert old_event.unsafe_user is user
 
-    event = BotAddedToChat(timestamp=NOW, chat_id=1, is_channel=False)
+    event = event_type(timestamp=NOW, chat_id=1, is_channel=True)
     with pytest.raises(AttributeIsEmptyError):
         _ = event.unsafe_user
 
@@ -1563,3 +1569,40 @@ def test_bot_added_unsafe_user() -> None:
 def test_user_without_username() -> None:
     user = User(user_id=1, first_name="Alice", is_bot=False)
     assert user.username is None
+
+
+def test_scheduled_mid() -> None:
+    assert make_message(scheduled_mid="original").unsafe_scheduled_mid == "original"
+    for message in (make_message(), make_message(scheduled_mid=None)):
+        with pytest.raises(AttributeIsEmptyError):
+            _ = message.unsafe_scheduled_mid
+
+
+def test_scheduled_message_accessors() -> None:
+    body = MessageBody(mid="post", seq=1)
+    link = LinkedMessage(message=body, type=MessageLinkType.FORWARD)
+    message = ScheduledMessage(
+        recipient=Recipient(chat_type=ChatType.CHANNEL, chat_id=10),
+        timestamp=NOW,
+        link=link,
+        stat=MessageStat(views=0),
+        url="https://max.ru/post",
+    )
+    assert message.unsafe_link is link
+    assert message.unsafe_stat.views == 0
+    assert message.unsafe_url == "https://max.ru/post"
+    empty = ScheduledMessage(recipient=message.recipient, timestamp=NOW)
+    for field in ("body", "sender", "link", "stat", "url"):
+        with pytest.raises(AttributeIsEmptyError):
+            getattr(empty, f"unsafe_{field}")
+    with pytest.raises(AttributeIsEmptyError):
+        _ = ScheduledMessageCreated(message=message, timestamp=NOW).unsafe_user_locale
+    failed = ScheduledMessageFailed(
+        chat_id=10,
+        message_id="post",
+        user_id=1,
+        timestamp=NOW,
+        reason=None,
+    )
+    with pytest.raises(AttributeIsEmptyError):
+        _ = failed.unsafe_reason

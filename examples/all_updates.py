@@ -4,6 +4,7 @@ import logging
 import os
 
 from maxo import Bot, Dispatcher
+from maxo.omit import is_defined
 from maxo.types import (
     BotAddedToChat,
     BotAdminPermissionsChanged,
@@ -22,6 +23,10 @@ from maxo.types import (
     MessageCreated,
     MessageEdited,
     MessageRemoved,
+    ScheduledMessageCreated,
+    ScheduledMessageEdited,
+    ScheduledMessageFailed,
+    ScheduledMessageRemoved,
     UserAddedToChat,
     UserRemovedFromChat,
 )
@@ -98,7 +103,7 @@ async def bot_removed_from_chat_handler(bot_removed: BotRemovedFromChat) -> None
     logger.info(
         "Бот был удален из чата (ID: %s) пользователем (ID: %s)",
         bot_removed.chat_id,
-        bot_removed.user.user_id,
+        bot_removed.user.user_id if is_defined(bot_removed.user) else None,
     )
 
 
@@ -196,8 +201,32 @@ async def comment_removed_handler(comment_removed: CommentRemoved) -> None:
     logger.info(
         "Комментарий %s удалён пользователем %s",
         comment_removed.message_id,
-        comment_removed.user_id,
+        comment_removed.user_id if is_defined(comment_removed.user_id) else None,
     )
+
+
+@dp.scheduled_message_created()
+async def scheduled_message_created_handler(update: ScheduledMessageCreated) -> None:
+    logger.info(
+        "Пост в %s запланирован на %s",
+        update.chat_id,
+        update.message.scheduled_at,
+    )
+
+
+@dp.scheduled_message_edited()
+async def scheduled_message_edited_handler(update: ScheduledMessageEdited) -> None:
+    logger.info("Изменён отложенный пост в %s", update.chat_id)
+
+
+@dp.scheduled_message_removed()
+async def scheduled_message_removed_handler(update: ScheduledMessageRemoved) -> None:
+    logger.info("Удалён отложенный пост %s", update.message_id)
+
+
+@dp.scheduled_message_failed()
+async def scheduled_message_failed_handler(update: ScheduledMessageFailed) -> None:
+    logger.warning("Пост %s не отправлен, причина %s", update.message_id, update.reason)
 
 
 def main() -> None:

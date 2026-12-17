@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from maxo.enums import ChatStatus, ChatType
+from maxo.errors import AttributeIsEmptyError
 from maxo.routing.ctx import Ctx
 from maxo.routing.middlewares.update_context import (
     EVENT_CHAT_KEY,
@@ -11,6 +12,7 @@ from maxo.routing.middlewares.update_context import (
     UpdateContextMiddleware,
 )
 from maxo.routing.signals import MaxoUpdate
+from maxo.serialization import create_retort
 from maxo.types import (
     BotAddedToChat,
     BotAdminPermissionsChanged,
@@ -577,3 +579,31 @@ async def test_enrich_enabled_fills_chat_and_event_chat_key() -> None:
     update_context = ctx[UPDATE_CONTEXT_KEY]
     assert update_context.chat is chat_result
     assert ctx[EVENT_CHAT_KEY] is chat_result
+
+
+@pytest.mark.parametrize("fields", [{}, {"user_id": None}, {"user_id": 42}])
+async def test_comment_removed_by_channel(
+    fields: dict[str, int | None],
+) -> None:
+    update = create_retort(warming_up=False).load(
+        {
+            "update_type": "comment_removed",
+            "chat_id": -10,
+            "message_id": "comment",
+            "timestamp": 0,
+            "post_id": "post",
+            **fields,
+        },
+        CommentRemoved,
+    )
+    ctx = Ctx({})
+    await run_middleware(UpdateContextMiddleware(), update, ctx)
+    context = ctx[UPDATE_CONTEXT_KEY]
+    assert context.chat_id == -10
+    assert context.type is ChatType.CHANNEL
+    assert context.user_id == fields.get("user_id")
+    if fields.get("user_id") is None:
+        with pytest.raises(AttributeIsEmptyError):
+            _ = update.unsafe_user_id
+    else:
+        assert update.unsafe_user_id == 42

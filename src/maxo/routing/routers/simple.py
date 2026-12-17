@@ -35,6 +35,10 @@ from maxo.types import (
     MessageCreated,
     MessageEdited,
     MessageRemoved,
+    ScheduledMessageCreated,
+    ScheduledMessageEdited,
+    ScheduledMessageFailed,
+    ScheduledMessageRemoved,
     UserAddedToChat,
     UserRemovedFromChat,
 )
@@ -62,6 +66,10 @@ class Router(BaseRouter):
         self.message_created = UpdateObserver[MessageCreated]()
         self.message_edited = UpdateObserver[MessageEdited]()
         self.message_removed = UpdateObserver[MessageRemoved]()
+        self.scheduled_message_created = UpdateObserver[ScheduledMessageCreated]()
+        self.scheduled_message_edited = UpdateObserver[ScheduledMessageEdited]()
+        self.scheduled_message_failed = UpdateObserver[ScheduledMessageFailed]()
+        self.scheduled_message_removed = UpdateObserver[ScheduledMessageRemoved]()
         self.user_added_to_chat = UpdateObserver[UserAddedToChat]()
         self.user_removed_from_chat = UpdateObserver[UserRemovedFromChat]()
 
@@ -101,6 +109,10 @@ class Router(BaseRouter):
             MessageCreated: self.message_created,
             MessageEdited: self.message_edited,
             MessageRemoved: self.message_removed,
+            ScheduledMessageCreated: self.scheduled_message_created,
+            ScheduledMessageEdited: self.scheduled_message_edited,
+            ScheduledMessageFailed: self.scheduled_message_failed,
+            ScheduledMessageRemoved: self.scheduled_message_removed,
             UserAddedToChat: self.user_added_to_chat,
             UserRemovedFromChat: self.user_removed_from_chat,
             ErrorEvent: self.exception,

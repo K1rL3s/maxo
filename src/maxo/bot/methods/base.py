@@ -15,6 +15,10 @@ class MaxoMethod[MethodResultT](BaseMethod[MethodResultT], MaxoType):
         if (
             response.ok
             and isinstance(data, dict)
-            and (data.get("error_code") or data.get("success") is False)
+            and (
+                data.get("error_code")
+                or data.get("success") is False
+                or data.get("code") == "empty.response.body"
+            )
         ):
             raise_api_error(400, data)

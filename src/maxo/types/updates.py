@@ -17,6 +17,10 @@ from maxo.types.message_callback import MessageCallback
 from maxo.types.message_created import MessageCreated
 from maxo.types.message_edited import MessageEdited
 from maxo.types.message_removed import MessageRemoved
+from maxo.types.scheduled_message_created import ScheduledMessageCreated
+from maxo.types.scheduled_message_edited import ScheduledMessageEdited
+from maxo.types.scheduled_message_failed import ScheduledMessageFailed
+from maxo.types.scheduled_message_removed import ScheduledMessageRemoved
 from maxo.types.user_added_to_chat import UserAddedToChat
 from maxo.types.user_removed_from_chat import UserRemovedFromChat
 
@@ -38,6 +42,10 @@ Updates: TypeAlias = (
     | MessageCreated
     | MessageEdited
     | MessageRemoved
+    | ScheduledMessageCreated
+    | ScheduledMessageEdited
+    | ScheduledMessageFailed
+    | ScheduledMessageRemoved
     | UserAddedToChat
     | UserRemovedFromChat
 )

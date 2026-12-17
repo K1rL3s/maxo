@@ -176,7 +176,7 @@
      - Описание
    * - ``@router.message_created``
      - :class:`~maxo.types.message_created.MessageCreated`
-     - Новое сообщение от пользователя (текст, фото, файлы и т.д.).
+     - Новое сообщение или пост, в том числе отправленный по расписанию.
    * - ``@router.message_callback``
      - :class:`~maxo.types.message_callback.MessageCallback`
      - Нажатие на кнопку Inline-клавиатуры.
@@ -186,6 +186,18 @@
    * - ``@router.message_removed``
      - :class:`~maxo.types.message_removed.MessageRemoved`
      - Пользователь удалил сообщение.
+   * - ``@router.scheduled_message_created``
+     - :class:`~maxo.types.scheduled_message_created.ScheduledMessageCreated`
+     - В канале запланирована публикация поста.
+   * - ``@router.scheduled_message_edited``
+     - :class:`~maxo.types.scheduled_message_edited.ScheduledMessageEdited`
+     - Содержимое или время публикации поста изменилось.
+   * - ``@router.scheduled_message_removed``
+     - :class:`~maxo.types.scheduled_message_removed.ScheduledMessageRemoved`
+     - Отложенный пост удалён.
+   * - ``@router.scheduled_message_failed``
+     - :class:`~maxo.types.scheduled_message_failed.ScheduledMessageFailed`
+     - MAX не смог опубликовать отложенный пост.
    * - ``@router.comment_created``
      - :class:`~maxo.types.comment_created.CommentCreated`
      - Пользователь или бот опубликовал комментарий.
@@ -209,10 +221,10 @@
      - Участник покинул групповой чат или был удален.
    * - ``@router.bot_added_to_chat``
      - :class:`~maxo.types.bot_added_to_chat.BotAddedToChat`
-     - Бот добавлен в групповой чат.
+     - Бот добавлен в групповой чат или канал.
    * - ``@router.bot_removed_from_chat``
      - :class:`~maxo.types.bot_removed_from_chat.BotRemovedFromChat`
-     - Бот удален из группового чата.
+     - Бот удалён из группового чата или канала.
    * - ``@router.bot_admin_permissions_changed``
      - :class:`~maxo.types.bot_admin_permissions_changed.BotAdminPermissionsChanged`
      - Изменены права бота-администратора в групповом чате или канале.

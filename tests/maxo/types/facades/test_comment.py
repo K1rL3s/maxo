@@ -10,6 +10,7 @@ from maxo.types import (
     CommentEdited,
     CommentMessage,
     CommentMessageBody,
+    CommentRemoved,
     Message,
     MessageCreated,
     NewMessageLink,
@@ -146,3 +147,20 @@ def test_comment_method_aliases() -> None:
     assert (
         CommentMethodsFacade.get_comment_by_id is CommentMethodsFacade.get_message_by_id
     )
+
+
+async def test_scheduling_comment_does_not_publish_channel_post() -> None:
+    comment = make_comment()
+    bot = make_bot(comment)
+    bot.send_scheduled_message = AsyncMock()
+    for event in (
+        comment,
+        CommentCreated(timestamp=NOW, message=comment),
+        CommentEdited(timestamp=NOW, message=comment),
+        CommentRemoved(timestamp=NOW, chat_id=1, message_id="comment"),
+        MessageCreated(timestamp=NOW, message=comment),
+    ):
+        with pytest.raises(ValueError, match="комментар"):
+            await event.as_(bot).send_scheduled_message(scheduled_at=NOW, text="Ответ")
+
+    bot.send_scheduled_message.assert_not_awaited()

@@ -60,6 +60,7 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 | `FileAttachmentPayload` | `id` (алиас `file_id`, как `MediaAttachmentPayload.id`)                               |
 | `MarkupElement`    | `offset` (алиас `from_`) - на нём держатся `utils/formatting.py`, `utils/text_decorations.py` |
 | `Message`          | `message` (нужен `MessageMethodsFacade`, без него класс абстрактный)                        |
+| `ScheduledMessage` | `message` возвращает сам объект для `ScheduledMessageMethodsFacade` |
 | `MessageBody`      | `id`, `keyboard`, `reply_markup`, `photo`, `video`, `audio`, `file`, `sticker`, `contact`, `share`, `location`, `_unparse_entities`, `html_text`, `md_text`, `attachment_type`, `content_type` |
 | `MessageCallback`  | `callback_id`, `id`, `payload`, `data`, `user`, `from_user`                                |
 | `MessageCreated`   | `text`, `user_id`                                                                          |
@@ -101,8 +102,30 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 загружается. Поэтому `FieldOverride(ref="VideoThumbnail")` - тот же тип, что у
 `VideoAttachment.thumbnail`.
 
+## Отложенные сообщения
+
+В [Update](https://dev.max.ru/docs-api/objects/Update/) время `scheduled_at`
+необязательно для `scheduled_message_created` и `scheduled_message_edited`.
+В ответах методов оно обязательно. Поэтому у общей модели `ScheduledMessage`
+поле помечено как `omittable` в `MODEL_FIELD_OVERRIDES`. Для POST и PUT
+`NewScheduledMessageBody` добавляет к `NewMessageBody` обязательное время.
+
+В [примере POST](https://dev.max.ru/docs-api/methods/POST/scheduled-messages/)
+есть заголовок `Idempotency-key`. В групповом чате 17.12.2026 MAX принял
+запрос и без него. Сохрани необязательный `Header` и `name_mapping`
+в `serialization.py`, чтобы передавать имя с дефисом.
+
+В том же чате PUT с `null` в `text`, `attachments` и `link` вернул HTTP 200
+с кодом `empty.response.body`. В списке вместо сообщения пришёл `null`.
+Поэтому `MaxoMethod.validate_response` распознаёт этот код ошибки,
+а `ScheduledMessageList.messages` допускает элементы `None`.
+
 ## Хвосты методов
 
+- `EditScheduledMessage._validate_content` отклоняет перенос без содержимого,
+  чтобы сообщение не стало недоступным. Его вызывают `__post_init__`
+  и `build_http_request` (импорты `HTTPRequest`, `RequestDumper`). Повторная
+  проверка нужна, если после создания метода изменили текст или очистили вложения.
 - `GetUpdates` - объявление класса с `slots=False` и метод `make_response`
   (терпимость к незагружаемым апдейтам).
 - `UploadMedia.validate_response` - в ручном файле, генерацией не затирается.
