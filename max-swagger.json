@@ -1949,7 +1949,6 @@
                         "in": "query",
                         "schema": {
                             "type": "integer",
-                            "format": "int32",
                             "default": 50,
                             "minimum": 1,
                             "maximum": 100
@@ -1961,8 +1960,7 @@
                         "description": "Время, до которого будут запрошены все отложенные сообщения или посты, начиная с первого опубликованного. Формат времени: Unix timestamp в миллисекундах",
                         "schema": {
                             "type": "integer",
-                            "format": "int64",
-                            "minimum": 0
+                            "format": "int64"
                         }
                     },
                     {
@@ -1971,8 +1969,7 @@
                         "description": "Время, начиная с которого будут запрошены все отложенные сообщения или посты, - вплоть до последнего опубликованного. Формат времени: Unix timestamp в миллисекундах",
                         "schema": {
                             "type": "integer",
-                            "format": "int64",
-                            "minimum": 0
+                            "format": "int64"
                         }
                     }
                 ],
@@ -2007,7 +2004,7 @@
                 ],
                 "summary": "Отправка отложенных сообщений или постов",
                 "operationId": "sendScheduledMessage",
-                "description": "Укажите `user_id` для диалога или `chat_id` для чата или канала. Повторный запрос с тем же ключом идемпотентности может создать дубликат. Допускается до двух сообщений в секунду в один чат или канал",
+                "description": "Укажите `user_id` для диалога или `chat_id` для чата или канала. Допускается до двух сообщений в секунду в один чат или канал",
                 "parameters": [
                     {
                         "name": "user_id",
@@ -2035,8 +2032,7 @@
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "boolean",
-                            "default": false
+                            "type": "boolean"
                         }
                     },
                     {
@@ -5011,75 +5007,29 @@
                 "discriminator": {
                     "propertyName": "update_type",
                     "mapping": {
-                        "bot_added": {
-                            "$ref": "#/components/schemas/BotAddedToChatUpdate"
-                        },
-                        "bot_started": {
-                            "$ref": "#/components/schemas/BotStartedUpdate"
-                        },
-                        "bot_stopped": {
-                            "$ref": "#/components/schemas/BotStoppedUpdate"
-                        },
-                        "bot_removed": {
-                            "$ref": "#/components/schemas/BotRemovedFromChatUpdate"
-                        },
-                        "chat_title_changed": {
-                            "$ref": "#/components/schemas/ChatTitleChangedUpdate"
-                        },
-                        "dialog_cleared": {
-                            "$ref": "#/components/schemas/DialogClearedUpdate"
-                        },
-                        "dialog_muted": {
-                            "$ref": "#/components/schemas/DialogMutedUpdate"
-                        },
-                        "dialog_unmuted": {
-                            "$ref": "#/components/schemas/DialogUnmutedUpdate"
-                        },
-                        "dialog_removed": {
-                            "$ref": "#/components/schemas/DialogRemovedUpdate"
-                        },
-                        "message_callback": {
-                            "$ref": "#/components/schemas/MessageCallbackUpdate"
-                        },
-                        "message_created": {
-                            "$ref": "#/components/schemas/MessageCreatedUpdate"
-                        },
-                        "message_edited": {
-                            "$ref": "#/components/schemas/MessageEditedUpdate"
-                        },
-                        "message_removed": {
-                            "$ref": "#/components/schemas/MessageRemovedUpdate"
-                        },
-                        "comment_created": {
-                            "$ref": "#/components/schemas/CommentCreatedUpdate"
-                        },
-                        "comment_edited": {
-                            "$ref": "#/components/schemas/CommentEditedUpdate"
-                        },
-                        "comment_removed": {
-                            "$ref": "#/components/schemas/CommentRemovedUpdate"
-                        },
-                        "user_added": {
-                            "$ref": "#/components/schemas/UserAddedToChatUpdate"
-                        },
-                        "user_removed": {
-                            "$ref": "#/components/schemas/UserRemovedFromChatUpdate"
-                        },
-                        "bot_admin_permissions_changed": {
-                            "$ref": "#/components/schemas/BotAdminPermissionsChangedUpdate"
-                        },
-                        "scheduled_message_created": {
-                            "$ref": "#/components/schemas/ScheduledMessageCreatedUpdate"
-                        },
-                        "scheduled_message_edited": {
-                            "$ref": "#/components/schemas/ScheduledMessageEditedUpdate"
-                        },
-                        "scheduled_message_removed": {
-                            "$ref": "#/components/schemas/ScheduledMessageRemovedUpdate"
-                        },
-                        "scheduled_message_failed": {
-                            "$ref": "#/components/schemas/ScheduledMessageFailedUpdate"
-                        }
+                        "bot_added": "#/components/schemas/BotAddedToChatUpdate",
+                        "bot_started": "#/components/schemas/BotStartedUpdate",
+                        "bot_stopped": "#/components/schemas/BotStoppedUpdate",
+                        "bot_removed": "#/components/schemas/BotRemovedFromChatUpdate",
+                        "chat_title_changed": "#/components/schemas/ChatTitleChangedUpdate",
+                        "dialog_cleared": "#/components/schemas/DialogClearedUpdate",
+                        "dialog_muted": "#/components/schemas/DialogMutedUpdate",
+                        "dialog_unmuted": "#/components/schemas/DialogUnmutedUpdate",
+                        "dialog_removed": "#/components/schemas/DialogRemovedUpdate",
+                        "message_callback": "#/components/schemas/MessageCallbackUpdate",
+                        "message_created": "#/components/schemas/MessageCreatedUpdate",
+                        "message_edited": "#/components/schemas/MessageEditedUpdate",
+                        "message_removed": "#/components/schemas/MessageRemovedUpdate",
+                        "comment_created": "#/components/schemas/CommentCreatedUpdate",
+                        "comment_edited": "#/components/schemas/CommentEditedUpdate",
+                        "comment_removed": "#/components/schemas/CommentRemovedUpdate",
+                        "user_added": "#/components/schemas/UserAddedToChatUpdate",
+                        "user_removed": "#/components/schemas/UserRemovedFromChatUpdate",
+                        "bot_admin_permissions_changed": "#/components/schemas/BotAdminPermissionsChangedUpdate",
+                        "scheduled_message_created": "#/components/schemas/ScheduledMessageCreatedUpdate",
+                        "scheduled_message_edited": "#/components/schemas/ScheduledMessageEditedUpdate",
+                        "scheduled_message_removed": "#/components/schemas/ScheduledMessageRemovedUpdate",
+                        "scheduled_message_failed": "#/components/schemas/ScheduledMessageFailedUpdate"
                     }
                 },
                 "properties": {
@@ -5819,58 +5769,22 @@
             },
             "NewScheduledMessageBody": {
                 "description": "Тело запроса на создание или редактирование отложенного сообщения",
-                "properties": {
-                    "text": {
-                        "type": "string",
-                        "maxLength": 4000,
-                        "nullable": true,
-                        "description": "Текст сообщения, до 4000 символов"
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/NewMessageBody"
                     },
-                    "attachments": {
-                        "description": "Вложения сообщения. Если поле пустое или равно `null`, изменений не произойдёт. Если массив пуст, все вложения будут удалены",
-                        "type": "array",
-                        "nullable": true,
-                        "items": {
-                            "$ref": "#/components/schemas/AttachmentRequest"
-                        }
-                    },
-                    "link": {
-                        "description": "Ссылка на сообщение в чате или пост в канале. Ссылки на комментарии к постам в каналах не поддержаны",
-                        "type": "object",
-                        "nullable": true,
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/NewMessageLink"
+                    {
+                        "properties": {
+                            "scheduled_at": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "Запланированное время отправки в миллисекундах Unix. Укажите время в будущем, не позднее 365 дней с момента создания сообщения"
                             }
+                        },
+                        "required": [
+                            "scheduled_at"
                         ]
-                    },
-                    "notify": {
-                        "description": "Для каналов всегда отправляйте запрос с `notify = true` или без этого поля. Отключить push-уведомления в каналах нельзя\n\nВ групповых чатах и диалогах, если `notify = true` или поле отсутствует, уведомление отобразится пользователю\n\nПри `notify = false` отображение push-уведомлений зависит от платформы:\n\n- **Десктоп-клиент и веб-приложение на iOS**. В диалогах и групповых чатах при `notify = false` уведомления не отображаются\n- **Приложение на Android**. В диалогах при `notify = false` уведомления не отображаются. В групповых чатах при `notify = false` уведомления не отображаются, только если приложение МАХ свёрнуто или закрыто. Если приложение открыто, пользователь увидит уведомление\n- **Веб-приложение**. Управление отображением уведомлений с помощью параметра `notify` не поддержано",
-                        "type": "boolean",
-                        "default": true,
-                        "readOnly": false
-                    },
-                    "format": {
-                        "description": "Разметка текста сообщения. Подробнее - в разделе [Форматирование](/docs-api/use-cases/sending-messages/text-formatting)",
-                        "readOnly": false,
-                        "nullable": true,
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/TextFormat"
-                            }
-                        ]
-                    },
-                    "scheduled_at": {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Запланированное время отправки в миллисекундах Unix. Укажите время в будущем, не позднее 365 дней с момента создания сообщения"
                     }
-                },
-                "required": [
-                    "text",
-                    "attachments",
-                    "link",
-                    "scheduled_at"
                 ]
             },
             "ScheduledMessage": {
@@ -5883,8 +5797,7 @@
                                 "$ref": "#/components/schemas/User"
                             }
                         ],
-                        "readOnly": false,
-                        "nullable": true
+                        "readOnly": false
                     },
                     "recipient": {
                         "description": "Получатель сообщения: пользователь или бот (для диалога), канал или чат\n\n **Обратите внимание**: все параметры в объекте относятся к получателю сообщения",
@@ -5937,7 +5850,7 @@
                     "scheduled_at": {
                         "type": "integer",
                         "format": "int64",
-                        "description": "Запланированное время отправки в миллисекундах Unix. Укажите время в будущем, не позднее 365 дней с момента создания сообщения"
+                        "description": "Запланированное время отправки в миллисекундах Unix"
                     }
                 },
                 "required": [
@@ -6083,7 +5996,8 @@
                             "reason": {
                                 "description": "Причина ошибки. Код 1 означает, что исчерпан лимит попыток отправки",
                                 "type": "integer",
-                                "nullable": true
+                                "nullable": true,
+                                "format": "int8"
                             }
                         },
                         "required": [

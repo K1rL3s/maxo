@@ -28,10 +28,18 @@ WHEN = datetime(2027, 1, 1, 0, 0, 0, 123000, tzinfo=UTC)
 WHEN_MS = 1_798_761_600_123
 KEY = "abcdef01-2345-4678-9123-456789abcdef"
 MESSAGE = {
-    "recipient": {"chat_type": "channel", "chat_id": -10},
+    "recipient": {"chat_type": "chat", "chat_id": -10},
     "timestamp": 0,
     "body": {"mid": "scheduled", "seq": 1, "text": "Пост"},
     "scheduled_at": WHEN_MS,
+    "sender": {
+        "user_id": 42,
+        "first_name": "Бот",
+        "is_bot": True,
+        "username": "test_bot",
+        "last_activity_time": 0,
+        "name": "Бот",
+    },
 }
 
 
@@ -61,6 +69,7 @@ def test_send_scheduled_message() -> None:
     assert result.message.bot is bot
     assert result.message.unsafe_scheduled_at == WHEN
     assert result.message.unsafe_body.mid == "scheduled"
+    assert bot.retort.dump(result.message.unsafe_sender) == MESSAGE["sender"]
 
 
 def test_scheduled_message_explicit_values() -> None:
@@ -80,7 +89,8 @@ def test_scheduled_message_explicit_values() -> None:
     assert request.query == {"user_id": 42, "disable_link_preview": "false"}
     assert request.body["format"] is None
     assert request.body["notify"] is False
-    body = retort.dump(NewScheduledMessageBody(scheduled_at=WHEN))
+    body = retort.dump(NewScheduledMessageBody(scheduled_at=WHEN, text="Пост"))
+    assert body["text"] == "Пост"
     assert body["format"] == "html"
     assert body["scheduled_at"] == WHEN_MS
 

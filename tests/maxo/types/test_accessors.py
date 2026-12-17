@@ -63,7 +63,6 @@ from maxo.types import (
     NewCommentBody,
     NewMessageBody,
     NewMessageLink,
-    NewScheduledMessageBody,
     OpenAppButton,
     PhotoAttachment,
     PhotoAttachmentRequest,
@@ -518,10 +517,9 @@ def test_new_message_body_accessors() -> None:
     assert body.unsafe_text == "text"
 
     omitted = NewMessageBody()
-    with pytest.raises(AttributeIsEmptyError):
-        _ = omitted.unsafe_format
-    with pytest.raises(AttributeIsEmptyError):
-        _ = omitted.unsafe_notify
+    for field in ("attachments", "format", "link", "notify", "text"):
+        with pytest.raises(AttributeIsEmptyError):
+            getattr(omitted, f"unsafe_{field}")
 
 
 def test_media_attachment_to_request_factories() -> None:
@@ -1593,10 +1591,10 @@ def test_scheduled_message_accessors() -> None:
     assert message.unsafe_link is link
     assert message.unsafe_stat.views == 0
     assert message.unsafe_url == "https://max.ru/post"
-    with pytest.raises(AttributeIsEmptyError):
-        _ = message.unsafe_body
-    with pytest.raises(AttributeIsEmptyError):
-        _ = message.unsafe_sender
+    empty = ScheduledMessage(recipient=message.recipient, timestamp=NOW)
+    for field in ("body", "sender", "link", "stat", "url"):
+        with pytest.raises(AttributeIsEmptyError):
+            getattr(empty, f"unsafe_{field}")
     with pytest.raises(AttributeIsEmptyError):
         _ = ScheduledMessageCreated(message=message, timestamp=NOW).unsafe_user_locale
     failed = ScheduledMessageFailed(
@@ -1608,27 +1606,3 @@ def test_scheduled_message_accessors() -> None:
     )
     with pytest.raises(AttributeIsEmptyError):
         _ = failed.unsafe_reason
-
-
-def test_new_scheduled_message_accessors() -> None:
-    link = NewMessageLink(type=MessageLinkType.REPLY, mid="original")
-    body = NewScheduledMessageBody(
-        scheduled_at=NOW,
-        attachments=[],
-        format=TextFormat.HTML,
-        link=link,
-        notify=False,
-        text="",
-    )
-    assert body.unsafe_attachments == []
-    assert body.unsafe_format is TextFormat.HTML
-    assert body.unsafe_link is link
-    assert body.unsafe_notify is False
-    assert body.unsafe_text == ""
-
-
-@pytest.mark.parametrize("attr", ["attachments", "format", "link", "notify", "text"])
-def test_empty_scheduled_message_body(attr: str) -> None:
-    body = NewScheduledMessageBody(scheduled_at=NOW)
-    with pytest.raises(AttributeIsEmptyError):
-        getattr(body, f"unsafe_{attr}")

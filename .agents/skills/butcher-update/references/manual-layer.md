@@ -104,25 +104,21 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 
 ## Отложенные сообщения
 
-На сайте `scheduled_at` обязателен в ответах методов и необязателен внутри
-`scheduled_message_created` и `scheduled_message_edited`. В обоих событиях
-поле `message` подписано как `Message`, но содержит время отправки. В JSON
-оно ссылается на `ScheduledMessage`. Для общей модели в `MODEL_FIELD_OVERRIDES`
-поле `scheduled_at` оставлено необязательным. На входе POST и PUT время обязательно.
+В [Update](https://dev.max.ru/docs-api/objects/Update/) время `scheduled_at`
+необязательно для `scheduled_message_created` и `scheduled_message_edited`.
+В ответах методов оно обязательно. Поэтому у общей модели `ScheduledMessage`
+поле помечено как `omittable` в `MODEL_FIELD_OVERRIDES`. Для POST и PUT
+`NewScheduledMessageBody` добавляет к `NewMessageBody` обязательное время.
 
-Проверка в групповом чате 17.12.2026 подтвердила, что POST принимает запросы
-с заголовком `Idempotency-key` и без него. В схеме это необязательный `Header`,
-а `name_mapping` в `serialization.py` сохраняет дефис в имени. POST возвращает
-объект в поле `message`, GET по ID и PUT - сам объект, GET списка - массив
-в поле `messages`. При переносе времени PUT возвращает новый `body.mid`.
-Успешный DELETE возвращает `{"success": true}` (`SimpleQueryResult`).
+В [примере POST](https://dev.max.ru/docs-api/methods/POST/scheduled-messages/)
+есть заголовок `Idempotency-key`. В групповом чате 17.12.2026 MAX принял
+запрос и без него. Сохрани необязательный `Header` и `name_mapping`
+в `serialization.py`, чтобы передавать имя с дефисом.
 
-Два POST с одним UUID v4 и одинаковым телом создали два сообщения.
-При переносе текстового сообщения с `text`, `attachments` и `link`, равными
-`null`, PUT вернул HTTP 200 с `{"code": "empty.response.body", "message":
-"Not found response body"}`. В списке на новом времени вместо объекта пришёл
-`null`. Поэтому у массива `ScheduledMessageList.messages` элементы допускают
-`None`, а `MaxoMethod.validate_response` распознаёт этот код ошибки.
+В том же чате PUT с `null` в `text`, `attachments` и `link` вернул HTTP 200
+с кодом `empty.response.body`. В списке вместо сообщения пришёл `null`.
+Поэтому `MaxoMethod.validate_response` распознаёт этот код ошибки,
+а `ScheduledMessageList.messages` допускает элементы `None`.
 
 ## Хвосты методов
 

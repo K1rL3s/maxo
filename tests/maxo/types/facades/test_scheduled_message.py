@@ -34,22 +34,30 @@ async def test_scheduled_message_facades() -> None:
         scheduled_at=NOW,
     ).as_(bot)
     event = ScheduledMessageCreated(timestamp=NOW, message=message).as_(bot)
+    post = Message(
+        recipient=message.recipient,
+        timestamp=NOW,
+        body=MessageBody(mid="published", seq=2),
+    ).as_(bot)
+    key = "abcdef01-2345-4678-9123-456789abcdef"
     with patch.object(Bot, "call_method") as call:
         call.return_value = SendScheduledMessageResult(message=message)
-        sent = await event.send_scheduled_message(
-            scheduled_at=NOW,
-            idempotency_key="key",
-            text="Пост",
-        )
-        assert sent is message
-        call.assert_awaited_with(
-            SendScheduledMessage(
-                chat_id=-10,
+        for source in (event, post):
+            call.reset_mock()
+            sent = await source.send_scheduled_message(
                 scheduled_at=NOW,
-                idempotency_key="key",
+                idempotency_key=key,
                 text="Пост",
-            ),
-        )
+            )
+            assert sent is message
+            call.assert_awaited_once_with(
+                SendScheduledMessage(
+                    chat_id=-10,
+                    scheduled_at=NOW,
+                    idempotency_key=key,
+                    text="Пост",
+                ),
+            )
 
         call.return_value = ScheduledMessageList(messages=[message])
         assert (await message.get_scheduled_messages(count=2)).messages == [message]
