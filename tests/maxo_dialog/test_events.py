@@ -18,8 +18,10 @@ from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.fsm.state import State, StatesGroup
 from maxo.fsm.storages.memory import SimpleEventIsolation
 from maxo.omit import is_omitted
+from maxo.routing.events import MaxoUpdate
 from maxo.routing.filters import CommandStart
-from maxo.routing.signals import AfterStartup, BeforeStartup, MaxoUpdate
+from maxo.routing.signals import AfterStartup, BeforeStartup
+from maxo.serialization import get_retort
 from maxo.types import BotAddedToChat, BotAdminPermissionsChanged, UpdateList
 
 
@@ -153,7 +155,7 @@ async def test_bot_added_without_user(
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
-    updates = client.bot.retort.load(
+    updates = get_retort().load(
         {
             "updates": [
                 {
