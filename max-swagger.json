@@ -156,6 +156,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -208,6 +211,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -257,6 +263,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -346,6 +355,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -393,6 +405,9 @@
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/SuccessResponse"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -487,6 +502,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -580,6 +598,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -627,6 +648,9 @@
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/SuccessResponse"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -681,6 +705,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -758,6 +785,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -996,7 +1026,7 @@
                 "summary": "Загрузка медиафайлов",
                 "parameters": [
                     {
-                        "description": "Тип загружаемого медиафайла. Возможные значения и поддерживаемые форматы:\n\n- `image` - изображение (JPG, JPEG, PNG, GIF, TIFF, BMP, HEIC)\n  **Максимальный размер** одного изображения: до 50 МБ или не более 7680x7680 - должны выполняться оба критерия. Например, отправить изображение 55 МБ и 7600x7600 нельзя\n- `video` - видеофайл (MP4, MOV, MKV, WEBM)\n  **Максимальный размер** одного видео: до 250 МБ\n- `audio` - аудиофайл (MP3, M4A и другие)\n  **Максимальный размер** одного аудио: до 256 МБ или длительностью не более 60 мин - должны выполняться оба критерия. Например, отправить аудио размером 250 МБ и длительностью 70 минут нельзя\n- `file` - файл, поддерживаются распространённые форматы (например, TXT, DOC и другие)\n  **Максимальный размер** одного файла: до 4 ГБ\n\nПри передаче неподдерживаемого типа файла вернётся ошибка  `File extension is forbidden`\n\n> Значение `photo` больше не поддерживается. Если вы использовали `type=photo` в ранее созданных интеграциях - замените его на `type=image`",
+                        "description": "Тип загружаемого медиафайла. Возможные значения и поддерживаемые форматы:\n\n- `image` - изображение (JPG, JPEG, PNG, GIF, TIFF, BMP, HEIC)\n  **Максимальный размер** одного изображения: до 50 МБ или не более 7680x7680 - должны выполняться оба критерия. Например, отправить изображение 55 МБ и 7600x7600 нельзя\n- `video` - видеофайл (MP4, MOV, MKV, WEBM)\n  **Максимальный размер** одного видео: до 250 МБ\n- `audio` - аудиофайл (MP3, M4A и другие)\n  **Максимальный размер** одного аудио: до 256 МБ или длительностью не более 60 мин - должны выполняться оба критерия. Например, отправить аудио размером 250 МБ и длительностью 70 мин нельзя\n- `file` - файл, поддерживаются распространённые форматы (например, TXT, DOC и другие)\n  **Максимальный размер** одного файла: до 4 ГБ\n\nПри передаче неподдерживаемого типа файла вернётся ошибка  `File extension is forbidden`\n\n> Значение `photo` больше не поддерживается. Если вы использовали `type=photo` в ранее созданных интеграциях - замените его на `type=image`",
                         "name": "type",
                         "required": true,
                         "in": "query",
@@ -1016,6 +1046,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1031,7 +1064,7 @@
                     "messages"
                 ],
                 "operationId": "getMessages",
-                "description": "Возвращает информацию о сообщениях из группового чата, диалога или о постах из канала. Для выполнения запроса нужно указать один из параметров - `chat_id` или `message_ids`:\n\n- `chat_id` - метод возвращает массив сообщений или постов из указанного чата или канала, только если чат-бот в них является администратором. Сообщения возвращаются в обратном порядке: последние сообщения будут первыми в массиве. Как получить ID - [на странице «Получение ID чата или канала»](/docs-api/use-cases/getting-chat-id)\n- `message_ids` - метод возвращает информацию о запрошенных сообщениях или постах. Можно указать один идентификатор или несколько\n\n#### Пример запроса с использованием chat_id:\n\n```bash\ncurl -X GET \"https://platform-api2.max.ru/messages?chat_id={chat_id}\" \\\n  -H \"Authorization: {access_token}\"\n```\n\n#### Пример запроса с использованием message_ids:\n\n```bash\ncurl -X GET \"https://platform-api2.max.ru/messages?message_ids={message_id1},{message_id2}\" \\\n  -H \"Authorization: {access_token}\"\n```",
+                "description": "Возвращает информацию о сообщениях из группового чата, диалога или о постах из канала. Для выполнения запроса укажите один из параметров - `chat_id` или `message_ids`:\n\n- `chat_id` - метод возвращает массив сообщений или постов из указанного чата или канала, только если чат-бот в них является администратором. Сообщения возвращаются в обратном порядке: последние сообщения будут первыми в массиве. Как получить ID - [на странице «Получение ID чата или канала»](/docs-api/use-cases/getting-chat-id)\n- `message_ids` - метод возвращает информацию о запрошенных сообщениях или постах. Можно указать один идентификатор или несколько\n\n#### Пример запроса с использованием chat_id:\n\n```bash\ncurl -X GET \"https://platform-api2.max.ru/messages?chat_id={chat_id}\" \\\n  -H \"Authorization: {access_token}\"\n```\n\n#### Пример запроса с использованием message_ids:\n\n```bash\ncurl -X GET \"https://platform-api2.max.ru/messages?message_ids={message_id1},{message_id2}\" \\\n  -H \"Authorization: {access_token}\"\n```",
                 "summary": "Получение информации о сообщениях и постах",
                 "parameters": [
                     {
@@ -1112,6 +1145,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1182,6 +1218,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -1308,6 +1347,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1403,6 +1445,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1461,6 +1506,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1512,6 +1560,9 @@
                     "200": {
                         "$ref": "#/components/responses/SuccessResponse"
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1552,6 +1603,9 @@
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/SuccessResponse"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -1606,6 +1660,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1655,6 +1712,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -1722,6 +1782,9 @@
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/SuccessResponse"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -1803,6 +1866,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
                     },
@@ -1878,6 +1944,16 @@
             },
             "NotAllowed": {
                 "description": "Метод не разрешен",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "BadRequest": {
+                "description": "Некорректный запрос. Тело или параметры запроса содержат недопустимые данные",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -2840,7 +2916,7 @@
                         ]
                     },
                     "notify": {
-                        "description": "Для каналов всегда отправляйте запрос с `notify = true` или без этого поля. Отключить push-уведомления в каналах нельзя\n\nВ групповых чатах и диалогах, если `notify = true` или поле отсутствует, уведомление отобразится пользователю\n\nПри `notify = false` отображение push-уведомлений зависит от платформы:\n\n- **Десктоп-клиент и веб-приложение на iOS**. В диалогах и групповых чатах при `notify = false` уведомления не отображаются\n- **Приложение на Android**. В диалогах при `notify = false` уведомления не отображаются. В групповых чатах при `notify = false` уведомление не отображаются, только если приложение МАХ свёрнуто или закрыто. Если приложение открыто, пользователь увидит уведомление\n- **Веб-приложение**. Управление отображением уведомлений с помощью параметра `notify` не поддержано",
+                        "description": "Для каналов всегда отправляйте запрос с `notify = true` или без этого поля. Отключить push-уведомления в каналах нельзя\n\nВ групповых чатах и диалогах, если `notify = true` или поле отсутствует, уведомление отобразится пользователю\n\nПри `notify = false` отображение push-уведомлений зависит от платформы:\n\n- **Десктоп-клиент и веб-приложение на iOS**. В диалогах и групповых чатах при `notify = false` уведомления не отображаются\n- **Приложение на Android**. В диалогах при `notify = false` уведомления не отображаются. В групповых чатах при `notify = false` уведомления не отображаются, только если приложение МАХ свёрнуто или закрыто. Если приложение открыто, пользователь увидит уведомление\n- **Веб-приложение**. Управление отображением уведомлений с помощью параметра `notify` не поддержано",
                         "type": "boolean",
                         "default": true,
                         "readOnly": false
@@ -3994,7 +4070,7 @@
                 ]
             },
             "UploadType": {
-                "description": "Тип загружаемого медиафайла. Возможные значения и поддерживаемые форматы:\n- `image` - изображение (JPG, JPEG, PNG, GIF, TIFF, BMP, HEIC)<br/> **Максимальный размер** одного изображения: до 50 МБ или не более 7680 x 7680 px - должны выполняться оба критерия. Например, отправить изображение 55 МБ и 7600 x 7600 px нельзя\n- `video` - видеофайл (MP4, MOV, MKV, WEBM)<br/> **Максимальный размер** одного видео: до 250 МБ  \n- `audio` - аудиофайл (MP3, M4A и другие)<br/>**Максимальный размер** одного аудио: до 256 МБ или длительностью не более 60 мин - должны выполняться оба критерия. Например, отправить аудио размером 250 МБ и длительностью 70 минут нельзя\n- `file` - файл, поддерживаются распространённые форматы (например, TXT, DOC и другие) <br/>**Максимальный размер** одного файла: до 4 ГБ \n\nПри передаче неподдерживаемого типа файла вернётся ошибка  `File extension is forbidden`\n\n > Значение `photo` больше не поддерживается. Если вы использовали `type=photo` в ранее созданных интеграциях - замените его на `type=image`\n",
+                "description": "Тип загружаемого медиафайла. Возможные значения и поддерживаемые форматы:\n- `image` - изображение (JPG, JPEG, PNG, GIF, TIFF, BMP, HEIC)<br/> **Максимальный размер** одного изображения: до 50 МБ или не более 7680 x 7680 px - должны выполняться оба критерия. Например, отправить изображение 55 МБ и 7600 x 7600 px нельзя\n- `video` - видеофайл (MP4, MOV, MKV, WEBM)<br/> **Максимальный размер** одного видео: до 250 МБ  \n- `audio` - аудиофайл (MP3, M4A и другие)<br/>**Максимальный размер** одного аудио: до 256 МБ или длительностью не более 60 мин - должны выполняться оба критерия. Например, отправить аудио размером 250 МБ и длительностью 70 мин нельзя\n- `file` - файл, поддерживаются распространённые форматы (например, TXT, DOC и другие) <br/>**Максимальный размер** одного файла: до 4 ГБ \n\nПри передаче неподдерживаемого типа файла вернётся ошибка  `File extension is forbidden`\n\n > Значение `photo` больше не поддерживается. Если вы использовали `type=photo` в ранее созданных интеграциях - замените его на `type=image`\n",
                 "enum": [
                     "image",
                     "video",
@@ -4079,7 +4155,7 @@
                 ]
             },
             "StickerAttachmentRequestPayload": {
-                "description": "Данные для при прикрепления стикера к сообщению. Должен быть единственным вложением в сообщении. В одном запросе можно отправить только один стикер",
+                "description": "Данные для прикрепления стикера к сообщению. Должен быть единственным вложением в сообщении. В одном запросе можно отправить только один стикер",
                 "properties": {
                     "code": {
                         "description": "Код стикера",
@@ -4496,8 +4572,7 @@
                     }
                 },
                 "required": [
-                    "code",
-                    "message"
+                    "code"
                 ]
             },
             "UploadEndpoint": {
