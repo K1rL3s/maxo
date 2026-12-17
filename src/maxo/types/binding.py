@@ -35,7 +35,10 @@ def _field_classes(class_: type) -> dict[str, tuple[type | typing.TypeVar, ...]]
             if isinstance(value, typing.TypeAliasType):
                 if value not in seen:
                     seen.add(value)
-                    stack.append(value.__value__)
+                    try:
+                        stack.append(value.__value__)
+                    except NameError:
+                        classes.append(FacadeMaxoType)
             elif isinstance(value, (type, typing.TypeVar)):
                 classes.append(value)
             else:

@@ -275,3 +275,22 @@ class _Unresolvable(MaxoType):
 def test_bind_raises_on_unresolvable_hint() -> None:
     with pytest.raises(NameError, match="_Missing"):
         bind_bot(_Unresolvable(), make_bot())
+
+
+if TYPE_CHECKING:
+    from maxo.types import Message
+
+type _DeferredMessages = list[Message]
+
+
+class _DeferredBatch(MaxoType):
+    messages: _DeferredMessages
+
+
+def test_bind_handles_type_checking_type_alias() -> None:
+    bot = make_bot()
+    leaf = _CycleLeaf()
+
+    bind_bot(_DeferredBatch(messages=[leaf]), bot)  # type: ignore[list-item]
+
+    assert leaf.bot is bot
