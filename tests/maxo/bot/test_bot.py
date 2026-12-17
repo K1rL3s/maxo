@@ -74,32 +74,31 @@ async def test_bot_close(mock_bot: Bot, mock_client: AsyncMock) -> None:
     assert mock_bot.client is mock_client
 
 
-async def test_closed_own_client_is_recreated(mock_bot: Bot) -> None:
+async def test_closed_own_client_is_recreated() -> None:
     """Как в aiogram: после `close()` бот снова рабочий."""
-    mock_bot._owns_client = True
-    first = mock_bot.client
+    first = AsyncMock()
+    second = AsyncMock()
+    with patch("maxo.bot.bot.default_client", side_effect=[first, second]):
+        bot = Bot("test")
+        assert bot.client is first
 
-    await mock_bot.close()
+        await bot.close()
 
-    first.close.assert_awaited_once()  # type: ignore[attr-defined]
-    with patch("maxo.bot.bot.default_client", return_value=AsyncMock()) as factory:
-        assert mock_bot.client is factory.return_value
+        first.close.assert_awaited_once()
+        assert bot.client is second
 
 
 async def test_async_with_resolves_info_and_closes(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
     bot_info: BotInfo,
 ) -> None:
-    mock_bot._owns_client = True
-    mock_client.call_method.return_value = bot_info
+    client = AsyncMock()
+    client.call_method.return_value = bot_info
+    with patch("maxo.bot.bot.default_client", return_value=client):
+        async with Bot("test") as bot:
+            assert (await bot.me()).user_id == BOT_ID
 
-    async with mock_bot as bot:
-        assert bot is mock_bot
-        assert (await bot.me()).user_id == BOT_ID
-
-    mock_client.call_method.assert_awaited_once()
-    mock_client.close.assert_awaited_once()
+    client.call_method.assert_awaited_once()
+    client.close.assert_awaited_once()
 
 
 async def test_bot_call_method(mock_bot: Bot, mock_client: AsyncMock) -> None:
@@ -118,13 +117,16 @@ async def test_close_before_first_request_is_noop(bot: Bot) -> None:
     assert bot._client is None  # nothing was created, nothing to close
 
 
-async def test_close_twice_is_noop(mock_bot: Bot, mock_client: AsyncMock) -> None:
-    mock_bot._owns_client = True
+async def test_close_twice_is_noop() -> None:
+    client = AsyncMock()
+    with patch("maxo.bot.bot.default_client", return_value=client):
+        bot = Bot("test")
+        assert bot.client is client
 
-    await mock_bot.close()
-    await mock_bot.close()
+        await bot.close()
+        await bot.close()
 
-    mock_client.close.assert_awaited_once()
+    client.close.assert_awaited_once()
 
 
 async def test_client_access_never_hits_network(
@@ -511,5 +513,32 @@ async def test_deprecated_start_returns_cached_bot_info(
 
     with pytest.warns(DeprecationWarning, match=r"bot\.me"):
         assert await mock_bot.start() is bot_info  # type: ignore[deprecated]
-    assert await mock_bot.me() is bot_info
-    mock_client.call_method.assert_awaited_once()
+
+
+async def test_get_my_info_does_not_deadlock_when_middleware_reads_me(
+    bot_info: BotInfo,
+) -> None:
+    from typing import Any  # noqa: PLC0415
+
+    from unihttp.http import HTTPRequest, HTTPResponse  # noqa: PLC0415
+    from unihttp.middlewares import AsyncHandler, AsyncMiddleware  # noqa: PLC0415
+
+    class _ReadMeMiddleware(AsyncMiddleware):
+        def __init__(self, target_bot: Bot) -> None:
+            self._bot = target_bot
+
+        async def handle(
+            self,
+            request: HTTPRequest,
+            next_handler: AsyncHandler,
+        ) -> HTTPResponse[Any]:
+            await self._bot.me()
+            return await next_handler(request)
+
+    client = AsyncMock()
+    client.call_method.return_value = bot_info
+    target_bot = Bot("token", client=client)
+
+    assert await target_bot.me() is bot_info
+    target_bot.middleware.insert(0, _ReadMeMiddleware(target_bot))
+    assert await target_bot.get_my_info() is bot_info

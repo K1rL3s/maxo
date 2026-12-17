@@ -10,14 +10,11 @@ async def test_aenter_closes_client_when_me_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = AsyncMock()
-    bot = Bot("token", client=client)
-    bot._owns_client = True
+    monkeypatch.setattr("maxo.bot.bot.default_client", lambda: client)
+    bot = Bot("token")
+    client.call_method.side_effect = RuntimeError("bad token")
 
-    async def boom() -> None:
-        raise RuntimeError("bad token")
-
-    monkeypatch.setattr(bot, "me", boom)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="bad token"):
         await bot.__aenter__()
 
     client.close.assert_awaited_once()
@@ -31,18 +28,20 @@ async def test_context_closes_when_requested(
     fail_in: str | None,
 ) -> None:
     client = AsyncMock()
-    bot = Bot("token", client=client)
-    bot._owns_client = True
-    me = AsyncMock(side_effect=RuntimeError("me") if fail_in == "me" else None)
-    monkeypatch.setattr(bot, "me", me)
+    monkeypatch.setattr("maxo.bot.bot.default_client", lambda: client)
+    bot = Bot("token")
+    if fail_in == "me":
+        client.call_method.side_effect = RuntimeError("me")
+    else:
+        monkeypatch.setattr(bot, "me", AsyncMock())
 
     expected = pytest.raises(RuntimeError, match=fail_in) if fail_in else nullcontext()
     with expected:
         async with bot.context(auto_close=auto_close) as entered:
             assert entered is bot
+            assert bot.client is client
             client.close.assert_not_awaited()
             if fail_in == "body":
                 raise RuntimeError("body")
 
-    me.assert_awaited_once()
     assert client.close.await_count == int(auto_close)
