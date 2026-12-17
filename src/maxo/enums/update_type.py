@@ -22,7 +22,7 @@ class UpdateType(StrEnum):
         - `dialog_unmuted` - пользователь включил уведомления в диалоге с ботом
         - `dialog_removed` - пользователь удалил диалог с ботом. Вместе с этим событием одновременно возвращается `bot_stopped` - при удалении диалога бот останавливается автоматически
         - `message_callback` - пользователь нажал на кнопку в чате или канале
-        - `message_created` - пользователь отправил новое сообщение или опубликовал пост
+        - `message_created` - отправлено сообщение или опубликован пост, в том числе по расписанию
         - `message_edited` - пользователь отредактировал сообщение в чате, пост в канале
         - `message_removed` - пользователь удалил сообщение из чата или канала
         - `comment_created` - пользователь или бот опубликовал новый комментарий. Для бота на свои действия события не приходят
@@ -31,6 +31,10 @@ class UpdateType(StrEnum):
         - `user_added` - в чат или канал добавлен или перешёл по ссылке новый пользователь
         - `user_removed` - пользователь удалён или покинул чат или канал
         - `bot_admin_permissions_changed` - изменены права бота-администратора в канале или групповом чате. Событие возвращается пока только через Webhook - для Long Polling недоступно
+        - `scheduled_message_created` - создано отложенное сообщение или пост
+        - `scheduled_message_edited` - изменено отложенное сообщение или пост
+        - `scheduled_message_removed` - удалено отложенное сообщение или пост
+        - `scheduled_message_failed` - не удалось отправить отложенное сообщение или пост
 
     ## Свойства объекта Update
     """
@@ -52,5 +56,9 @@ class UpdateType(StrEnum):
     MESSAGE_CREATED = "message_created"
     MESSAGE_EDITED = "message_edited"
     MESSAGE_REMOVED = "message_removed"
+    SCHEDULED_MESSAGE_CREATED = "scheduled_message_created"
+    SCHEDULED_MESSAGE_EDITED = "scheduled_message_edited"
+    SCHEDULED_MESSAGE_FAILED = "scheduled_message_failed"
+    SCHEDULED_MESSAGE_REMOVED = "scheduled_message_removed"
     USER_ADDED = "user_added"
     USER_REMOVED = "user_removed"

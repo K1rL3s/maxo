@@ -2,7 +2,8 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
-from maxo.enums import MessageLinkType, TextFormat
+from maxo import types
+from maxo.enums import ChatType, MessageLinkType, TextFormat
 from maxo.errors import AttributeIsEmptyError
 from maxo.omit import Omittable, Omitted, is_defined
 from maxo.types.attachments import Attachments, AttachmentsRequests
@@ -249,3 +250,16 @@ class MessageMethodsFacade(ChatMethodsFacade):
             return await message.as_(self.bot).get_message_by_id(message_id)
 
         return await self.bot.get_message_by_id(message_id=message_id)
+
+    def _scheduled_message_target(self) -> tuple[Omittable[int], Omittable[int]]:
+        message = self.unsafe_message
+        recipient = message.recipient
+        if isinstance(message, types.CommentMessage) or recipient.post_id is not None:
+            raise ValueError("MAX не поддерживает отложенные комментарии")
+        if recipient.chat_type is ChatType.DIALOG:
+            sender = message.sender
+            if is_defined(sender) and not sender.is_bot:
+                return Omitted(), sender.user_id
+            if recipient.user_id is not None:
+                return Omitted(), recipient.user_id
+        return super()._scheduled_message_target()

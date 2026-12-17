@@ -176,7 +176,7 @@
      - Описание
    * - ``@router.message_created``
      - :class:`~maxo.types.message_created.MessageCreated`
-     - Новое сообщение от пользователя (текст, фото, файлы и т.д.).
+     - Новое сообщение или пост, в том числе отправленный по расписанию.
    * - ``@router.message_callback``
      - :class:`~maxo.types.message_callback.MessageCallback`
      - Нажатие на кнопку Inline-клавиатуры.
@@ -186,6 +186,18 @@
    * - ``@router.message_removed``
      - :class:`~maxo.types.message_removed.MessageRemoved`
      - Пользователь удалил сообщение.
+   * - ``@router.scheduled_message_created``
+     - :class:`~maxo.types.scheduled_message_created.ScheduledMessageCreated`
+     - В канале запланирована публикация поста.
+   * - ``@router.scheduled_message_edited``
+     - :class:`~maxo.types.scheduled_message_edited.ScheduledMessageEdited`
+     - Содержимое или время публикации поста изменилось.
+   * - ``@router.scheduled_message_removed``
+     - :class:`~maxo.types.scheduled_message_removed.ScheduledMessageRemoved`
+     - Отложенный пост удалён.
+   * - ``@router.scheduled_message_failed``
+     - :class:`~maxo.types.scheduled_message_failed.ScheduledMessageFailed`
+     - MAX не смог опубликовать отложенный пост.
    * - ``@router.comment_created``
      - :class:`~maxo.types.comment_created.CommentCreated`
      - Пользователь или бот опубликовал комментарий.

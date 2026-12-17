@@ -14,8 +14,10 @@ from maxo.bot.methods import (
     AnswerOnCallback,
     EditComment,
     EditMessage,
+    EditScheduledMessage,
     SendComment,
     SendMessage,
+    SendScheduledMessage,
 )
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import QueryMarker
@@ -70,12 +72,17 @@ from maxo.types import (
     MonospacedMarkup,
     NewCommentBody,
     NewMessageBody,
+    NewScheduledMessageBody,
     OpenAppButton,
     PhotoAttachment,
     PhotoAttachmentRequest,
     QuoteMarkup,
     RequestContactButton,
     RequestGeoLocationButton,
+    ScheduledMessageCreated,
+    ScheduledMessageEdited,
+    ScheduledMessageFailed,
+    ScheduledMessageRemoved,
     ShareAttachment,
     ShareAttachmentRequest,
     StickerAttachment,
@@ -120,6 +127,26 @@ TAG_PROVIDERS = concat_provider(
     has_tag_provider(MessageCreated, "update_type", UpdateType.MESSAGE_CREATED),
     has_tag_provider(MessageEdited, "update_type", UpdateType.MESSAGE_EDITED),
     has_tag_provider(MessageRemoved, "update_type", UpdateType.MESSAGE_REMOVED),
+    has_tag_provider(
+        ScheduledMessageCreated,
+        "update_type",
+        UpdateType.SCHEDULED_MESSAGE_CREATED,
+    ),
+    has_tag_provider(
+        ScheduledMessageEdited,
+        "update_type",
+        UpdateType.SCHEDULED_MESSAGE_EDITED,
+    ),
+    has_tag_provider(
+        ScheduledMessageFailed,
+        "update_type",
+        UpdateType.SCHEDULED_MESSAGE_FAILED,
+    ),
+    has_tag_provider(
+        ScheduledMessageRemoved,
+        "update_type",
+        UpdateType.SCHEDULED_MESSAGE_REMOVED,
+    ),
     has_tag_provider(UserAddedToChat, "update_type", UpdateType.USER_ADDED),
     has_tag_provider(UserRemovedFromChat, "update_type", UpdateType.USER_REMOVED),
     # ---> AttachmentType <---
@@ -171,12 +198,17 @@ TAG_PROVIDERS = concat_provider(
 TypesWithFormat: typing.TypeAlias = (
     SendMessage
     | EditMessage
+    | SendScheduledMessage
+    | EditScheduledMessage
+    | NewScheduledMessageBody
     | SendComment
     | EditComment
     | NewMessageBody
     | NewCommentBody
 )
-TypesWithLinkPreview: typing.TypeAlias = AnswerOnCallback | SendMessage | SendComment
+TypesWithLinkPreview: typing.TypeAlias = (
+    AnswerOnCallback | SendMessage | SendComment | SendScheduledMessage
+)
 TypesWithDefaults: typing.TypeAlias = TypesWithFormat | TypesWithLinkPreview
 
 
@@ -241,6 +273,10 @@ def _create_retort(*, defaults: BotDefaults | None = None) -> Retort:
                 chain=Chain.FIRST,
             ),
             loader(P[datetime], _load_datetime),
+            name_mapping(
+                SendScheduledMessage,
+                map={"idempotency_key": "Idempotency-key"},
+            ),
             name_mapping(UploadMediaResult, map={"file_id": "fileId"}),
             name_mapping(FileAttachmentPayload, map={"file_id": "fileId"}),
         ],

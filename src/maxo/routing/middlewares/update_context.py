@@ -24,6 +24,10 @@ from maxo.types.message_callback import MessageCallback
 from maxo.types.message_created import MessageCreated
 from maxo.types.message_edited import MessageEdited
 from maxo.types.message_removed import MessageRemoved
+from maxo.types.scheduled_message_created import ScheduledMessageCreated
+from maxo.types.scheduled_message_edited import ScheduledMessageEdited
+from maxo.types.scheduled_message_failed import ScheduledMessageFailed
+from maxo.types.scheduled_message_removed import ScheduledMessageRemoved
 from maxo.types.update_context import UpdateContext
 from maxo.types.user_added_to_chat import UserAddedToChat
 from maxo.types.user_removed_from_chat import UserRemovedFromChat
@@ -171,14 +175,24 @@ class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
                 chat_type = _message.recipient.chat_type
         elif isinstance(
             update,
-            (CommentCreated, CommentEdited, MessageCreated, MessageEdited),
+            (
+                CommentCreated,
+                CommentEdited,
+                MessageCreated,
+                MessageEdited,
+                ScheduledMessageCreated,
+                ScheduledMessageEdited,
+            ),
         ):
             user = update.message.sender if is_defined(update.message.sender) else None
             user_id = user.id if user is not None else None
             _recipient = update.message.recipient
             chat_id = _recipient.chat_id
             chat_type = _recipient.chat_type
-        elif isinstance(update, CommentRemoved):
+        elif isinstance(
+            update,
+            (CommentRemoved, ScheduledMessageRemoved, ScheduledMessageFailed),
+        ):
             chat_id = update.chat_id
             user_id = update.user_id if is_defined(update.user_id) else None
             chat_type = ChatType.CHANNEL

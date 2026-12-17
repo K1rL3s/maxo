@@ -139,6 +139,66 @@ Resumable-загрузка читает файл по кускам и отпра
 ``update.message`` автоматически загружается как ``CommentMessage``, а методы
 общего фасада вызывают API комментариев.
 
+Отложенные сообщения
+--------------------
+
+Через ``Bot.send_scheduled_message`` можно запланировать отправку в диалог
+по ``user_id`` или в чат либо канал по ``chat_id``. Комментарии отложить нельзя.
+Передайте ``scheduled_at`` как ``datetime`` с часовым поясом. MAX принимает
+дату в будущем в пределах 365 дней с момента создания сообщения.
+
+Параметр ``idempotency_key`` необязателен. maxo передаёт UUID v4 в заголовке
+``Idempotency-key``. При проверке в групповом чате два запроса с одним ключом
+создали два сообщения. После тайм-аута проверьте список перед повторной отправкой.
+
+.. code-block:: python
+
+    from datetime import UTC, datetime, timedelta
+    from uuid import uuid4
+
+    from maxo import Bot
+
+    async def schedule(bot: Bot, chat_id: int) -> str:
+        when = datetime.now(UTC) + timedelta(hours=1)
+        result = await bot.send_scheduled_message(
+            chat_id=chat_id,
+            text="Встреча начнётся через 10 минут",
+            scheduled_at=when,
+            idempotency_key=str(uuid4()),
+        )
+        post = await result.message.edit_scheduled_message(
+            scheduled_at=when + timedelta(minutes=15),
+            text="Встреча начнётся через 10 минут",
+        )
+        return post.unsafe_body.mid
+
+При переносе передайте содержимое заново. Без текста, вложений и ссылки
+maxo поднимет ``ValueError`` до отправки запроса. При переносе меняется ID.
+Сохраните ID из ответа на
+редактирование. До публикации можно вызвать ``bot.get_scheduled_message_by_id``,
+``bot.edit_scheduled_message`` или ``bot.delete_scheduled_message`` с этим
+``message_id``. Для списка используйте ``bot.get_scheduled_messages`` с
+``chat_id`` или ``message_ids`` (до 50 ID). В списке ``.messages`` на месте
+сообщения без содержимого может быть ``None``.
+
+На событии ``MessageCreated`` метод ``send_scheduled_message`` подставляет
+``chat_id`` для группы или канала и ``user_id`` собеседника для диалога.
+Он возвращает сразу ``ScheduledMessage``. На комментарии и событиях его
+создания, изменения или удаления метод поднимает ``ValueError``.
+Чтобы запланировать отдельный пост в канале, явно передайте ``chat_id``
+в ``bot.send_scheduled_message``.
+
+Метод ``get_scheduled_messages`` на событии подставляет ``chat_id``.
+У ``ScheduledMessage`` и событий создания и изменения отложенного поста
+методы ``edit_scheduled_message``,
+``delete_scheduled_message`` и ``get_scheduled_message_by_id`` берут ID из
+``body.mid``. Если ``body`` отсутствует, передайте известный ID через ``Bot``.
+
+После публикации используйте новый ``message.body.mid`` из ``message_created``
+и обычные методы сообщений. Прежний ID доступен в ``message.scheduled_mid``.
+Подробнее об ограничениях - в `документации MAX
+<https://dev.max.ru/docs-api/use-cases/scheduled-messages/>`_.
+
 Список доступных фасадов
 ------------------------
 
@@ -162,6 +222,11 @@ Resumable-загрузка читает файл по кускам и отпра
    :show-inheritance:
 
 .. automodule:: maxo.types.facades.message
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. automodule:: maxo.types.facades.scheduled_message
    :members:
    :undoc-members:
    :show-inheritance:

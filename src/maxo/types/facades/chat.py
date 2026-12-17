@@ -3,9 +3,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-from maxo.enums import TextFormat
+from maxo.enums import TextFormat, UpdateType
 from maxo.omit import Omittable, Omitted
 from maxo.types.attachments import Attachments, AttachmentsRequests
+from maxo.types.base import MaxUpdate
 from maxo.types.buttons import InlineButtons
 from maxo.types.chat_members_list import ChatMembersList
 from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
     from maxo.types.chat import Chat
     from maxo.types.message import Message
     from maxo.types.message_list import MessageList
+    from maxo.types.scheduled_message import ScheduledMessage
+    from maxo.types.scheduled_message_list import ScheduledMessageList
 
 
 class ChatMethodsFacade(AttachmentsFacade):
@@ -94,3 +97,49 @@ class ChatMethodsFacade(AttachmentsFacade):
             message_ids=message_ids,
             to=to,
         )
+
+    async def send_scheduled_message(
+        self,
+        *,
+        scheduled_at: datetime,
+        idempotency_key: Omittable[str] = Omitted(),
+        text: str | None = None,
+        attachments: list[AttachmentsRequests | Attachments] | None = None,
+        link: NewMessageLink | None = None,
+        notify: Omittable[bool] = Omitted(),
+        format: Omittable[TextFormat | None] = Omitted(),
+        disable_link_preview: Omittable[bool] = Omitted(),
+    ) -> "ScheduledMessage":
+        chat_id, user_id = self._scheduled_message_target()
+        result = await self.bot.send_scheduled_message(
+            chat_id=chat_id,
+            user_id=user_id,
+            scheduled_at=scheduled_at,
+            idempotency_key=idempotency_key,
+            text=text,
+            attachments=attachments,
+            link=link,
+            notify=notify,
+            format=format,
+            disable_link_preview=disable_link_preview,
+        )
+        return result.message
+
+    async def get_scheduled_messages(
+        self,
+        *,
+        count: Omittable[int] = Omitted(),
+        after: Omittable[datetime] = Omitted(),
+        before: Omittable[datetime] = Omitted(),
+    ) -> "ScheduledMessageList":
+        return await self.bot.get_scheduled_messages(
+            chat_id=self.chat_id,
+            count=count,
+            after=after,
+            before=before,
+        )
+
+    def _scheduled_message_target(self) -> tuple[Omittable[int], Omittable[int]]:
+        if isinstance(self, MaxUpdate) and self.type is UpdateType.COMMENT_REMOVED:
+            raise ValueError("MAX не поддерживает отложенные комментарии")
+        return self.chat_id, Omitted()

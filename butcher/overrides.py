@@ -103,6 +103,7 @@ METHOD_FIELD_DESCRIPTIONS: dict[tuple[str, str], str] = {
         "SendMessage",
         "attachments",
     ): "Вложения отправляемого сообщения. Пустое значение означает, что вложений нет",
+    ("SendScheduledMessage", "attachments"): "Вложения отложенного сообщения",
     ("EditMessage", "text"): (
         "Новый текст сообщения, до 4000 символов. `null` оставляет текст без "
         "изменений, пустая строка удаляет его"
@@ -155,6 +156,7 @@ MODEL_FIELD_OVERRIDES: dict[tuple[str, str], FieldOverride] = {
         annotation="list[PhotoToken] | None",
         comment="TODO: Проверить кто это",
     ),
+    ("ScheduledMessage", "scheduled_at"): FieldOverride(omittable=True),
     # Описание Swagger допускает отсутствие поля при скрытом онлайн-статусе,
     # хотя оно ошибочно осталось в required.
     ("User", "last_activity_time"): FieldOverride(omittable=True),
@@ -325,6 +327,11 @@ CLASS_MIXINS: dict[str, tuple[str, ...]] = {
     "MessageCreated": ("MessageMethodsFacade",),
     "MessageEdited": ("MessageMethodsFacade",),
     "MessageRemoved": ("ChatMethodsFacade",),
+    "ScheduledMessage": ("ScheduledMessageMethodsFacade",),
+    "ScheduledMessageCreated": ("ScheduledMessageMethodsFacade",),
+    "ScheduledMessageEdited": ("ScheduledMessageMethodsFacade",),
+    "ScheduledMessageFailed": ("ChatMethodsFacade",),
+    "ScheduledMessageRemoved": ("ChatMethodsFacade",),
     "UserAddedToChat": ("ChatMethodsFacade",),
     "UserRemovedFromChat": ("ChatMethodsFacade",),
 }
@@ -342,6 +349,7 @@ FACADE_MODULES: dict[str, str] = {
     "ChatMethodsFacade": "chat",
     "CommentMethodsFacade": "comment",
     "MessageMethodsFacade": "message",
+    "ScheduledMessageMethodsFacade": "scheduled_message",
 }
 
 

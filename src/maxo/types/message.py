@@ -24,6 +24,7 @@ class Message(MaxoType, MessageMethodsFacade):
         link: Пересланное или ответное сообщение
         recipient: Получатель сообщения: пользователь или бот (для диалога), канал или чат
              **Обратите внимание**: все параметры в объекте относятся к получателю сообщения
+        scheduled_mid: ID отложенного сообщения до публикации. Приходит в событии `message_created` в момент отправки
         sender: Отправитель сообщения: пользователь или бот
             **Обратите внимание**:
             - Все параметры в объекте относятся к отправителю сообщения
@@ -46,6 +47,8 @@ class Message(MaxoType, MessageMethodsFacade):
 
     link: Omittable[LinkedMessage | None] = Omitted()
     """Пересланное или ответное сообщение"""
+    scheduled_mid: Omittable[str | None] = Omitted()
+    """ID отложенного сообщения до публикации. Приходит в событии `message_created` в момент отправки"""
     sender: Omittable[User | None] = Omitted()
     """
     Отправитель сообщения: пользователь или бот
@@ -72,6 +75,16 @@ class Message(MaxoType, MessageMethodsFacade):
         raise AttributeIsEmptyError(
             obj=self,
             attr="link",
+        )
+
+    @property
+    def unsafe_scheduled_mid(self) -> str:
+        if is_defined(self.scheduled_mid):
+            return self.scheduled_mid
+
+        raise AttributeIsEmptyError(
+            obj=self,
+            attr="scheduled_mid",
         )
 
     @property

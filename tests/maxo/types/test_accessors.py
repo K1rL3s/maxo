@@ -63,6 +63,7 @@ from maxo.types import (
     NewCommentBody,
     NewMessageBody,
     NewMessageLink,
+    NewScheduledMessageBody,
     OpenAppButton,
     PhotoAttachment,
     PhotoAttachmentRequest,
@@ -70,6 +71,9 @@ from maxo.types import (
     PhotoToken,
     Recipient,
     RequestGeoLocationButton,
+    ScheduledMessage,
+    ScheduledMessageCreated,
+    ScheduledMessageFailed,
     ShareAttachment,
     ShareAttachmentPayload,
     SimpleQueryResult,
@@ -1567,3 +1571,64 @@ def test_membership_unsafe_user(
 def test_user_without_username() -> None:
     user = User(user_id=1, first_name="Alice", is_bot=False)
     assert user.username is None
+
+
+def test_scheduled_mid() -> None:
+    assert make_message(scheduled_mid="original").unsafe_scheduled_mid == "original"
+    for message in (make_message(), make_message(scheduled_mid=None)):
+        with pytest.raises(AttributeIsEmptyError):
+            _ = message.unsafe_scheduled_mid
+
+
+def test_scheduled_message_accessors() -> None:
+    body = MessageBody(mid="post", seq=1)
+    link = LinkedMessage(message=body, type=MessageLinkType.FORWARD)
+    message = ScheduledMessage(
+        recipient=Recipient(chat_type=ChatType.CHANNEL, chat_id=10),
+        timestamp=NOW,
+        link=link,
+        stat=MessageStat(views=0),
+        url="https://max.ru/post",
+    )
+    assert message.unsafe_link is link
+    assert message.unsafe_stat.views == 0
+    assert message.unsafe_url == "https://max.ru/post"
+    with pytest.raises(AttributeIsEmptyError):
+        _ = message.unsafe_body
+    with pytest.raises(AttributeIsEmptyError):
+        _ = message.unsafe_sender
+    with pytest.raises(AttributeIsEmptyError):
+        _ = ScheduledMessageCreated(message=message, timestamp=NOW).unsafe_user_locale
+    failed = ScheduledMessageFailed(
+        chat_id=10,
+        message_id="post",
+        user_id=1,
+        timestamp=NOW,
+        reason=None,
+    )
+    with pytest.raises(AttributeIsEmptyError):
+        _ = failed.unsafe_reason
+
+
+def test_new_scheduled_message_accessors() -> None:
+    link = NewMessageLink(type=MessageLinkType.REPLY, mid="original")
+    body = NewScheduledMessageBody(
+        scheduled_at=NOW,
+        attachments=[],
+        format=TextFormat.HTML,
+        link=link,
+        notify=False,
+        text="",
+    )
+    assert body.unsafe_attachments == []
+    assert body.unsafe_format is TextFormat.HTML
+    assert body.unsafe_link is link
+    assert body.unsafe_notify is False
+    assert body.unsafe_text == ""
+
+
+@pytest.mark.parametrize("attr", ["attachments", "format", "link", "notify", "text"])
+def test_empty_scheduled_message_body(attr: str) -> None:
+    body = NewScheduledMessageBody(scheduled_at=NOW)
+    with pytest.raises(AttributeIsEmptyError):
+        getattr(body, f"unsafe_{attr}")

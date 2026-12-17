@@ -65,6 +65,16 @@
             "description": "<SchemaDefinition schemaRef=\"#/components/schemas/NewCommentBody\"/>\n"
         },
         {
+            "name": "scheduled_message_model",
+            "x-displayName": "ScheduledMessage",
+            "description": "<SchemaDefinition schemaRef=\"#/components/schemas/ScheduledMessage\"/>\n"
+        },
+        {
+            "name": "new_scheduled_message_model",
+            "x-displayName": "NewScheduledMessageBody",
+            "description": "<SchemaDefinition schemaRef=\"#/components/schemas/NewScheduledMessageBody\"/>\n"
+        },
+        {
             "name": "update_model",
             "x-displayName": "Update",
             "description": "<SchemaDefinition schemaRef=\"#/components/schemas/Update\"/>\n"
@@ -77,6 +87,7 @@
                 "bots",
                 "chats",
                 "messages",
+                "scheduled_messages",
                 "comments",
                 "subscriptions",
                 "upload"
@@ -93,6 +104,8 @@
                 "message_model",
                 "new_message_model",
                 "new_comment_message_model",
+                "scheduled_message_model",
+                "new_scheduled_message_model",
                 "update_model"
             ]
         }
@@ -1880,6 +1893,338 @@
                     }
                 }
             }
+        },
+        "/scheduled-messages": {
+            "get": {
+                "tags": [
+                    "scheduled_messages"
+                ],
+                "summary": "Получение информации об отложенных сообщениях или постах",
+                "operationId": "getScheduledMessages",
+                "description": "Передайте `chat_id` или до 50 идентификаторов в `message_ids`. По ID чата бот-администратор получает сообщения от новых к старым",
+                "parameters": [
+                    {
+                        "description": "ID чата или канала, из которого нужно получить отложенные сообщения или посты. Обязательный параметр, если не указан `message_ids`. Как получить ID - [в разделе «Получение chat_id»](/docs-api/use-cases/getting-chat-id)",
+                        "name": "chat_id",
+                        "in": "query",
+                        "schema": {
+                            "$ref": "#/components/schemas/bigint"
+                        }
+                    },
+                    {
+                        "description": "Список ID отложенных сообщений или постов, которые нужно получить (через запятую). В списке может быть максимум `50` ID. Обязательный параметр, если не указан `chat_id`",
+                        "name": "message_ids",
+                        "in": "query",
+                        "style": "form",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 50
+                        },
+                        "explode": false
+                    },
+                    {
+                        "name": "from",
+                        "description": "Время в миллисекундах Unix. Используйте `before`",
+                        "in": "query",
+                        "schema": {
+                            "$ref": "#/components/schemas/bigint"
+                        },
+                        "deprecated": true
+                    },
+                    {
+                        "name": "to",
+                        "description": "Время в миллисекундах Unix. Используйте `after`",
+                        "in": "query",
+                        "schema": {
+                            "$ref": "#/components/schemas/bigint"
+                        },
+                        "deprecated": true
+                    },
+                    {
+                        "name": "count",
+                        "description": "Максимальное количество отложенных сообщений или постов в ответе. Параметр актуален, если передан `chat_id`",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 50,
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "description": "Время, до которого будут запрошены все отложенные сообщения или посты, начиная с первого опубликованного. Формат времени: Unix timestamp в миллисекундах",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "Время, начиная с которого будут запрошены все отложенные сообщения или посты, - вплоть до последнего опубликованного. Формат времени: Unix timestamp в миллисекундах",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "minimum": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Информация об отложенном сообщении или посте или массиве отложенных сообщений или постов из чата",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ScheduledMessageList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalError"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "scheduled_messages"
+                ],
+                "summary": "Отправка отложенных сообщений или постов",
+                "operationId": "sendScheduledMessage",
+                "description": "Укажите `user_id` для диалога или `chat_id` для чата или канала. Повторный запрос с тем же ключом идемпотентности может создать дубликат. Допускается до двух сообщений в секунду в один чат или канал",
+                "parameters": [
+                    {
+                        "name": "user_id",
+                        "description": "Если вы хотите отправить отложенное сообщение пользователю, укажите ID этого пользователя",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "chat_id",
+                        "description": "Если отложенное сообщение отправляется в чат или канал, укажите ID этого чата или канала. Как получить ID - [в разделе «Получение chat_id»](/docs-api/use-cases/getting-chat-id)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "in": "query",
+                        "required": false
+                    },
+                    {
+                        "name": "disable_link_preview",
+                        "description": "Если `true`, сервер не будет генерировать превью для ссылок в тексте сообщения или поста",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "name": "Idempotency-key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Уникальный ключ запроса в формате UUID v4",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewScheduledMessageBody"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Информация о созданном отложенном сообщении или посте",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SendScheduledMessageResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalError"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "scheduled_messages"
+                ],
+                "summary": "Редактирование отложенных сообщений или постов",
+                "operationId": "editScheduledMessage",
+                "description": "Передайте содержимое сообщения вместе с новым временем отправки. При изменении времени меняется и `body.mid`. Для следующих запросов используйте ID из ответа",
+                "parameters": [
+                    {
+                        "name": "message_id",
+                        "description": "ID редактируемого отложенного сообщения или поста",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewScheduledMessageBody"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Информация об изменённом отложенном сообщении или посте",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ScheduledMessage"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalError"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "scheduled_messages"
+                ],
+                "summary": "Удаление отложенных сообщений или постов",
+                "operationId": "deleteScheduledMessage",
+                "description": "Удаление доступно до отправки. После публикации используйте `DELETE /messages` с новым ID",
+                "parameters": [
+                    {
+                        "name": "message_id",
+                        "description": "ID удаляемого отложенного сообщения",
+                        "required": true,
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Объект удалён или запрос завершился ошибкой (причина ошибки описана в `message`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SimpleQueryResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalError"
+                    }
+                }
+            }
+        },
+        "/scheduled-messages/{messageId}": {
+            "get": {
+                "tags": [
+                    "scheduled_messages"
+                ],
+                "summary": "Получение отложенных сообщений или постов по ID",
+                "operationId": "getScheduledMessageById",
+                "description": "Возвращает отложенное сообщение или пост по ID до момента отправки",
+                "parameters": [
+                    {
+                        "description": "ID отложенного сообщения (`mid`)",
+                        "in": "path",
+                        "name": "messageId",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[a-zA-Z0-9_\\-]+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Информация об отложенном сообщении или посте с ID, указанным в запросе",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ScheduledMessage"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalError"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -2685,6 +3030,11 @@
                         "type": "string",
                         "nullable": true,
                         "readOnly": false
+                    },
+                    "scheduled_mid": {
+                        "description": "ID отложенного сообщения до публикации. Приходит в событии `message_created` в момент отправки",
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -4657,7 +5007,7 @@
                 ]
             },
             "Update": {
-                "description": "Объект `Update` описывает возможные события в чате или канале. Может возвращаться в следующих случаях:  \n\n - Вы подписались на обновления через Webhook - при наступлении события MAX пришлёт [POST-запрос `/subscriptions`](/docs-api/methods/POST/subscriptions), который содержит объект `Update` \n\n - Вы отправили [GET-запрос /updates](/docs-api/methods/GET/updates) для получения обновлений через  Long Polling - в ответ вернётся объект `Update` \n\n  >! Получение обновлений с помощью [Long Polling](/docs-api/methods/GET/updates) ограничено по скорости и сроку хранения событий - этот способ не подходит для production-окружения. Рекомендуем на всех этапах работы использовать [Webhook](/docs-api/methods/POST/subscriptions)\n\n ## Типы событий\n\nЧтобы добавить новые события в подписку или изменить старые, используйте [`POST /subscriptions`](/docs-api/methods/POST/subscriptions)\n\n - `bot_added` - бот добавлен в чат или канал\n\n- `bot_started` - пользователь впервые начал общение с ботом или возобновил после остановки - нажал соответствующую кнопку в настройках бота в MAX\n\n- `bot_stopped` - пользователь остановил или удалил бота через настройки бота в MAX. Во втором случае одновременно с `bot_stopped` возвращается событие `dialog_removed`\n\n- `bot_removed` - бот удалён из чата или канала \n\n- `chat_title_changed` - пользователь изменил название чата или канала\n\n- `dialog_cleared` - пользователь очистил историю диалога с ботом\n\n- `dialog_muted` - пользователь отключил уведомления в диалоге с ботом \n\n- `dialog_unmuted` - пользователь включил уведомления в диалоге с ботом \n\n- `dialog_removed` - пользователь удалил диалог с ботом. Вместе с этим событием одновременно возвращается `bot_stopped` - при удалении диалога бот останавливается автоматически \n\n- `message_callback` - пользователь нажал на кнопку в чате или канале\n\n - `message_created` - пользователь отправил новое сообщение или опубликовал пост\n\n- `message_edited` - пользователь отредактировал сообщение в чате, пост в канале \n\n- `message_removed` - пользователь удалил сообщение из чата или канала\n\n - `comment_created` - пользователь или бот опубликовал новый комментарий. Для бота на свои действия события не приходят\n\n - `comment_edited` - пользователь или бот изменил комментарий в канале. Обратите внимание, боты могут изменять только свои комментарии. Для бота на свои действия события не приходят \n\n- `comment_removed` - пользователь или бот удалил комментарий. Для бота на свои действия события не приходят\n\n- `user_added` - в чат или канал добавлен или перешёл по ссылке новый пользователь\n\n- `user_removed` - пользователь удалён или покинул чат или канал \n\n- `bot_admin_permissions_changed` - изменены права бота-администратора в канале или групповом чате. Событие возвращается пока только через Webhook - для Long Polling недоступно \n\n ## Свойства объекта Update",
+                "description": "Объект `Update` описывает возможные события в чате или канале. Может возвращаться в следующих случаях:  \n\n - Вы подписались на обновления через Webhook - при наступлении события MAX пришлёт [POST-запрос `/subscriptions`](/docs-api/methods/POST/subscriptions), который содержит объект `Update` \n\n - Вы отправили [GET-запрос /updates](/docs-api/methods/GET/updates) для получения обновлений через  Long Polling - в ответ вернётся объект `Update` \n\n  >! Получение обновлений с помощью [Long Polling](/docs-api/methods/GET/updates) ограничено по скорости и сроку хранения событий - этот способ не подходит для production-окружения. Рекомендуем на всех этапах работы использовать [Webhook](/docs-api/methods/POST/subscriptions)\n\n ## Типы событий\n\nЧтобы добавить новые события в подписку или изменить старые, используйте [`POST /subscriptions`](/docs-api/methods/POST/subscriptions)\n\n - `bot_added` - бот добавлен в чат или канал\n\n- `bot_started` - пользователь впервые начал общение с ботом или возобновил после остановки - нажал соответствующую кнопку в настройках бота в MAX\n\n- `bot_stopped` - пользователь остановил или удалил бота через настройки бота в MAX. Во втором случае одновременно с `bot_stopped` возвращается событие `dialog_removed`\n\n- `bot_removed` - бот удалён из чата или канала \n\n- `chat_title_changed` - пользователь изменил название чата или канала\n\n- `dialog_cleared` - пользователь очистил историю диалога с ботом\n\n- `dialog_muted` - пользователь отключил уведомления в диалоге с ботом \n\n- `dialog_unmuted` - пользователь включил уведомления в диалоге с ботом \n\n- `dialog_removed` - пользователь удалил диалог с ботом. Вместе с этим событием одновременно возвращается `bot_stopped` - при удалении диалога бот останавливается автоматически \n\n- `message_callback` - пользователь нажал на кнопку в чате или канале\n\n - `message_created` - отправлено сообщение или опубликован пост, в том числе по расписанию\n\n- `message_edited` - пользователь отредактировал сообщение в чате, пост в канале \n\n- `message_removed` - пользователь удалил сообщение из чата или канала\n\n - `comment_created` - пользователь или бот опубликовал новый комментарий. Для бота на свои действия события не приходят\n\n - `comment_edited` - пользователь или бот изменил комментарий в канале. Обратите внимание, боты могут изменять только свои комментарии. Для бота на свои действия события не приходят \n\n- `comment_removed` - пользователь или бот удалил комментарий. Для бота на свои действия события не приходят\n\n- `user_added` - в чат или канал добавлен или перешёл по ссылке новый пользователь\n\n- `user_removed` - пользователь удалён или покинул чат или канал \n\n- `bot_admin_permissions_changed` - изменены права бота-администратора в канале или групповом чате. Событие возвращается пока только через Webhook - для Long Polling недоступно \n\n- `scheduled_message_created` - создано отложенное сообщение или пост\n\n- `scheduled_message_edited` - изменено отложенное сообщение или пост\n\n- `scheduled_message_removed` - удалено отложенное сообщение или пост\n\n- `scheduled_message_failed` - не удалось отправить отложенное сообщение или пост\n\n ## Свойства объекта Update",
                 "discriminator": {
                     "propertyName": "update_type",
                     "mapping": {
@@ -4717,6 +5067,18 @@
                         },
                         "bot_admin_permissions_changed": {
                             "$ref": "#/components/schemas/BotAdminPermissionsChangedUpdate"
+                        },
+                        "scheduled_message_created": {
+                            "$ref": "#/components/schemas/ScheduledMessageCreatedUpdate"
+                        },
+                        "scheduled_message_edited": {
+                            "$ref": "#/components/schemas/ScheduledMessageEditedUpdate"
+                        },
+                        "scheduled_message_removed": {
+                            "$ref": "#/components/schemas/ScheduledMessageRemovedUpdate"
+                        },
+                        "scheduled_message_failed": {
+                            "$ref": "#/components/schemas/ScheduledMessageFailedUpdate"
                         }
                     }
                 },
@@ -5453,6 +5815,284 @@
                 "required": [
                     "error_code",
                     "user_ids"
+                ]
+            },
+            "NewScheduledMessageBody": {
+                "description": "Тело запроса на создание или редактирование отложенного сообщения",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "nullable": true,
+                        "description": "Текст сообщения, до 4000 символов"
+                    },
+                    "attachments": {
+                        "description": "Вложения сообщения. Если поле пустое или равно `null`, изменений не произойдёт. Если массив пуст, все вложения будут удалены",
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "$ref": "#/components/schemas/AttachmentRequest"
+                        }
+                    },
+                    "link": {
+                        "description": "Ссылка на сообщение в чате или пост в канале. Ссылки на комментарии к постам в каналах не поддержаны",
+                        "type": "object",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/NewMessageLink"
+                            }
+                        ]
+                    },
+                    "notify": {
+                        "description": "Для каналов всегда отправляйте запрос с `notify = true` или без этого поля. Отключить push-уведомления в каналах нельзя\n\nВ групповых чатах и диалогах, если `notify = true` или поле отсутствует, уведомление отобразится пользователю\n\nПри `notify = false` отображение push-уведомлений зависит от платформы:\n\n- **Десктоп-клиент и веб-приложение на iOS**. В диалогах и групповых чатах при `notify = false` уведомления не отображаются\n- **Приложение на Android**. В диалогах при `notify = false` уведомления не отображаются. В групповых чатах при `notify = false` уведомления не отображаются, только если приложение МАХ свёрнуто или закрыто. Если приложение открыто, пользователь увидит уведомление\n- **Веб-приложение**. Управление отображением уведомлений с помощью параметра `notify` не поддержано",
+                        "type": "boolean",
+                        "default": true,
+                        "readOnly": false
+                    },
+                    "format": {
+                        "description": "Разметка текста сообщения. Подробнее - в разделе [Форматирование](/docs-api/use-cases/sending-messages/text-formatting)",
+                        "readOnly": false,
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TextFormat"
+                            }
+                        ]
+                    },
+                    "scheduled_at": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Запланированное время отправки в миллисекундах Unix. Укажите время в будущем, не позднее 365 дней с момента создания сообщения"
+                    }
+                },
+                "required": [
+                    "text",
+                    "attachments",
+                    "link",
+                    "scheduled_at"
+                ]
+            },
+            "ScheduledMessage": {
+                "description": "Отложенное сообщение или пост до отправки. При переносе времени отправки и при публикации идентификатор `body.mid` меняется",
+                "properties": {
+                    "sender": {
+                        "description": "Отправитель сообщения: пользователь или бот\n\n**Обратите внимание**:<br/>- Все параметры в объекте относятся к отправителю сообщения<br/>- Объект отсутствует, если сообщение отправлено в канал",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/User"
+                            }
+                        ],
+                        "readOnly": false,
+                        "nullable": true
+                    },
+                    "recipient": {
+                        "description": "Получатель сообщения: пользователь или бот (для диалога), канал или чат\n\n **Обратите внимание**: все параметры в объекте относятся к получателю сообщения",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Recipient"
+                            }
+                        ]
+                    },
+                    "timestamp": {
+                        "description": "Время создания сообщения в формате Unix timestamp в миллисекундах",
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "link": {
+                        "description": "Пересланное или ответное сообщение",
+                        "nullable": true,
+                        "readOnly": false,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LinkedMessage"
+                            }
+                        ]
+                    },
+                    "body": {
+                        "description": "Содержимое сообщения: текст и вложения. Может быть `null`, если сообщение содержит только пересланное сообщение",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MessageBody"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "stat": {
+                        "description": "Статистика просмотров постов и репостов - возвращается только для каналов",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MessageStat"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": false
+                    },
+                    "url": {
+                        "description": "Публичная ссылка на пост в канале. Отсутствует для диалогов и групповых чатов",
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": false
+                    },
+                    "scheduled_at": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Запланированное время отправки в миллисекундах Unix. Укажите время в будущем, не позднее 365 дней с момента создания сообщения"
+                    }
+                },
+                "required": [
+                    "recipient",
+                    "body",
+                    "timestamp",
+                    "scheduled_at"
+                ]
+            },
+            "ScheduledMessageList": {
+                "properties": {
+                    "messages": {
+                        "description": "Отложенные сообщения или посты. Вместо сообщения без содержимого MAX может вернуть `null`",
+                        "type": "array",
+                        "items": {
+                            "nullable": true,
+                            "allOf": [
+                                {
+                                    "$ref": "#/components/schemas/ScheduledMessage"
+                                }
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "messages"
+                ]
+            },
+            "SendScheduledMessageResult": {
+                "properties": {
+                    "message": {
+                        "$ref": "#/components/schemas/ScheduledMessage"
+                    }
+                },
+                "required": [
+                    "message"
+                ]
+            },
+            "ScheduledMessageCreatedUpdate": {
+                "description": "Создано отложенное сообщение или пост",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Update"
+                    },
+                    {
+                        "properties": {
+                            "message": {
+                                "description": "Создано отложенное сообщение или пост",
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ScheduledMessage"
+                                    }
+                                ]
+                            },
+                            "user_locale": {
+                                "description": "Текущий язык пользователя в формате IETF BCP 47. Доступно только в диалогах",
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "message"
+                        ]
+                    }
+                ]
+            },
+            "ScheduledMessageEditedUpdate": {
+                "description": "Изменено отложенное сообщение или пост",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Update"
+                    },
+                    {
+                        "properties": {
+                            "message": {
+                                "description": "Изменено отложенное сообщение или пост",
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ScheduledMessage"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "message"
+                        ]
+                    }
+                ]
+            },
+            "ScheduledMessageRemovedUpdate": {
+                "description": "Удалено отложенное сообщение или пост",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Update"
+                    },
+                    {
+                        "properties": {
+                            "message_id": {
+                                "description": "ID удалённого сообщения или поста",
+                                "type": "string"
+                            },
+                            "chat_id": {
+                                "description": "ID чата или канала, где сообщение было удалено. Как получить ID - [в разделе «Получение chat_id»](/docs-api/use-cases/getting-chat-id)",
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "user_id": {
+                                "description": "Пользователь, удаливший сообщение или пост",
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        },
+                        "required": [
+                            "message_id",
+                            "chat_id",
+                            "user_id"
+                        ]
+                    }
+                ]
+            },
+            "ScheduledMessageFailedUpdate": {
+                "description": "Не удалось отправить отложенное сообщение или пост",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Update"
+                    },
+                    {
+                        "properties": {
+                            "message_id": {
+                                "description": "ID отложенного сообщения или поста, который не удалось отправить",
+                                "type": "string"
+                            },
+                            "chat_id": {
+                                "description": "ID чата или канала, в котором отложенное сообщение не удалось отправить. Как получить ID - [в разделе «Получение chat_id»](/docs-api/use-cases/getting-chat-id)",
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "user_id": {
+                                "description": "ID пользователя, создавшего отложенное сообщение или пост, который не удалось отправить",
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "reason": {
+                                "description": "Причина ошибки. Код 1 означает, что исчерпан лимит попыток отправки",
+                                "type": "integer",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "message_id",
+                            "chat_id",
+                            "user_id",
+                            "reason"
+                        ]
+                    }
                 ]
             }
         }

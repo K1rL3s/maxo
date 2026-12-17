@@ -34,6 +34,38 @@ Updates
    :undoc-members:
    :show-inheritance:
 
+MAX пока присылает события об отложенных сообщениях только для постов
+в каналах. Время отправки в ``update.message.scheduled_at`` может отсутствовать.
+При публикации приходит обычное событие ``message_created``. Поле
+``update.message.scheduled_mid`` связывает опубликованный пост с отложенным.
+
+.. autoclass:: maxo.types.ScheduledMessageCreated
+   :no-index:
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: maxo.types.ScheduledMessageEdited
+   :no-index:
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: maxo.types.ScheduledMessageRemoved
+   :no-index:
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+.. autoclass:: maxo.types.ScheduledMessageFailed
+   :no-index:
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+В ``ScheduledMessageFailed`` код ``reason=1`` означает, что MAX исчерпал
+попытки отправки. Причина может быть ``None``.
+
 .. autoclass:: maxo.types.CommentCreated
    :members:
    :undoc-members:

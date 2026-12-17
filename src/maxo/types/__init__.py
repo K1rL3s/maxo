@@ -85,6 +85,7 @@ from .monospaced_markup import MonospacedMarkup
 from .new_comment_body import NewCommentBody
 from .new_message_body import NewMessageBody
 from .new_message_link import NewMessageLink
+from .new_scheduled_message_body import NewScheduledMessageBody
 from .open_app_button import OpenAppButton
 from .photo_attachment import PhotoAttachment
 from .photo_attachment_payload import PhotoAttachmentPayload
@@ -95,8 +96,15 @@ from .quote_markup import QuoteMarkup
 from .recipient import Recipient
 from .request_contact_button import RequestContactButton
 from .request_geo_location_button import RequestGeoLocationButton
+from .scheduled_message import ScheduledMessage
+from .scheduled_message_created import ScheduledMessageCreated
+from .scheduled_message_edited import ScheduledMessageEdited
+from .scheduled_message_failed import ScheduledMessageFailed
+from .scheduled_message_list import ScheduledMessageList
+from .scheduled_message_removed import ScheduledMessageRemoved
 from .send_comment_result import SendCommentResult
 from .send_message_result import SendMessageResult
+from .send_scheduled_message_result import SendScheduledMessageResult
 from .share_attachment import ShareAttachment
 from .share_attachment_payload import ShareAttachmentPayload
 from .share_attachment_request import ShareAttachmentRequest
@@ -214,6 +222,7 @@ __all__ = (
     "NewCommentBody",
     "NewMessageBody",
     "NewMessageLink",
+    "NewScheduledMessageBody",
     "OpenAppButton",
     "PhotoAttachment",
     "PhotoAttachmentPayload",
@@ -224,8 +233,15 @@ __all__ = (
     "Recipient",
     "RequestContactButton",
     "RequestGeoLocationButton",
+    "ScheduledMessage",
+    "ScheduledMessageCreated",
+    "ScheduledMessageEdited",
+    "ScheduledMessageFailed",
+    "ScheduledMessageList",
+    "ScheduledMessageRemoved",
     "SendCommentResult",
     "SendMessageResult",
+    "SendScheduledMessageResult",
     "ShareAttachment",
     "ShareAttachmentPayload",
     "ShareAttachmentRequest",

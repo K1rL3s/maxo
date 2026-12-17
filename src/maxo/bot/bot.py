@@ -23,11 +23,13 @@ from maxo.bot.methods import (  # type: ignore[deprecated]
     DeleteChat,
     DeleteComment,
     DeleteMessage,
+    DeleteScheduledMessage,
     EditBotInfo,
     EditChat,
     EditComment,
     EditMessage,
     EditMyCommands,
+    EditScheduledMessage,
     GetAdmins,
     GetChat,
     GetChatByLink,
@@ -40,6 +42,8 @@ from maxo.bot.methods import (  # type: ignore[deprecated]
     GetMessages,
     GetMyInfo,
     GetPinnedMessage,
+    GetScheduledMessageById,
+    GetScheduledMessages,
     GetSubscriptions,
     GetUpdates,
     GetUploadUrl,
@@ -50,6 +54,7 @@ from maxo.bot.methods import (  # type: ignore[deprecated]
     SendAction,
     SendComment,
     SendMessage,
+    SendScheduledMessage,
     SetAdmins,
     Subscribe,
     UnpinMessage,
@@ -268,6 +273,12 @@ class Bot(BaseAsyncClient):
     get_messages = bind_method(GetMessages)
     get_video_attachment_details = bind_method(GetVideoAttachmentDetails)
     send_message = bind_method(SendMessage)
+
+    delete_scheduled_message = bind_method(DeleteScheduledMessage)
+    edit_scheduled_message = bind_method(EditScheduledMessage)
+    get_scheduled_message_by_id = bind_method(GetScheduledMessageById)
+    get_scheduled_messages = bind_method(GetScheduledMessages)
+    send_scheduled_message = bind_method(SendScheduledMessage)
 
     # Subscriptions
 

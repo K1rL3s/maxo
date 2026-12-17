@@ -60,6 +60,7 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 | `FileAttachmentPayload` | `id` (алиас `file_id`, как `MediaAttachmentPayload.id`)                               |
 | `MarkupElement`    | `offset` (алиас `from_`) - на нём держатся `utils/formatting.py`, `utils/text_decorations.py` |
 | `Message`          | `message` (нужен `MessageMethodsFacade`, без него класс абстрактный)                        |
+| `ScheduledMessage` | `message` возвращает сам объект для `ScheduledMessageMethodsFacade` |
 | `MessageBody`      | `id`, `keyboard`, `reply_markup`, `photo`, `video`, `audio`, `file`, `sticker`, `contact`, `share`, `location`, `_unparse_entities`, `html_text`, `md_text`, `attachment_type`, `content_type` |
 | `MessageCallback`  | `callback_id`, `id`, `payload`, `data`, `user`, `from_user`                                |
 | `MessageCreated`   | `text`, `user_id`                                                                          |
@@ -101,8 +102,34 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 загружается. Поэтому `FieldOverride(ref="VideoThumbnail")` - тот же тип, что у
 `VideoAttachment.thumbnail`.
 
+## Отложенные сообщения
+
+На сайте `scheduled_at` обязателен в ответах методов и необязателен внутри
+`scheduled_message_created` и `scheduled_message_edited`. В обоих событиях
+поле `message` подписано как `Message`, но содержит время отправки. В JSON
+оно ссылается на `ScheduledMessage`. Для общей модели в `MODEL_FIELD_OVERRIDES`
+поле `scheduled_at` оставлено необязательным. На входе POST и PUT время обязательно.
+
+Проверка в групповом чате 17.12.2026 подтвердила, что POST принимает запросы
+с заголовком `Idempotency-key` и без него. В схеме это необязательный `Header`,
+а `name_mapping` в `serialization.py` сохраняет дефис в имени. POST возвращает
+объект в поле `message`, GET по ID и PUT - сам объект, GET списка - массив
+в поле `messages`. При переносе времени PUT возвращает новый `body.mid`.
+Успешный DELETE возвращает `{"success": true}` (`SimpleQueryResult`).
+
+Два POST с одним UUID v4 и одинаковым телом создали два сообщения.
+При переносе текстового сообщения с `text`, `attachments` и `link`, равными
+`null`, PUT вернул HTTP 200 с `{"code": "empty.response.body", "message":
+"Not found response body"}`. В списке на новом времени вместо объекта пришёл
+`null`. Поэтому у массива `ScheduledMessageList.messages` элементы допускают
+`None`, а `MaxoMethod.validate_response` распознаёт этот код ошибки.
+
 ## Хвосты методов
 
+- `EditScheduledMessage._validate_content` отклоняет перенос без содержимого,
+  чтобы сообщение не стало недоступным. Его вызывают `__post_init__`
+  и `build_http_request` (импорты `HTTPRequest`, `RequestDumper`). Повторная
+  проверка нужна, если после создания метода изменили текст или очистили вложения.
 - `GetUpdates` - объявление класса с `slots=False` и метод `make_response`
   (терпимость к незагружаемым апдейтам).
 - `UploadMedia.validate_response` - в ручном файле, генерацией не затирается.
