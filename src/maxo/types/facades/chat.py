@@ -4,19 +4,18 @@ from typing import TYPE_CHECKING, cast
 
 from maxo.enums import TextFormat
 from maxo.omit import Omittable, Omitted
+from maxo.types.attachments import AttachmentsRequests
+from maxo.types.buttons import InlineButtons
+from maxo.types.chat_members_list import ChatMembersList
 from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
+from maxo.types.new_message_link import NewMessageLink
+from maxo.types.simple_query_result import SimpleQueryResult
 
 if TYPE_CHECKING:
     from maxo.types.attachments import Attachments
-
-from maxo.types.attachments import Attachments, AttachmentsRequests
-from maxo.types.buttons import InlineButtons
-from maxo.types.chat import Chat
-from maxo.types.chat_members_list import ChatMembersList
-from maxo.types.message import Message
-from maxo.types.message_list import MessageList
-from maxo.types.new_message_link import NewMessageLink
-from maxo.types.simple_query_result import SimpleQueryResult
+    from maxo.types.chat import Chat
+    from maxo.types.message import Message
+    from maxo.types.message_list import MessageList
 
 
 class ChatMethodsFacade(AttachmentsFacade):
@@ -37,7 +36,7 @@ class ChatMethodsFacade(AttachmentsFacade):
         keyboard: Sequence[Sequence[InlineButtons]] | None = None,
         media: Sequence[MediaInput] | None = None,
         attachments: Sequence[AttachmentsRequests] | None = None,
-    ) -> Message:
+    ) -> "Message":
         prepared_attachments = await self.build_attachments(
             base=attachments or [],
             keyboard=keyboard,
@@ -58,7 +57,7 @@ class ChatMethodsFacade(AttachmentsFacade):
         )
         return result.message
 
-    async def get_chat(self) -> Chat:
+    async def get_chat(self) -> "Chat":
         return await self.bot.get_chat(chat_id=self.chat_id)
 
     async def get_members(
@@ -85,7 +84,7 @@ class ChatMethodsFacade(AttachmentsFacade):
         to: Omittable[datetime] = Omitted(),
         after: Omittable[datetime] = Omitted(),
         before: Omittable[datetime] = Omitted(),
-    ) -> MessageList:
+    ) -> "MessageList":
         return await self.bot.get_messages(
             after=after,
             before=before,

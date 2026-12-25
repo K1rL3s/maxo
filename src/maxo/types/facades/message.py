@@ -8,10 +8,12 @@ from maxo.types.attachments import Attachments, AttachmentsRequests
 from maxo.types.buttons import InlineButtons
 from maxo.types.facades.attachments import MediaInput
 from maxo.types.facades.chat import ChatMethodsFacade
-from maxo.types.message import Message
 from maxo.types.new_message_link import NewMessageLink
 from maxo.types.simple_query_result import SimpleQueryResult
 from maxo.utils.helpers.calculating import calculate_chat_id_and_user_id
+
+if TYPE_CHECKING:
+    from maxo.types.message import Message
 
 
 class MessageMethodsFacade(ChatMethodsFacade):
@@ -20,10 +22,10 @@ class MessageMethodsFacade(ChatMethodsFacade):
     if TYPE_CHECKING:
         # Type-only, see `BotMethodsFacade`.
         @property
-        def message(self) -> Message | None: ...
+        def message(self) -> "Message" | None: ...
 
     @property
-    def unsafe_message(self) -> Message:
+    def unsafe_message(self) -> "Message":
         """
         Сообщение апдейта. Кидает ошибку, если сообщения нет.
 
@@ -60,7 +62,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
         keyboard: Sequence[Sequence[InlineButtons]] | None = None,
         media: Sequence[MediaInput] | None = None,
         attachments: Sequence[AttachmentsRequests] | None = None,
-    ) -> Message:
+    ) -> "Message":
         message = self.unsafe_message
         if message is not self:
             return await message.as_(self.bot).send_message(
@@ -111,7 +113,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
         keyboard: Sequence[Sequence[InlineButtons]] | None = None,
         media: Sequence[MediaInput] | None = None,
         attachments: Sequence[AttachmentsRequests] | None = None,
-    ) -> Message:
+    ) -> "Message":
         link = self._make_new_message_link(type=MessageLinkType.REPLY)
         return await self.send_message(
             text=text,
@@ -131,7 +133,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
         notify: Omittable[bool] = True,
         format: Omittable[TextFormat | None] = Omitted(),
         disable_link_preview: Omittable[bool] = Omitted(),
-    ) -> Message:
+    ) -> "Message":
         return await self.send_message(
             text=text,
             notify=notify,
@@ -147,7 +149,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
         notify: Omittable[bool] = True,
         format: Omittable[TextFormat | None] = Omitted(),
         disable_link_preview: Omittable[bool] = Omitted(),
-    ) -> Message:
+    ) -> "Message":
         return await self.send_message(
             text=text,
             notify=notify,
@@ -166,7 +168,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
         format: Omittable[TextFormat | None] = Omitted(),
         link: NewMessageLink | None = None,
         disable_link_preview: Omittable[bool] = Omitted(),
-    ) -> Message:
+    ) -> "Message":
         if not isinstance(media, Sequence):
             media = (media,)
 
@@ -235,7 +237,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
             mid=self.unsafe_message.body.mid,
         )
 
-    async def get_message_by_id(self, message_id: str) -> Message:
+    async def get_message_by_id(self, message_id: str) -> "Message":
         message = self.unsafe_message
         if message is not self:
             return await message.as_(self.bot).get_message_by_id(message_id)
