@@ -287,7 +287,8 @@ class _DeferredBatch(MaxoType):
     messages: _DeferredMessages
 
 
-def test_bind_handles_type_checking_type_alias() -> None:
+def test_bind_handles_type_checking_type_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(globals(), "Message", raising=False)
     bot = make_bot()
     leaf = _CycleLeaf()
 

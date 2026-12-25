@@ -1,11 +1,14 @@
 import asyncio
 from asyncio import CancelledError
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from unihttp.http import HTTPRequest, HTTPResponse
+from unihttp.middlewares import AsyncHandler, AsyncMiddleware
 
 from maxo.bot.bot import Bot
 from maxo.bot.middlewares import AuthMiddleware
@@ -515,30 +518,44 @@ async def test_deprecated_start_returns_cached_bot_info(
         assert await mock_bot.start() is bot_info  # type: ignore[deprecated]
 
 
-async def test_get_my_info_does_not_deadlock_when_middleware_reads_me(
-    bot_info: BotInfo,
-) -> None:
-    from typing import Any  # noqa: PLC0415
+class ReadMeMiddleware(AsyncMiddleware):
+    def __init__(self, target_bot: Bot) -> None:
+        self._bot = target_bot
+        self.called = False
 
-    from unihttp.http import HTTPRequest, HTTPResponse  # noqa: PLC0415
-    from unihttp.middlewares import AsyncHandler, AsyncMiddleware  # noqa: PLC0415
+    async def handle(
+        self,
+        request: HTTPRequest,
+        next_handler: AsyncHandler,
+    ) -> HTTPResponse[Any]:
+        self.called = True
+        await self._bot.me()
+        return await next_handler(request)
 
-    class _ReadMeMiddleware(AsyncMiddleware):
-        def __init__(self, target_bot: Bot) -> None:
-            self._bot = target_bot
 
-        async def handle(
-            self,
-            request: HTTPRequest,
-            next_handler: AsyncHandler,
-        ) -> HTTPResponse[Any]:
-            await self._bot.me()
-            return await next_handler(request)
+async def test_get_my_info_does_not_deadlock_when_middleware_reads_me() -> None:
+    target_bot = Bot("token")
+    response = HTTPResponse(
+        status_code=200,
+        headers={},
+        data={
+            "user_id": 123,
+            "first_name": "Bot",
+            "is_bot": True,
+            "last_activity_time": 0,
+        },
+        cookies={},
+        raw_response=None,
+    )
+    target_bot.client.make_request = AsyncMock(return_value=response)  # type: ignore[method-assign]
+    middleware = ReadMeMiddleware(target_bot)
 
-    client = AsyncMock()
-    client.call_method.return_value = bot_info
-    target_bot = Bot("token", client=client)
-
-    assert await target_bot.me() is bot_info
-    target_bot.middleware.insert(0, _ReadMeMiddleware(target_bot))
-    assert await target_bot.get_my_info() is bot_info
+    try:
+        me = await target_bot.me()
+        assert me.user_id == 123
+        target_bot.middleware.insert(0, middleware)
+        fresh = await asyncio.wait_for(target_bot.get_my_info(), timeout=1.0)
+        assert fresh.user_id == 123
+        assert middleware.called
+    finally:
+        await target_bot.close()
