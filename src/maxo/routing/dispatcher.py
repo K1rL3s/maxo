@@ -174,8 +174,7 @@ class Dispatcher(Router):
 
         update_bot = ctx.get("bot")
         if update_bot is not None:
-            event = update.update if isinstance(update, MaxoUpdate) else update
-            bind_bot(event, update_bot)
+            bind_bot(update, update_bot)
 
         return await self.trigger(ctx)
 
