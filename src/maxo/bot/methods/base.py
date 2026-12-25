@@ -13,7 +13,7 @@ class MaxoMethod[MethodResultT](BaseMethod[MethodResultT], MaxoType):
     """
 
     def validate_response(self, response: HTTPResponse[Any]) -> None:
-        """MAX иногда отвечает 200 с `success: false`/`error_code` в теле."""
+        # MAX иногда отвечает 200 с `success: false`/`error_code` в теле."""
         data = response.data
         if (
             response.ok
