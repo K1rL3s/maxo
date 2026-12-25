@@ -83,7 +83,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         upload_config: UploadConfig | None = None,
         middleware: Sequence[AsyncMiddleware] | None = None,
     ) -> None:
-
         self._defaults = defaults or BotDefaults()
         self._token = token
         self._upload_config = (

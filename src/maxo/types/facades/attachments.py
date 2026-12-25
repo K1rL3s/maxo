@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeAlias
@@ -25,12 +23,13 @@ from maxo.types.video_attachment_request import VideoAttachmentRequest
 from maxo.utils.upload_media import InputFile
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from maxo.types.attachments import AttachmentsRequests
-    from maxo.types.buttons import InlineButtons
     from maxo.types.upload_endpoint import UploadEndpoint
-    from maxo.types.upload_media_result import UploadMediaResult
+
+from collections.abc import Sequence
+
+from maxo.types.attachments import AttachmentsRequests
+from maxo.types.buttons import InlineButtons
+from maxo.types.upload_media_result import UploadMediaResult
 
 MediaInput: TypeAlias = InputFile | MediaAttachmentsRequests
 MediaAttachmentFactory: TypeAlias = Callable[[str], MediaAttachmentsRequests]

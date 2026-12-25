@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from enum import Enum
 
 from maxo.routing.filters.payload import Payload

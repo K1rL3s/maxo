@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
@@ -9,14 +7,16 @@ from maxo.omit import Omittable, Omitted
 from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
 
 if TYPE_CHECKING:
-    from maxo.types.attachments import Attachments, AttachmentsRequests
-    from maxo.types.buttons import InlineButtons
-    from maxo.types.chat import Chat
-    from maxo.types.chat_members_list import ChatMembersList
-    from maxo.types.message import Message
-    from maxo.types.message_list import MessageList
-    from maxo.types.new_message_link import NewMessageLink
-    from maxo.types.simple_query_result import SimpleQueryResult
+    from maxo.types.attachments import Attachments
+
+from maxo.types.attachments import Attachments, AttachmentsRequests
+from maxo.types.buttons import InlineButtons
+from maxo.types.chat import Chat
+from maxo.types.chat_members_list import ChatMembersList
+from maxo.types.message import Message
+from maxo.types.message_list import MessageList
+from maxo.types.new_message_link import NewMessageLink
+from maxo.types.simple_query_result import SimpleQueryResult
 
 
 class ChatMethodsFacade(AttachmentsFacade):

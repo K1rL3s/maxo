@@ -1,14 +1,8 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
 from maxo.omit import Omittable, Omitted
 from maxo.types.facades.bot import BotMethodsFacade
-
-if TYPE_CHECKING:
-    from maxo.types.get_subscriptions_result import GetSubscriptionsResult
-    from maxo.types.simple_query_result import SimpleQueryResult
-    from maxo.types.update_list import UpdateList
+from maxo.types.get_subscriptions_result import GetSubscriptionsResult
+from maxo.types.simple_query_result import SimpleQueryResult
+from maxo.types.update_list import UpdateList
 
 
 class SubscriptionMethodsFacade(BotMethodsFacade):

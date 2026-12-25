@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
@@ -8,11 +6,11 @@ from maxo.omit import Omittable, Omitted
 
 if TYPE_CHECKING:
     from maxo.bot.bot import Bot
-    from maxo.types.bot_command import BotCommand
-    from maxo.types.bot_info import BotInfo
-    from maxo.types.photo_attachment_request_payload import (
-        PhotoAttachmentRequestPayload,
-    )
+from maxo.types.bot_command import BotCommand
+from maxo.types.bot_info import BotInfo
+from maxo.types.photo_attachment_request_payload import (
+    PhotoAttachmentRequestPayload,
+)
 
 
 class BotMethodsFacade:
