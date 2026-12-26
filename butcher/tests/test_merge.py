@@ -1,5 +1,3 @@
-"""Тесты слияния двух публикаций спеки."""
-
 from typing import Any
 
 from butcher.merge import merge_specs

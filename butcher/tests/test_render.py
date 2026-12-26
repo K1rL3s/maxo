@@ -1,5 +1,3 @@
-"""Тесты формы сгенерированного кода."""
-
 import json
 import re
 from pathlib import Path
@@ -68,18 +66,17 @@ def test_model_docstring_has_args_block(document: MaxoDocument) -> None:
 
 
 def test_unsafe_properties_sorted_alphabetically(document: MaxoDocument) -> None:
-    # unsafe_*-свойства идут по алфавиту имени поля, а не в порядке объявления.
     source = types.render(_model(document, "Message"))
     order = re.findall(r"def unsafe_(\w+)", source)
     assert order == sorted(order)
 
 
 def test_enum_renders_extras(document: MaxoDocument) -> None:
-    source = enums.render(_enum(document, "AttachmentType"))
-    assert 'TEXT = "text"  # Самодельное поле' in source
-    assert "    IMAGE = 'image'" in source or '    IMAGE = "image"' in source
-    assert "    PHOTO = IMAGE" in source
-    assert "ContentType: TypeAlias = AttachmentType  # Подражание aiogram" in source
+    lines = enums.render(_enum(document, "AttachmentType")).splitlines()
+    assert '    TEXT = "text"' in lines
+    assert '    IMAGE = "image"' in lines
+    assert "    PHOTO = IMAGE" in lines
+    assert "ContentType: TypeAlias = AttachmentType" in lines
 
 
 def test_enum_single_line_description_stays_inline(document: MaxoDocument) -> None:
@@ -157,7 +154,6 @@ def test_links_become_absolute() -> None:
     assert docs.clean("см. [тут](/docs/webapps/bridge)") == (
         "см. [тут](https://dev.max.ru/docs/webapps/bridge)"
     )
-    # Абсолютные ссылки не трогаем.
     assert docs.clean("[a](https://example.com)") == "[a](https://example.com)"
 
 
@@ -170,19 +166,16 @@ def test_br_becomes_newline() -> None:
 
 
 def test_reflow_indents_tight_list() -> None:
-    # Плотный список (пункты сразу за вводной) сдвигается вправо на 4.
     text = "Возможные значения:\n- a\n- b"
     assert docs.reflow_lists(text) == "Возможные значения:\n    - a\n    - b"
 
 
 def test_reflow_leaves_loose_list() -> None:
-    # Разреженный список (пустая строка перед пунктами) остаётся как есть.
     text = "Возможные значения:\n\n- a\n\n- b"
     assert docs.reflow_lists(text) == text
 
 
 def test_reflow_skips_code_fence() -> None:
-    # Строки внутри ``` не трогаем: там могут быть флаги curl (`-H`, `-d`).
     text = "```bash\n- H заголовок\n```\n- пункт"
     assert docs.reflow_lists(text) == "```bash\n- H заголовок\n```\n    - пункт"
 
@@ -200,8 +193,6 @@ def test_field_render_includes_trailing_comment() -> None:
 
 
 def test_reflow_detached_list_stays_aligned() -> None:
-    # Оторванный список (пустая строка перед ним) не сдвигаем целиком - иначе
-    # первый пункт остаётся на месте, а остальные «съезжают».
     text = "вводная:\n\n- a\n- b\n- c"
     assert docs.reflow_lists(text) == text
 
@@ -241,7 +232,6 @@ def test_collapse_removes_blank_between_items() -> None:
 
 
 def test_collapse_removes_blank_before_list() -> None:
-    # Пустую строку перед списком убираем - список печатаем плотно за вводной.
     text = "вводная:\n\n- a\n- b"
     assert docs.collapse_list_blanks(text) == "вводная:\n- a\n- b"
 

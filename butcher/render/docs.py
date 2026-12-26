@@ -1,12 +1,8 @@
-"""Docstring'и в стиле maxo: описание, ``Args:`` и ссылка на источник."""
-
 import re
 
 DOC_BASE_URL = "https://dev.max.ru"
 
-# Относительные ссылки на доку: `](/docs-api/...)`, `](/docs-api#Якорь)`.
 _LINK_PATTERN = re.compile(r"]\((/[^)]*)\)")
-# Пункт списка: `- `/`-  `, но не `-H`, `--flag`, `-1`.
 _LIST_ITEM = re.compile(r"-\s")
 _DASHES = {
     0x2010: "-",
@@ -21,17 +17,14 @@ _DASHES = {
 
 
 def convert_links(text: str) -> str:
-    """Развернуть относительные ссылки на документацию в абсолютные."""
     return _LINK_PATTERN.sub(rf"]({DOC_BASE_URL}\1)", text)
 
 
 def normalize(text: str) -> str:
-    """Все Unicode-тире - к обычному дефису, nbsp - к пробелу."""
     return text.translate(_DASHES)
 
 
 def clean(text: str) -> str:
-    """Подготовить кусок текста из спеки к вставке в docstring."""
     return convert_links(
         normalize(text)
         .strip()
@@ -47,7 +40,6 @@ def _is_item(line: str) -> bool:
 
 
 def collapse_list_blanks(text: str) -> str:
-    """Убрать пустые строки перед пунктами списка - печатаем списки плотно."""
     lines = text.split("\n")
     out: list[str] = []
     in_fence = False
@@ -63,9 +55,6 @@ def collapse_list_blanks(text: str) -> str:
 
 
 def reflow_lists(text: str) -> str:
-    """Сдвинуть пункты списка на +4, если он идёт вплотную за вводной."""
-    # Отступ решаем по первому пункту и держим на весь список, иначе съедет
-    # частично. Содержимое ``` не трогаем.
     out: list[str] = []
     in_fence = False
     prev = ""
@@ -92,7 +81,6 @@ def build_parts(
     source_link: str | None = None,
     reflow: bool = False,
 ) -> list[str]:
-    """Собрать строки docstring'а; ``reflow`` сдвигает пункты списка."""
     parts: list[str] = []
 
     if summary:
@@ -128,7 +116,6 @@ def build_parts(
 
 
 def render(parts: list[str], indent: str = "    ") -> list[str]:
-    """Готовые строки docstring'а с тройными кавычками (или пустой список)."""
     if not parts:
         return []
 
@@ -151,7 +138,6 @@ def render_field(
     indent: str = "    ",
     reflow: bool = False,
 ) -> list[str]:
-    """Docstring под полем: однострочный или блоком."""
     if not description:
         return []
     text = collapse_list_blanks(clean(description))

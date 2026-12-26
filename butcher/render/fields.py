@@ -1,11 +1,8 @@
-"""Рендер одного поля и парного к нему `unsafe_*`-свойства."""
-
 from butcher.profile import Field
 from butcher.render import docs
 
 
 def render(field: Field, indent: str = "    ", reflow: bool = False) -> list[str]:
-    """Строки объявления поля вместе с его docstring'ом."""
     if field.bare_assignment:
         return [f"{indent}{field.name} = {field.default}"]
 
@@ -29,7 +26,6 @@ def render(field: Field, indent: str = "    ", reflow: bool = False) -> list[str
 
 
 def render_unsafe(field: Field, indent: str = "    ") -> list[str]:
-    """Свойство `unsafe_*`: значение или :class:`AttributeIsEmptyError`."""
     return [
         "",
         f"{indent}@property",

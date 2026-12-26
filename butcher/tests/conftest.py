@@ -1,5 +1,3 @@
-"""Общая фикстура-спека для тестов профиля."""
-
 import json
 from pathlib import Path
 from typing import Any
@@ -34,8 +32,6 @@ SPEC: dict[str, Any] = {
                         "name": "from",
                         "description": "Время, начиная с которого нужны сообщения",
                         "in": "query",
-                        # Через `$ref`, как в настоящей спеке: формат виден только
-                        # после разворачивания `INLINE_ALIASES`.
                         "schema": {"$ref": "#/components/schemas/bigint"},
                     },
                 ],

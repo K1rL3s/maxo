@@ -1,5 +1,3 @@
-"""Сборка блока импортов. Порядок и группировку потом наводит ruff."""
-
 from collections.abc import Iterable
 
 from unihttp_openapi_generator.ir.types import Import

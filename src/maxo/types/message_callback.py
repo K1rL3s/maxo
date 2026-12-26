@@ -61,13 +61,13 @@ class MessageCallback(MaxUpdate, CallbackMethodsFacade, MessageMethodsFacade):  
     def payload(self) -> Omittable[str]:
         return self.callback.payload
 
-    data = payload  # Подражание aiogram
+    data = payload
 
     @property
     def user(self) -> User:
         return self.callback.user
 
-    from_user = user  # Подражание aiogram
+    from_user = user
 
 
-CallbackQuery: TypeAlias = MessageCallback  # Подражание aiogram
+CallbackQuery: TypeAlias = MessageCallback

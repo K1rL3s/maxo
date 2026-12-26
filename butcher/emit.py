@@ -1,5 +1,3 @@
-"""Запись сгенерированных модулей в дерево `src/maxo`."""
-
 from pathlib import Path
 
 from unihttp_openapi_generator.postprocess import format_path
@@ -15,7 +13,6 @@ def _write(path: Path, source: str) -> None:
 
 
 def write(document: MaxoDocument, output_dir: Path) -> list[Path]:
-    """Записать типы, enum'ы, union-файлы и методы. Возвращает список файлов."""
     types_dir = output_dir / "types"
     enums_dir = output_dir / "enums"
     methods_dir = output_dir / "bot" / "methods"

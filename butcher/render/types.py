@@ -1,5 +1,3 @@
-"""Рендер файлов `maxo/types/*.py` - моделей и апдейтов."""
-
 from butcher.profile import Model
 from butcher.render import docs, fields, imports
 
@@ -43,7 +41,7 @@ def render(model: Model) -> str:
         lines.append("")
     lines.extend(body)
 
-    for alias, comment in model.type_aliases:
-        lines.extend(["", "", f"{alias}: TypeAlias = {model.name}  # {comment}"])
+    for alias in model.type_aliases:
+        lines.extend(["", "", f"{alias}: TypeAlias = {model.name}"])
 
     return "\n".join(lines) + "\n"
