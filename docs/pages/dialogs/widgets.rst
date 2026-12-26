@@ -102,14 +102,22 @@ Button
 Url
 ---
 
-Кнопка-ссылка. При нажатии открывает URL.
+Кнопка ``Url`` открывает ссылку. Чтобы найти её в диалоге, укажите
+необязательный параметр ``id``. Его можно передать только по имени.
+Третий позиционный аргумент задаёт условие видимости ``when``.
 
 .. code-block:: python
 
     from maxo.dialogs.widgets.kbd import Url
     from maxo.dialogs.widgets.text import Const
 
-    Url(Const("Открыть сайт"), Const("https://example.com"))
+    site = Url(Const("Открыть сайт"), Const("https://example.com"), id="site")
+
+Если добавить ``site`` в окно, ``manager.find("site")`` вернёт сам виджет.
+Для кнопки внутри ``ListGroup`` с ``id="links"`` сначала найдите группу
+через ``group = manager.find("links")``. Если ``isinstance(group, ManagedListGroup)``,
+вызовите ``group.find_for_item("site", item_id)``.
+Идентификатор не попадает в ``LinkButton``. Нажатие не отправляет колбэк.
 
 Clipboard
 ---------
