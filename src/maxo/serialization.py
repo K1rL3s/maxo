@@ -13,6 +13,7 @@ from unihttp.serializers.adaptix.serialize import DEFAULT_RETORT
 from maxo._internal.adaptix import concat_provider, has_tag_provider, is_subclass
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import QueryMarker
+from maxo.bot.methods.upload.upload_media import UploadMedia
 from maxo.enums import (
     AttachmentRequestType,
     AttachmentType,
@@ -209,6 +210,7 @@ def create_retort() -> Retort:
                 chain=Chain.FIRST,
             ),
             loader(P[datetime], _load_datetime),
+            name_mapping(UploadMedia, map={"file": "data"}),
             name_mapping(UploadMediaResult, map={"file_id": "fileId"}),
             name_mapping(is_subclass(FacadeMaxoType), skip=["_bot"]),
             loader(P[is_subclass(FacadeMaxoType)]._bot, lambda v: v),  # noqa: SLF001
