@@ -1,83 +1,131 @@
-# Contributor Covenant Code of Conduct
+# Кодекс поведения участников maxo
 
-## Our Pledge
+## Наши обязательства
 
-We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
+Мы, участники, авторы и лидеры проекта, обязуемся создать сообщество, в котором
+никто не подвергается притеснениям. Это обязательство распространяется на всех
+независимо от возраста, телосложения, видимой или невидимой инвалидности,
+этнической принадлежности, половых признаков, гендерной идентичности и её
+выражения, опыта, образования, социально-экономического положения, национальности,
+внешности, расы, касты, цвета кожи, религии, сексуальной идентичности и ориентации.
 
-We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive, and healthy community.
+Мы обязуемся своими поступками и общением поддерживать здоровую атмосферу
+в открытом, дружелюбном сообществе, где ценят разнообразие и каждый может
+участвовать в работе проекта.
 
-## Our Standards
+## Наши стандарты
 
-Examples of behavior that contributes to a positive environment for our community include:
+### Как мы поддерживаем доброжелательную атмосферу
 
-* Demonstrating empathy and kindness toward other people
-* Being respectful of differing opinions, viewpoints, and experiences
-* Giving and gracefully accepting constructive feedback
-* Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience
-* Focusing on what is best not just for us as individuals, but for the overall community
+* Относимся к другим с добротой и сопереживанием.
+* Уважаем чужие мнения, взгляды и опыт.
+* Даём конструктивную обратную связь и с благодарностью принимаем её.
+* Берём на себя ответственность за ошибки, извиняемся перед теми, кто от них
+  пострадал, и извлекаем уроки из случившегося.
+* Учитываем интересы всего сообщества наряду с личными интересами.
 
-Examples of unacceptable behavior include:
+### Примеры неприемлемого поведения
 
-* The use of sexualized language or imagery, and sexual attention or advances of any kind
-* Trolling, insulting or derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or email address, without their explicit permission
-* Other conduct which could reasonably be considered inappropriate in a professional setting
+* Высказывания и изображения сексуального характера, сексуальное внимание
+  и домогательства в любой форме.
+* Троллинг, оскорбительные или уничижительные комментарии, личные или
+  политические нападки.
+* Притеснения на публике или в личном общении.
+* Публикация чужих личных данных, например домашнего адреса или адреса
+  электронной почты, без явного согласия человека.
+* Другие действия, которые можно обоснованно счесть неуместными
+  в профессиональной среде.
 
-## Enforcement Responsibilities
+## Обязанности лидеров сообщества
 
-Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
+Лидеры сообщества разъясняют правила и следят за их соблюдением. Если они
+сочтут чьё-либо поведение неприемлемым, угрожающим, оскорбительным или
+причиняющим вред, они примут соразмерные и справедливые меры.
 
-Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
+Лидеры сообщества вправе и обязаны удалять, редактировать или отклонять
+комментарии, коммиты, код, правки вики, задачи и другие материалы, которые
+нарушают этот кодекс. Когда это уместно, они объясняют причины своих решений
+по модерации.
 
-## Scope
+## Область применения
 
-This Code of Conduct applies within all community spaces, and also applies when an individual is officially representing the community in public spaces. Examples of representing our community include using an official e-mail address, posting via an official social media account, or acting as an appointed representative at an online or offline event.
+Кодекс действует на всех площадках сообщества, а также когда участник
+официально представляет сообщество на публике. Например, участник может
+пользоваться официальным адресом электронной почты, публиковать сообщения
+через официальный аккаунт в социальных сетях или представлять сообщество
+по его поручению на очном или онлайн-мероприятии.
 
-## Enforcement
+## Как сообщить о нарушении
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at [kirill.lesovoi@mail.ru](mailto:kirill.lesovoi@mail.ru). All complaints will be reviewed and investigated promptly and fairly.
+Чтобы сообщить об оскорблениях, притеснениях или другом неприемлемом поведении,
+напишите лидерам сообщества на [kirill.lesovoi@mail.ru](mailto:kirill.lesovoi@mail.ru).
+Они оперативно и беспристрастно рассмотрят каждую жалобу и разберутся
+в обстоятельствах.
 
-All community leaders are obligated to respect the privacy and security of the reporter of any incident.
+Все лидеры сообщества обязаны соблюдать конфиденциальность и заботиться
+о безопасности человека, который сообщил о нарушении.
 
-## Enforcement Guidelines
+## Меры при нарушении кодекса
 
-Community leaders will follow these Community Impact Guidelines in determining the consequences for any action they deem in violation of this Code of Conduct:
+Если лидеры сообщества считают, что участник нарушил кодекс, они выбирают
+меру по правилам этого раздела и учитывают, как его действия повлияли
+на сообщество.
 
-### 1. Correction
+### 1. Исправление
 
-**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the community.
+**Нарушение.** Неуместные выражения или другое поведение, которое в сообществе
+считают непрофессиональным или нежелательным.
 
-**Consequence**: A private, written warning from community leaders, providing clarity around the nature of the violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
+**Последствия.** Лидеры сообщества направят участнику личное письменное
+предупреждение. Они объяснят, в чём состоит нарушение и почему такое поведение
+неприемлемо. Участника могут попросить публично извиниться.
 
-### 2. Warning
+### 2. Предупреждение
 
-**Community Impact**: A violation through a single incident or series of actions.
+**Нарушение.** Отдельный случай или ряд действий, нарушающих кодекс.
 
-**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time. This includes avoiding interactions in community spaces as well as external channels like social media. Violating these terms may lead to a temporary or permanent ban.
+**Последствия.** Участника предупредят о последствиях дальнейших нарушений.
+На установленный срок ему запрещено общаться с другими участниками инцидента.
+В этот период он также не вправе по своей инициативе связываться с теми,
+кто следит за соблюдением кодекса. Запрет действует на площадках сообщества
+и за их пределами, например в социальных сетях. Нарушение этих условий может
+привести к временной или бессрочной блокировке.
 
-### 3. Temporary Ban
+### 3. Временная блокировка
 
-**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.
+**Нарушение.** Серьёзное нарушение правил сообщества, в том числе длительное
+неприемлемое поведение.
 
-**Consequence**: A temporary ban from any sort of interaction or public communication with the community for a specified period of time. No public or private interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, is allowed during this period. Violating these terms may lead to a permanent ban.
+**Последствия.** На установленный срок участнику запрещено взаимодействовать
+с сообществом, в том числе общаться публично. В этот период он не вправе
+общаться с другими участниками инцидента ни публично, ни в частном порядке.
+Ему также запрещено по своей инициативе связываться с теми, кто следит
+за соблюдением кодекса.
+Нарушение этих условий может привести к бессрочной блокировке.
 
-### 4. Permanent Ban
+### 4. Бессрочная блокировка
 
-**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained inappropriate behavior, harassment of an individual, or aggression toward or disparagement of classes of individuals.
+**Нарушение.** Систематическое нарушение правил сообщества, в том числе
+длительное неприемлемое поведение, преследование человека, агрессия
+или уничижительные высказывания в адрес групп людей.
 
-**Consequence**: A permanent ban from any sort of public interaction within the community.
+**Последствия.** Участнику навсегда запрещено любое публичное взаимодействие
+в сообществе.
 
-## Attribution
+## Источники
 
-This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 2.1, available at [https://www.contributor-covenant.org/version/2/1/code_of_conduct.html][v2.1].
+Кодекс основан на [Contributor Covenant][homepage] версии 2.1.
+Доступны [английский оригинал][v2.1] и [официальный русский перевод][ru].
 
-Community Impact Guidelines were inspired by [Mozilla's code of conduct enforcement ladder][Mozilla CoC].
+При разработке мер за нарушения авторы опирались на [правила применения
+кодекса поведения Mozilla][Mozilla CoC].
 
-For answers to common questions about this code of conduct, see the FAQ at [https://www.contributor-covenant.org/faq][FAQ]. Translations are available at [https://www.contributor-covenant.org/translations][translations].
+На сайте Contributor Covenant есть [ответы на частые вопросы][FAQ]
+и [переводы на другие языки][translations].
 
 [homepage]: https://www.contributor-covenant.org
-[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
+[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct/
+[ru]: https://www.contributor-covenant.org/ru/version/2/1/code_of_conduct/
 [Mozilla CoC]: https://github.com/mozilla/diversity
 [FAQ]: https://www.contributor-covenant.org/faq
 [translations]: https://www.contributor-covenant.org/translations
