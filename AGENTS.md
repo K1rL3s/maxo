@@ -254,6 +254,8 @@ API. Изменение контракта синхронизирует мето
   (`BotClient`, `MockMessageManager`, memory storage, локаторы клавиатуры),
   фикстуры `tests/maxo_webhook`. Фильтры виджетов читают `manager.event` -
   передай его в `setup_mock_manager`.
+- При изменении разметки сообщений проверяй `from_` и `length` в кодовых
+  единицах UTF-16 на примере из `tests/maxo/utils/test_markup_offsets.py`.
 - Dialogs: проверяй края - пустой текст, сообщение без body, фильтр с `False`,
   `on_error`, `page=0` и `page > max`, пустой `ListGroup`.
 - Hooks и transport сверяй с `tests/maxo_webhook`; секрет webhook тестируй в

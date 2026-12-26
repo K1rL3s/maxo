@@ -1,5 +1,6 @@
 import pytest
 
+from maxo.serialization import get_retort
 from maxo.types import EmphasizedMarkup, MarkupElements, MessageBody, StrongMarkup
 from maxo.utils.formatting import Bold, Italic, Text
 
@@ -32,3 +33,29 @@ def test_markup_round_trip_uses_utf16_offsets() -> None:
     assert body.html_text == "<b>😀</b><i>ab</i><b></b>"
     assert body.md_text == "**😀**_ab_****"
     assert Text.from_entities(text, entities).render() == (text, entities)
+
+
+def test_max_markup_uses_utf16_for_offset_and_length() -> None:
+    text = "😀 проверка 🐍 тест"
+    body = get_retort().load(
+        {
+            "mid": "m",
+            "seq": 1,
+            "text": text,
+            "markup": [
+                {"type": "strong", "from": 3, "length": 8},
+                {"type": "emphasized", "from": 12, "length": 7},
+            ],
+        },
+        MessageBody,
+    )
+
+    assert body.html_text == "😀 <b>проверка</b> <i>🐍 тест</i>"
+    assert body.md_text == "😀 **проверка** _🐍 тест_"
+    assert Text.from_entities(body.unsafe_text, body.unsafe_markup).render() == (
+        text,
+        [
+            StrongMarkup(from_=3, length=8),
+            EmphasizedMarkup(from_=12, length=7),
+        ],
+    )
