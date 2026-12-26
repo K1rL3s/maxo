@@ -203,7 +203,6 @@ ignore = [
     "RUF001", # https://docs.astral.sh/ruff/rules/ambiguous-unicode-character-string/
     "RUF002", # https://docs.astral.sh/ruff/rules/ambiguous-unicode-character-docstring/
     "RUF003", # https://docs.astral.sh/ruff/rules/ambiguous-unicode-character-comment/
-    "C901", # https://docs.astral.sh/ruff/rules/complex-structure/
 
     # todo pydocstyle
     "D100",
@@ -214,25 +213,33 @@ ignore = [
     "D105", # missing docstring in magic methods
     "D106", # missing docstring in public nested class
     "D107", # missing docstring in __init__
-    "D212",
     "D203",
+    "D212",
+
+    "A001", # https://docs.astral.sh/ruff/rules/builtin-variable-shadowing/
+    "A002", # https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
+    "A003", # https://docs.astral.sh/ruff/rules/builtin-attribute-shadowing/
+    "A006", # https://docs.astral.sh/ruff/rules/builtin-lambda-argument-shadowing/
+    "N818", # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
+
     "ARG001", # https://docs.astral.sh/ruff/rules/unused-function-argument/
     "ARG002", # https://docs.astral.sh/ruff/rules/unused-method-argument/
-    "ANN401", # https://docs.astral.sh/ruff/rules/any-type/
-    "EM", # https://docs.astral.sh/ruff/rules/#flake8-errmsg-em
-    "FIX", # https://docs.astral.sh/ruff/rules/#flake8-fixme-fix
-    "TD001", # https://docs.astral.sh/ruff/rules/invalid-todo-tag/
-    "TD002", # https://docs.astral.sh/ruff/rules/missing-todo-author/
-    "TD003", # https://docs.astral.sh/ruff/rules/missing-todo-link/
+    "ASYNC109", # own timeout implementation
+    "B008", # https://docs.astral.sh/ruff/rules/function-call-in-default-argument/
     "FBT001", # https://docs.astral.sh/ruff/rules/boolean-type-hint-positional-argument/
     "FBT002", # https://docs.astral.sh/ruff/rules/boolean-default-value-positional-argument/
-    "TRY003", # https://docs.astral.sh/ruff/rules/raise-vanilla-args/
+
     "ANN401", # https://docs.astral.sh/ruff/rules/any-type/
-    "ASYNC109", # own timeout implementation
     "TC001", # https://docs.astral.sh/ruff/rules/typing-only-first-party-import/
+    "TC003", # https://docs.astral.sh/ruff/rules/typing-only-standard-library-import/
     "TC006", # https://docs.astral.sh/ruff/rules/runtime-cast-value/
     "UP046", # https://docs.astral.sh/ruff/rules/non-pep695-generic-class/
     "UP047", # https://docs.astral.sh/ruff/rules/non-pep695-generic-function/
+
+    "EM", # https://docs.astral.sh/ruff/rules/#flake8-errmsg-em
+    "TRY003", # https://docs.astral.sh/ruff/rules/raise-vanilla-args/
+
+    "C901", # https://docs.astral.sh/ruff/rules/complex-structure/
     "PLR0904", # https://docs.astral.sh/ruff/rules/too-many-public-methods/
     "PLR0911", # https://docs.astral.sh/ruff/rules/too-many-return-statements/
     "PLR0912", # https://docs.astral.sh/ruff/rules/too-many-branches/
@@ -242,19 +249,19 @@ ignore = [
     "PLR0916", # https://docs.astral.sh/ruff/rules/too-many-boolean-expressions/
     "PLR0917", # https://docs.astral.sh/ruff/rules/too-many-positional-arguments/
     "PLR1702", # https://docs.astral.sh/ruff/rules/too-many-nested-blocks/
-    "PLR6301", # https://docs.astral.sh/ruff/rules/no-self-use/
-    "A001", # https://docs.astral.sh/ruff/rules/builtin-variable-shadowing/
-    "A002", # https://docs.astral.sh/ruff/rules/builtin-argument-shadowing/
-    "A003", # https://docs.astral.sh/ruff/rules/builtin-attribute-shadowing/
-    "A006", # https://docs.astral.sh/ruff/rules/builtin-lambda-argument-shadowing/
-    "N818", # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
-    "B008", # https://docs.astral.sh/ruff/rules/function-call-in-default-argument/
-    "S311", # https://docs.astral.sh/ruff/rules/suspicious-non-cryptographic-random-usage/#suspicious-non-cryptographic-random-usage-s311
     "PLR1704", # https://docs.astral.sh/ruff/rules/redefined-argument-from-local/
+    "PLR6301", # https://docs.astral.sh/ruff/rules/no-self-use/
     "PLW2901", # https://docs.astral.sh/ruff/rules/redefined-loop-name/
+
+    "S311", # https://docs.astral.sh/ruff/rules/suspicious-non-cryptographic-random-usage/#suspicious-non-cryptographic-random-usage-s311
+
+    "FIX", # https://docs.astral.sh/ruff/rules/#flake8-fixme-fix
+    "TD001", # https://docs.astral.sh/ruff/rules/invalid-todo-tag/
+    "TD002", # https://docs.astral.sh/ruff/rules/missing-todo-author/
+    "TD003", # https://docs.astral.sh/ruff/rules/missing-todo-link/
+
     "ERA001", # https://docs.astral.sh/ruff/rules/commented-out-code/  # Удалить после починки всего
     "UP040", # https://docs.astral.sh/ruff/rules/non-pep695-type-alias/  # Адаптикс с ним не работает
-    "TC003", # https://docs.astral.sh/ruff/rules/typing-only-standard-library-import/
 ]
 
 [tool.ruff.lint.per-file-ignores]
