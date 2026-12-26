@@ -271,10 +271,9 @@ API. Изменение контракта синхронизирует мето
   magic filter - `maxo.integrations.magic_filter.MagicFilter`; webhook -
   `SimpleEngine`, `AiohttpWebAdapter`/`FastApiWebAdapter`, `StaticRouting`,
   `Security`, `StaticSecretToken`, `collect_used_updates`.
-- После правок `docs/conf.py`, `_static`, `_extra/llms.txt` или sitemap:
-  `uv run sphinx-build -b html docs docs/_build/html`.
-  В `lint.yml` эта команда запускается без `-W`. Для строгой проверки всех
-  страниц запусти `just docs -W --keep-going -E`.
+- После правок `docs/conf.py`, `_static`, `_extra/llms.txt` или sitemap запусти
+  `just docs -W --keep-going -E`. Как и в `lint.yml`, любое предупреждение
+  Sphinx приводит к ошибке сборки. Для предпросмотра достаточно `just docs`.
 
 ## CI
 

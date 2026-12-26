@@ -51,7 +51,7 @@ jobs:
 
       - name: Build docs
         run: |
-          uv run sphinx-build -b html docs docs/_build/html
+          uv run sphinx-build -b html docs docs/_build/html -W --keep-going -E
 
       - name: Run bandit
         run: |
