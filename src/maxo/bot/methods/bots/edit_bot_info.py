@@ -8,7 +8,6 @@ from maxo.types.bot_info import BotInfo
 from maxo.types.photo_attachment_request_payload import PhotoAttachmentRequestPayload
 
 
-# Самодельный объект
 @deprecated("PATCH /me нет в API MAX, команды задаёт EditMyCommands", stacklevel=2)
 class EditBotInfo(MaxoMethod[BotInfo]):
     """

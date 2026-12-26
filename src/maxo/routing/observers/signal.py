@@ -41,7 +41,6 @@ class SignalObserver(
                     except SkipHandler:
                         continue
 
-        # Возврат UNHANDLED для того, чтобы сигнал прошёлся по дочерним роутерам
         return UNHANDLED
 
     if TYPE_CHECKING:

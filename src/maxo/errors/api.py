@@ -105,7 +105,6 @@ def raise_api_error(status_code: int, data: object) -> Never:
         error = data.get("error") or data.get("error_data")
         message = data.get("message")
     else:
-        # Non-JSON body, e.g. an nginx error page
         code = error = None
         message = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
     raise api_error_type(status_code)(

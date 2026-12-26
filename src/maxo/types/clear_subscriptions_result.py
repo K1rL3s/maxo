@@ -2,7 +2,6 @@ from maxo.types.base import MaxoType
 from maxo.types.subscription import Subscription
 
 
-# Самодельный объект
 class ClearSubscriptionsResult(MaxoType):
     """
     Результат очистки WebHook-подписок.

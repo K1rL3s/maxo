@@ -68,7 +68,6 @@ class ConfirmButton(Keyboard):
         payload: str | None = manager.middleware_data.get(PAYLOAD_KEY)
         action = self._get_action(payload)
 
-        # Шаг подтверждения: warning + cancel/confirm
         if action == ACTION_WAIT:
             keyboard = []
             if self.warning_text is not None:
@@ -103,7 +102,6 @@ class ConfirmButton(Keyboard):
 
             return cast(RawKeyboard, keyboard)
 
-        # Любая другая кнопка, из другого окна или cancel/confirm
         return [
             [
                 CallbackButton(
@@ -117,13 +115,10 @@ class ConfirmButton(Keyboard):
         if payload is None:
             return None
 
-        # убрать intent, потому что в _render_keyboard попадает что угодно
         _, payload = remove_intent_id(payload)
 
-        # проверка что кнопка относится к этому виджету
         prefix = self.callback_prefix()
         if not prefix or not payload.startswith(prefix):
             return None
 
-        # ищем action (__confirm__ итп)
         return payload[len(prefix) :]

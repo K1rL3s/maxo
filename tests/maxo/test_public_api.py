@@ -34,8 +34,6 @@ def test_top_level_modules() -> None:
 
 
 def test_methods_module_mirrors_bot_methods() -> None:
-    # Список имен в `maxo.methods` продублирован вручную, поэтому проверяем
-    # и совпадение состава, и то, что каждое имя ведет на тот же объект.
     assert methods.__all__
     assert set(methods.__all__) == set(bot_package.methods.__all__)
 
@@ -44,8 +42,6 @@ def test_methods_module_mirrors_bot_methods() -> None:
 
 
 def test_filters_module_mirrors_routing_filters() -> None:
-    # Список имен в `maxo.filters` продублирован вручную, поэтому проверяем
-    # и совпадение состава, и то, что каждое имя ведет на тот же объект.
     assert filters.__all__
     assert set(filters.__all__) == set(routing_filters.__all__)
 

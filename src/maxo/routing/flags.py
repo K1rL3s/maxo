@@ -49,7 +49,7 @@ class AttrDict(dict[str, Any]):
         self.__dict__ = self
 
     if TYPE_CHECKING:
-        # Имена атрибутов определяются в рантайме
+
         def __getattr__(self, name: str) -> Any: ...
 
 
@@ -135,7 +135,6 @@ def resolve_handler_flags(
         if update_handler_flags is not None:
             update_handler_flags(resolved)
 
-    # Поддерживаем оба порядка декораторов
     resolved.update(extract_flags_from_object(inspect.unwrap(handler_fn)))
     resolved.update(extract_flags_from_object(handler_fn))
     return resolved

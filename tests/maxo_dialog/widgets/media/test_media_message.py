@@ -54,7 +54,6 @@ async def test_click() -> None:
     message_manager = MockMessageManager()
     setup_dialogs(dp, message_manager=message_manager)
 
-    # with url parameter
     await client.send("/url")
     first_message = message_manager.one_message()
     assert first_message.body.attachments is not None
@@ -62,7 +61,6 @@ async def test_click() -> None:
 
     message_manager.reset_history()
 
-    # with path parameter
     await client.send("/path")
     first_message = message_manager.one_message()
     assert first_message.body.attachments is not None

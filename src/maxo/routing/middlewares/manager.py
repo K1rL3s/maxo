@@ -35,8 +35,6 @@ class MiddlewareManager(Generic[_UpdateT]):
         self.middlewares = []
         self.state = EmptyMiddlewareManagerState()
 
-    # Подражание aiogram: возвращаем декоратор, чтобы работал привычный
-    # `@router.message_created.outer_middleware()`
     def __call__(
         self,
         *middlewares: BaseMiddleware[_UpdateT],
@@ -52,7 +50,6 @@ class MiddlewareManager(Generic[_UpdateT]):
         self,
         middleware: BaseMiddleware[_UpdateT],
     ) -> BaseMiddleware[_UpdateT]:
-        """Зарегистрировать мидлварь и вернуть ее же."""
         self.add(middleware)
         return middleware
 
@@ -86,9 +83,6 @@ class MiddlewareManagerFacade(Generic[_UpdateT]):
     def outer(self) -> MiddlewareManager[_UpdateT]:
         return self._outer
 
-    # Подражание aiogram,
-    # чтобы по `router.message_created.middleware(MyMiddleware())`
-    # он добавлялся в inner-мидлвари
     def __call__(
         self,
         *middlewares: BaseMiddleware[_UpdateT],
@@ -99,5 +93,4 @@ class MiddlewareManagerFacade(Generic[_UpdateT]):
         self,
         middleware: BaseMiddleware[_UpdateT],
     ) -> BaseMiddleware[_UpdateT]:
-        """Зарегистрировать inner-мидлварь и вернуть ее же."""
         return self.inner.register(middleware)

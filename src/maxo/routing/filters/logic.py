@@ -116,7 +116,6 @@ class InvertFilter(BaseLogicFilter[_UpdateT], Generic[_UpdateT]):
 
     def _inlining(self) -> None:
         if isinstance(self._filter, InvertFilter):
-            # `_inlined` хранит чётность схлопнутых инверсий
             self._inlined = not self._filter._inlined
             self._filter = self._filter._filter
         else:
@@ -129,13 +128,6 @@ invert_f = InvertFilter
 
 
 def combine_filters(*filters: Filter[_UpdateT] | None) -> Filter[_UpdateT]:
-    """
-    Склеивает фильтры в один фильтр по правилу `И`.
-
-    Даже единственный фильтр оборачивается в ``AndFilter``, чтобы его записи в
-    ``ctx`` проходили ту же изоляцию: они попадают в общий ``ctx`` только если
-    фильтр прошёл.
-    """
     real_filters = [filter_ for filter_ in filters if filter_ is not None]
     if not real_filters:
         return AlwaysTrueFilter()
@@ -143,7 +135,6 @@ def combine_filters(*filters: Filter[_UpdateT] | None) -> Filter[_UpdateT]:
 
 
 def _isolated_copy(ctx: Ctx) -> Ctx:
-    """Копия ``ctx``, в которой self-ссылка смотрит на саму копию."""
     copied_ctx = copy(ctx)
     if CTX_KEY in copied_ctx:
         copied_ctx[CTX_KEY] = copied_ctx
@@ -155,12 +146,6 @@ async def _run_isolated(
     update: _UpdateT,
     ctx: Ctx,
 ) -> bool:
-    """
-    Прогоняет фильтр на копии ``ctx``.
-
-    Записи фильтра попадают в общий ``ctx`` только если он вернул ``True``.
-    Если фильтр не прошёл, его изменения отбрасываются и не видны никому дальше.
-    """
     copied_ctx = _isolated_copy(ctx)
 
     if not await filter_(update, copied_ctx):

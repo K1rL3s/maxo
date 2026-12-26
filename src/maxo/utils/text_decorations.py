@@ -73,8 +73,6 @@ class TextDecoration(ABC):
             return self.blockquote(value=text)
 
         if entity.type == MarkupElementType.USER_MENTION:
-            # Когда у юзеров появятся юзернеймы, поддерживать их
-            # Сейчас есть только user_id
             mention_entity = cast(UserMentionMarkup, entity)
             return self.link(value=text, link=f"max://user/{mention_entity.user_id}")
 
@@ -82,8 +80,6 @@ class TextDecoration(ABC):
             link_entity = cast(LinkMarkup, entity)
             return self.link(value=text, link=link_entity.url)
 
-        # This case is not possible because of `if` above,
-        # but if any new entity is added to API it will be here too
         return self.quote(text)
 
     def unparse(self, text: str, entities: list[MarkupElements] | None = None) -> str:

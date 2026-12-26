@@ -1,5 +1,3 @@
-# tests for https://github.com/Tishka17/aiogram_dialog/issues/493
-
 import pytest
 
 from maxo import Dispatcher

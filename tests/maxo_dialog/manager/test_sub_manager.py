@@ -91,7 +91,6 @@ async def test_dialog_data_property(
     mock_manager: MagicMock,
 ) -> None:
     sub = SubManager(mock_widget, mock_manager, "widget_1", "item_1")
-    # dialog_data вызывает current_context().dialog_data
     assert sub.dialog_data == {"key": "value"}
 
 
@@ -110,12 +109,10 @@ async def test_current_context(
     sub = SubManager(mock_widget, mock_manager, "widget_1", "item_1")
     context = sub.current_context()
 
-    # Проверяем, что создается изолированный контекст с widget_data
     assert isinstance(context, Context)
     assert context.dialog_data == {"key": "value"}
     assert context.widget_data == {}
 
-    # Второй вызов должен создать структуру widget_data
     _ = sub.current_context()
     parent_context = mock_manager.current_context()
     assert "widget_1" in parent_context.widget_data

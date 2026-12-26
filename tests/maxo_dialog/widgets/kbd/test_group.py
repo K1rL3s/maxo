@@ -105,18 +105,15 @@ async def test_click_buttons_in_group() -> None:
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
-    # start
     await client.send("/start")
     message = message_manager.one_message()
 
-    # click first button
     await client.click(
         message,
         InlineButtonTextLocator("1"),
     )
     on_click_first_button.assert_called_once()
 
-    # click third button
     await client.click(
         message,
         InlineButtonTextLocator("3"),

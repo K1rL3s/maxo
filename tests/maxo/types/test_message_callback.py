@@ -120,8 +120,6 @@ class TestMessageCallbackWithoutMessage:
 
 
 class TestCallbackAnswer:
-    """Ported from upstream `tests/maxo/types/facades/test_callback.py`."""
-
     async def test_forwards_all_params(
         self,
         callback_without_message: MessageCallback,
@@ -194,7 +192,6 @@ class TestMessageCallbackWithMessage:
     def callback_with_message(self, bot: MagicMock) -> MessageCallback:
         update = MessageCallback(
             callback=make_callback(),
-            # Личка: chat_id берётся из recipient, user_id - из sender.
             message=make_message(
                 recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10),
                 sender=make_user(),

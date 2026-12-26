@@ -9,7 +9,6 @@ from maxo.dialogs.widgets.common.items import ItemsGetterVariant, get_items_gett
 from .base import Text
 
 
-# Text и BaseScroll образуют diamond inheritance, который mypy не принимает
 class List(Text, BaseScroll):  # type: ignore[misc]
     def __init__(
         self,
@@ -21,8 +20,6 @@ class List(Text, BaseScroll):  # type: ignore[misc]
         page_size: int | None = None,
         on_page_changed: OnPageChangedVariants = None,
     ) -> None:
-        # Постраничный `List` хранит номер страницы в `widget_data` по `id`.
-        # Без `id` все такие виджеты делили бы один ключ и затирали друг друга.
         if page_size is not None and id is None:
             raise ValueError("`List` с `page_size` требует `id`")
 

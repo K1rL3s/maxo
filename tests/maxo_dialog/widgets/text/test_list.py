@@ -71,7 +71,6 @@ def test_list_accepts_callable_items_getter() -> None:
 
 
 def test_list_requires_id_when_paginated() -> None:
-    # без id все постраничные List делили бы один ключ в widget_data
     with pytest.raises(ValueError, match="page_size"):
         List(Const("x"), items=lambda _data: [1, 2], page_size=2)
 

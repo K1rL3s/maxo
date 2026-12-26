@@ -44,12 +44,10 @@ async def test_token_goes_to_api_paths(url: str) -> None:
     [
         "https://fu.oneme.ru/api/upload.do?sig=1",
         "http://evil.test/file.bin",
-        "//evil.test/file.bin",  # urljoin resolves it to another host too
+        "//evil.test/file.bin",
     ],
 )
 async def test_token_never_goes_to_other_hosts(url: str) -> None:
-    """An absolute URL bypasses `base_url` to another host: no token goes there,
-    even if the request went through the API client by mistake."""
     request = await _handle(_request(url))
 
     assert "Authorization" not in request.header

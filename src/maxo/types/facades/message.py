@@ -20,7 +20,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
     __slots__ = ()
 
     if TYPE_CHECKING:
-        # Type-only, see `BotMethodsFacade`.
+
         @property
         def message(self) -> "Message" | None: ...
 
@@ -210,7 +210,6 @@ class MessageMethodsFacade(ChatMethodsFacade):
             text = message.body.text
 
         if attachments is None and keyboard is None and media is None:
-            # Для случая, когда не надо редачить аттачменты
             prepared_attachments = None
         else:
             prepared_attachments = await self.build_attachments(

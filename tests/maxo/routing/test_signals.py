@@ -329,7 +329,6 @@ async def test_feed_update_binds_bot_to_inner_update(
     await dp.feed_update(maxo_update, bot)
 
     assert handled == [update]
-    # The update holds the bot, not the `MaxoUpdate` wrapper.
     assert not hasattr(maxo_update, "bot")
     assert update.bot is bot
 
@@ -338,7 +337,6 @@ async def test_feed_update_rebinds_nested_update(
     update: MessageCreated,
     bot: Bot,
 ) -> None:
-    """Вложенное сообщение получает бота корневого update."""
     dp = Dispatcher()
     await dp.feed_signal(BeforeStartup())
     update.as_(bot)

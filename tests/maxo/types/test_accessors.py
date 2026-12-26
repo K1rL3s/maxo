@@ -862,7 +862,6 @@ def test_message_generated_url_requires_chat_id() -> None:
 
 
 def test_bot_lives_only_on_facade_types() -> None:
-    # Plain DTOs have no bot; messages do.
     assert not hasattr(make_user(), "bot")
 
     message = make_message()
@@ -871,7 +870,6 @@ def test_bot_lives_only_on_facade_types() -> None:
 
     class DummyBot: ...
 
-    # cast: avoid a real Bot with a network client.
     bot = cast(Bot, DummyBot())
     assert message.as_(bot) is message
     assert message.bot is bot

@@ -45,8 +45,6 @@ class FakeBot(Bot):
         )
         self._client = cast(BaseAsyncClient, AsyncMock())
 
-    # `Bot.answer_on_callback` - это атрибут `bind_method(...)`, а не метод,
-    # поэтому подмена его в наследнике для mypy выглядит как covariant override.
     async def answer_on_callback(  # type: ignore[mutable-override]
         self,
         *_: Any,
@@ -156,7 +154,6 @@ class BotClient:
         )
 
     async def send_channel_post(self, text: str) -> Any:
-        """Эмулирует пост в канале: MessageCreated без sender (бот-админ)."""
         message_seq = self._new_message_id()
         msg = Message(
             recipient=Recipient(
@@ -185,7 +182,6 @@ class BotClient:
         )
 
     async def send_channel_message_edited(self, text: str, mid: str) -> Any:
-        """Эмулирует MessageEdited в канале без sender."""
         seq = int(mid) if mid.isdigit() else self._new_message_id()
         msg = Message(
             recipient=Recipient(
@@ -209,7 +205,6 @@ class BotClient:
         )
 
     async def send_channel_message_removed(self, mid: str) -> Any:
-        """Эмулирует MessageRemoved в канале без sender."""
         return await self.dp.feed_update(
             MaxoUpdate(
                 update=MessageRemoved(

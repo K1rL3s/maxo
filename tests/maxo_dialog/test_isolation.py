@@ -40,11 +40,10 @@ async def test_concurrent_events() -> None:
     message_manager = MockMessageManager()
     setup_dialogs(dp, message_manager=message_manager, events_isolation=event_isolation)
 
-    # start
     t1 = asyncio.create_task(client.send("/start"))
     t2 = asyncio.create_task(client.send("/start"))
     await asyncio.sleep(0.1)
-    assert len(data) == 1  # "Only single event expected to be processed"
+    assert len(data) == 1
     event_common.set()
     await t1
     await t2

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 CA_CERT_PATH = pathlib.Path(__file__).with_name("russiantrustedca.pem")
 BASE_URL = "https://platform-api2.max.ru/"
-_DEFAULT_LIMIT = 100  # same as aiohttp `TCPConnector`
+_DEFAULT_LIMIT = 100
 
 
 def build_ssl_context() -> ssl.SSLContext:
@@ -45,14 +45,6 @@ def default_client(
     timeout: "ClientTimeout | None" = None,
     session: "ClientSession | None" = None,
 ) -> "AiohttpAsyncClient":
-    """
-    Aiohttp-клиент, доверяющий корневому сертификату Минцифры.
-
-    `ssl_context`, `limit` и `timeout` настраивают создаваемую здесь сессию,
-    поэтому вместе со своей `session` они дают `TypeError`.
-    Передавайте `session` с `raise_for_status=False`, чтобы maxo мог разобрать
-    ответы API и выбросить соответствующие исключения.
-    """
     from aiohttp import ClientSession, TCPConnector  # noqa: PLC0415
     from unihttp.clients.aiohttp import AiohttpAsyncClient  # noqa: PLC0415
 
@@ -66,7 +58,7 @@ def default_client(
                 ssl=ssl_context or build_ssl_context(),
                 limit=limit,
             ),
-            timeout=timeout,  # None -> aiohttp default
+            timeout=timeout,
         )
     return AiohttpAsyncClient(
         base_url=base_url,

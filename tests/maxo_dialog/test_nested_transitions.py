@@ -1,10 +1,3 @@
-"""Тест каскадных переходов между вложенными диалогами.
-
-Проверяет, что цепочка Main->Secondary->Third корректно запускается через
-on_start колбэки, а Cancel во внутреннем диалоге каскадно возвращает
-управление к корневому диалогу.
-"""
-
 from typing import Any
 
 import pytest
@@ -108,7 +101,6 @@ async def test_start(
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
-    # start
     await client.send("/start")
     first_message = message_manager.one_message()
     assert first_message.body.text == "Third"
@@ -127,7 +119,6 @@ async def test_cascade_cancel(
     message_manager: MockMessageManager,
     client: BotClient,
 ) -> None:
-    """Cancel во внутреннем диалоге каскадно закрывает весь стек."""
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
@@ -137,9 +128,6 @@ async def test_cascade_cancel(
     assert first_message.body.text == "Third"
     assert first_message.body.reply_markup
 
-    # Каскадный старт создает по сообщению на каждый диалог (Main->Secondary->Third).
-    # Ищем в обратном порядке самое внутреннее сообщение, которое реагирует на Cancel,
-    # т.к. только активный (внутренний) диалог обрабатывает callback.
     second_message = None
     for candidate in reversed(startup_messages):
         message_manager.reset_history()

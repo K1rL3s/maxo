@@ -37,7 +37,6 @@ async def test_wraps_transport_errors(
     with pytest.raises(expected) as exc_info:
         await middleware.handle(MagicMock(), next_handler)
 
-    # Наружу торчит только maxo-ошибка, исходная лежит в __cause__.
     assert isinstance(exc_info.value, MaxoError)
     assert exc_info.value.__cause__ is raised
     assert str(exc_info.value) == str(raised)

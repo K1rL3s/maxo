@@ -5,8 +5,6 @@ from maxo.dialogs.widgets.kbd.stub_scroll import StubScroll
 
 
 class FakeDialogMagic:
-    """Структурно совместим с протоколом `DialogMagic`."""
-
     def __init__(self, value: int) -> None:
         self._value = value
 
@@ -35,7 +33,6 @@ async def test_stub_scroll_render_keyboard(mock_manager: DialogManager) -> None:
 
     keyboard = await scroll.render_keyboard({}, mock_manager)
 
-    # StubScroll всегда возвращает пустую клавиатуру
     assert keyboard == [[]]
 
 
@@ -46,7 +43,6 @@ async def test_stub_scroll_field_pages_missing_key(
 
     page_count = await scroll.get_page_count({}, mock_manager)
 
-    # Should return None when key is missing
     assert page_count is None
 
 

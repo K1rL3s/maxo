@@ -89,11 +89,6 @@ async def test_chats_iterator_passes_marker_from_previous_page(bot: Bot) -> None
 
 
 async def test_chats_iterator_stops_on_none_marker(bot: Bot) -> None:
-    """`marker=None` - последняя страница, запрашивать следующую нельзя.
-
-    Для апи `marker: null` означает первую страницу, поэтому такой запрос
-    вернул бы чаты по кругу.
-    """
     bot.get_chats = AsyncMock(
         side_effect=[
             ChatList(chats=[create_chat(1)], marker=None),

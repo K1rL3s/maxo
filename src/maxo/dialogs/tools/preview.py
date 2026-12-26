@@ -53,7 +53,6 @@ from maxo.types.message_callback import MessageCallback
 from maxo.types.message_created import MessageCreated
 from maxo.types.recipient import Recipient
 
-# Превью рендерится без реальных апдейтов, поэтому время фиксировано.
 FAKE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
@@ -415,7 +414,6 @@ async def render_reply_keyboard(
     dialog: "Dialog",
     simulate_events: bool,
 ) -> list[list[RenderButton]]:
-    # TODO: Simulate events using keyboard
     keyboard = []
     for row in reply_markup:
         keyboard_row = []

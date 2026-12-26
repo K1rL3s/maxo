@@ -94,13 +94,6 @@ class Select(Keyboard, Generic[T]):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> CallbackButton:
-        """
-        Render one of the buttons in keyboard.
-
-        :param pos position of the item among all of them
-        :param item what to show
-        :param target_item what to use for callback
-        """
         data = {
             "data": data,
             "item": item,
@@ -316,11 +309,9 @@ class Radio(StatefulSelect[T], Generic[T]):
 
 class ManagedRadio(ManagedWidget[Radio[T]], Generic[T]):
     def get_checked(self) -> T | None:
-        """Get an id of selected item."""
         return self.widget.get_checked(self.manager)
 
     async def set_checked(self, item_id: T) -> None:
-        """Get set which item is selected."""
         return await self.widget.set_checked(
             self.manager.event,
             item_id,
@@ -331,7 +322,6 @@ class ManagedRadio(ManagedWidget[Radio[T]], Generic[T]):
         self,
         item_id: T,
     ) -> bool:
-        """Get if specified item is checked."""
         return self.widget.is_checked(item_id, self.manager)
 
 
@@ -376,7 +366,6 @@ class Multiselect(StatefulSelect[T], Generic[T]):
     ) -> bool:
         item_id = str(self.item_id_getter(data["item"]))
         if manager.is_preview():
-            # just stupid way to make it differ in preview
             return ord(item_id[-1]) % 2 != 0
         return self.is_checked(cast(T, item_id), manager)
 
@@ -443,22 +432,18 @@ class Multiselect(StatefulSelect[T], Generic[T]):
 
 class ManagedMultiselect(ManagedWidget[Multiselect[T]], Generic[T]):
     def is_checked(self, item_id: T) -> bool:
-        """Get if an item identified by ``item_id`` is checked."""
         return self.widget.is_checked(item_id, self.manager)
 
     def get_checked(self) -> list[T]:
-        """Get a list of checked items ids."""
         return self.widget.get_checked(self.manager)
 
     async def reset_checked(self) -> None:
-        """Reset all items to their default state."""
         return await self.widget.reset_checked(
             self.manager.event,
             self.manager,
         )
 
     async def set_checked(self, item_id: T, checked: bool) -> None:
-        """Set an item identified by ``item_id`` as checked or unchecked."""
         return await self.widget.set_checked(
             self.manager.event,
             item_id,
@@ -506,7 +491,6 @@ class Toggle(Radio[T], Generic[T]):
             return [[]]
 
         selected = self.get_checked(manager)
-        # by default first one is shown
         if selected is None or self.item_id_getter(first_item) == selected:
             pos = 0
             item = first_item
@@ -519,7 +503,6 @@ class Toggle(Radio[T], Generic[T]):
                 ),
                 (0, first_item),
             )
-        # click leads to the next item
         next_item = next(items_it, first_item)
         return [
             [

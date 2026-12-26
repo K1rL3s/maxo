@@ -46,7 +46,6 @@ class BaseCheckbox(Keyboard, ABC):
         manager: DialogManager,
     ) -> RawKeyboard:
         checked = int(self.is_checked(manager))
-        # store current checked status in callback data
         return [
             [
                 CallbackButton(
@@ -63,7 +62,6 @@ class BaseCheckbox(Keyboard, ABC):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        # remove prefix and cast "0" as False, "1" as True
         checked = data != "0"
         await self.on_click.process_event(
             callback,
@@ -79,8 +77,8 @@ class BaseCheckbox(Keyboard, ABC):
         case: Case,
         manager: DialogManager,
     ) -> bool:
-        del data  # unused
-        del case  # unused
+        del data
+        del case
         return self.is_checked(manager)
 
     @abstractmethod

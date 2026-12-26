@@ -14,7 +14,6 @@ class NamedRouter:
 
 
 def router(name: str) -> BaseRouter:
-    # cast нужен: CycleRoutersError в этих тестах использует только str(router).
     return cast(BaseRouter, NamedRouter(name))
 
 

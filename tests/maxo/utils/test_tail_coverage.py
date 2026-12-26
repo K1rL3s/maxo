@@ -1,5 +1,3 @@
-"""Точечные тесты на редко используемые ветки утилит."""
-
 import pytest
 
 from maxo.types import CallbackButton

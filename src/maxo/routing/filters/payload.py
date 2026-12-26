@@ -62,8 +62,6 @@ class Payload(MaxoType, slots=False):
             getattr(cls, "__separator__", None) is not None
             and getattr(cls, "__prefix__", None) is not None
         ):
-            # https://github.com/K1rL3s/maxo/issues/22
-            # Уверен, можно лучше
             super().__init_subclass__(**kwargs)
             return
 
@@ -154,7 +152,7 @@ class Payload(MaxoType, slots=False):
             return Fraction(raw_value)
         if field_type is UUID:
             return UUID(hex=raw_value)
-        if isinstance(field_type, type) and issubclass(field_type, Enum):  # TODO: ???
+        if isinstance(field_type, type) and issubclass(field_type, Enum):
             return field_type(raw_value)
 
         return raw_value
@@ -221,8 +219,6 @@ class MessageCallbackFilter(BaseFilter[MessageCallback]):
         ctx: Ctx,
     ) -> bool:
         if not isinstance(update, MessageCallback):
-            # Проверка типа защищает от регистрации фильтра на чужом апдейте:
-            # без неё обращение к `update.payload` роняет обработчик.
             return False  # type: ignore[unreachable]
         if is_not_defined(update.payload):
             return False
@@ -266,5 +262,4 @@ def _resolve_field_types(cls: type[Payload]) -> dict[str, Any]:
     return typing.get_type_hints(cls)
 
 
-# Подражание aiogram
 CallbackData: TypeAlias = Payload

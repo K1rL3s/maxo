@@ -156,7 +156,6 @@ _BUTTON_TAGS: Mapping[type, ButtonType] = {
     ClipboardButton: ButtonType.CLIPBOARD,
 }
 
-# (тип объединения, поле с тегом, {член: значение тега})
 _TAG_GROUPS: tuple[tuple[Any, str, Mapping[type, Any]], ...] = (
     (Updates, "update_type", _UPDATE_TAGS),
     (Attachments, "type", _ATTACHMENT_TAGS),

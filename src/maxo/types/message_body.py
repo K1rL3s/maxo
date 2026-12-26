@@ -188,4 +188,4 @@ class MessageBody(MaxoType):
             return AttachmentType.TEXT
         return AttachmentType.UNKNOWN
 
-    content_type = attachment_type  # Подражание aiogram
+    content_type = attachment_type

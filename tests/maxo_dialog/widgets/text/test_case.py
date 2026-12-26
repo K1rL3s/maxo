@@ -39,7 +39,6 @@ async def test_render_case(mock_manager: DialogManager) -> None:
 async def test_render_case_magic_selector_returns_key_not_bool(
     mock_manager: DialogManager,
 ) -> None:
-    # magic-селектор обязан отдавать ключ ветки, а не приводиться к bool
     case = Case(
         {
             "en": Const("Hello"),

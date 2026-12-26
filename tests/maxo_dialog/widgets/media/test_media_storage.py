@@ -37,8 +37,6 @@ async def test_get_media_id() -> None:
         with open(filename, "w") as file:  # noqa: PTH123
             file.write("test2")
 
-        # Хранилище ключуется по st_mtime. Двигаем метку явно, а не спим:
-        # разрешение mtime у ФС не гарантировано.
         stat = os.stat(filename)  # noqa: PTH116
         os.utime(filename, (stat.st_atime, stat.st_mtime + 1))
 

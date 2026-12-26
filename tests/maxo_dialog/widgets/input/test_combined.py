@@ -25,7 +25,6 @@ async def test_combined_input_first_accepts(mock_manager: DialogManager) -> None
 async def test_combined_input_second_accepts(mock_manager: DialogManager) -> None:
     on_success1 = AsyncMock()
     on_success2 = AsyncMock()
-    # First input rejects empty messages
     input1: TextInput[str] = TextInput(
         id="text1",
         on_success=on_success1,
@@ -140,7 +139,6 @@ async def test_combined_input_empty_message(mock_manager: DialogManager) -> None
     message = create_text_message("")
     result = await combined.process_message(message, dialog_protocol(), mock_manager)
 
-    # Both TextInput widgets reject empty messages
     assert result is False
     on_success1.assert_not_called()
     on_success2.assert_not_called()

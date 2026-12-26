@@ -24,7 +24,7 @@ _LOADED_HINTS: tuple[Any, ...] = (
 
 
 def warm_up() -> None:
-    from maxo.serialization import get_retort  # noqa: PLC0415 - avoids import cycle
+    from maxo.serialization import get_retort  # noqa: PLC0415
 
     retort = get_retort()
     for hint in _LOADED_HINTS:

@@ -86,5 +86,4 @@ async def test_missing_file_keeps_cached_media_id(tmp_path: Path) -> None:
 
     file.unlink()
 
-    # mtime неизвестен - считаем кэш валидным
     assert await storage.get_media_id(path=file, url=None, type=TYPE) == media_id

@@ -106,7 +106,6 @@ class Text(Iterable[NodeType]):
         _sort: bool = True,
         _collect_entities: bool = True,
     ) -> tuple[str, list[MarkupElements]]:
-        """Render elements tree as text with entities list."""
         text = ""
         entities = []
         offset = _offset
@@ -159,14 +158,6 @@ class Text(Iterable[NodeType]):
         replace_format: bool = True,
         format_key: str = "format",
     ) -> dict[str, Any]:
-        """
-        Render element tree as keyword arguments for usage in an API call.
-
-        .. code-block:: python
-
-            entities = Text(...)
-            await update.answer_text(**entities.as_kwargs())
-        """
         text_value, _ = self.render()
         result: dict[str, Any] = {text_key: text_value}
         if replace_format:
@@ -174,12 +165,10 @@ class Text(Iterable[NodeType]):
         return result
 
     def as_html(self) -> str:
-        """Render elements tree as HTML markup."""
         text, entities = self.render()
         return html_decoration.unparse(text, entities)
 
     def as_markdown(self) -> str:
-        """Render elements tree as Markdown markup."""
         text, entities = self.render()
         return markdown_decoration.unparse(text, entities)
 
@@ -331,7 +320,6 @@ NODE_TYPES: dict[MarkupElementType | None, type[Text]] = {
 
 
 def _apply_entity(entity: MarkupElements, *nodes: NodeType) -> NodeType:
-    """Apply single entity to text."""
     node_type = NODE_TYPES.get(entity.type, Text)
 
     entity_dict = dataclasses.asdict(entity)
@@ -376,7 +364,6 @@ def _unparse_entities(
 
 
 def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:
-    r"""Wrap multiple nodes into line with :code:`\n` at the end of line."""
     if not items:
         return Text(end)
 
@@ -391,7 +378,6 @@ def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:
 
 
 def as_list(*items: NodeType, sep: str = "\n") -> Text:
-    """Wrap each element to separated lines."""
     if not items:
         return Text()
 
@@ -403,19 +389,16 @@ def as_list(*items: NodeType, sep: str = "\n") -> Text:
 
 
 def as_marked_list(*items: NodeType, marker: str = "- ") -> Text:
-    """Wrap elements as marked list."""
     return as_list(*(Text(marker, item) for item in items))
 
 
 def as_numbered_list(*items: NodeType, start: int = 1, fmt: str = "{}. ") -> Text:
-    """Wrap elements as numbered list."""
     return as_list(
         *(Text(fmt.format(index), item) for index, item in enumerate(items, start)),
     )
 
 
 def as_section(title: NodeType, *body: NodeType) -> Text:
-    """Wrap elements as simple section, section has title and body."""
     return Text(title, "\n", *body)
 
 
@@ -424,7 +407,6 @@ def as_marked_section(
     *body: NodeType,
     marker: str = "- ",
 ) -> Text:
-    """Wrap elements as section with marked list."""
     return as_section(title, as_marked_list(*body, marker=marker))
 
 
@@ -434,10 +416,8 @@ def as_numbered_section(
     start: int = 1,
     fmt: str = "{}. ",
 ) -> Text:
-    """Wrap elements as section with numbered list."""
     return as_section(title, as_numbered_list(*body, start=start, fmt=fmt))
 
 
 def as_key_value(key: NodeType, value: NodeType) -> Text:
-    """Wrap elements pair as key-value line. (:code:`<b>{key}:</b> {value}`)."""
     return Text(Bold(key, ":"), " ", value)

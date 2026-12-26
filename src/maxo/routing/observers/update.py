@@ -31,7 +31,7 @@ class UpdateObserver(
 
         return handler_fn
 
-    register = handler  # Подражание aiogram
+    register = handler
 
     if TYPE_CHECKING:
 

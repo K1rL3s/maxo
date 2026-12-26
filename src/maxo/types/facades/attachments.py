@@ -83,7 +83,6 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
                 attachments[i] = file
 
         if files_to_upload:
-            # Размер каждого файла считаем один раз и прокидываем дальше
             sizes = await asyncio.gather(*(file.size() for file in files_to_upload))
             uploaded_files = await self.build_media_attachments(files_to_upload, sizes)
             for i, uploaded_file in zip(file_indices, uploaded_files, strict=True):
@@ -98,7 +97,6 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
         files: Sequence[InputFile],
         sizes: Sequence[int],
     ) -> None:
-        """Делает первичную паузу перед отправкой загруженных файлов."""
         config = self.bot.upload_config
         delays = [
             config.estimated_processing_delay(file.type, size)

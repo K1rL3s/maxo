@@ -52,11 +52,9 @@ def _container_getter(
         container = args[-1].middleware_data[CONTAINER_NAME]
     else:
         container = args[2].middleware_data[CONTAINER_NAME]
-    # typing.cast is used because middleware_data is not typed
     return cast(AsyncContainer, container)
 
 
-# overload for callback with 4 arguments and managed widget
 @overload
 def inject(
     func: Callable[
@@ -75,7 +73,6 @@ def inject(
 ]: ...
 
 
-# overload for callback with 3 arguments
 @overload
 def inject(
     func: Callable[
@@ -90,8 +87,6 @@ def inject(
 ) -> Callable[[_EventT, _WidgetT, _DialogManagerT], _ReturnT]: ...
 
 
-# overload for on result event
-# `type: ignore[overload-overlap]` is used because mypy is dumb
 @overload
 def inject(  # type: ignore[overload-overlap]
     func: Callable[
@@ -109,7 +104,6 @@ def inject(  # type: ignore[overload-overlap]
 ]: ...
 
 
-# overload for on dialog event
 @overload
 def inject(
     func: Callable[
@@ -123,7 +117,6 @@ def inject(
 ) -> Callable[[_OnDialogEventData, _DialogManagerT], _ReturnT]: ...
 
 
-# overload for getter and custom callbacks
 @overload
 def inject(func: Callable[..., _ReturnT]) -> Callable[..., _ReturnT]: ...
 

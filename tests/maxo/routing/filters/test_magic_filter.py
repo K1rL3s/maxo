@@ -7,8 +7,6 @@ from maxo.routing.ctx import Ctx
 
 
 class TestMagicData:
-    """`MagicData` резолвится по словарю `{"update": update, **ctx}`."""
-
     async def test_rejects_falsy_result(self) -> None:
         assert await MagicData(F.update["flag"])({"flag": False}, {}) is False  # type: ignore[arg-type]
 
@@ -31,8 +29,6 @@ class TestMagicData:
 
 
 class TestMagicFilter:
-    """`MagicFilter` резолвится прямо по апдейту."""
-
     async def test_rejects_falsy_result(self) -> None:
         assert await MagicFilter(F["flag"])({"flag": False}, {}) is False  # type: ignore[arg-type]
 

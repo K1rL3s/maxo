@@ -16,6 +16,5 @@ class InlineKeyboardFactory(MarkupFactory):
         manager: DialogManager,
         keyboard: RawKeyboard,
     ) -> MarkupVariant:
-        # TODO: Validate buttons
         add_intent_id(keyboard, manager.current_context().id)
         return keyboard

@@ -41,9 +41,8 @@ class Callback(MaxoType):
             attr="payload",
         )
 
-    # Подражание aiogram
     @property
     def data(self) -> Omittable[str]:
         return self.payload
 
-    unsafe_data = unsafe_payload  # Подражание aiogram
+    unsafe_data = unsafe_payload

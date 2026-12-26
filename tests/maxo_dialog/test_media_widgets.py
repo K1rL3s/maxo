@@ -25,12 +25,10 @@ class StubMedia(Media):
 
 
 def chat_event() -> ChatEvent:
-    # cast нужен, чтобы не создавать полный update для проверки media scroll.
     return cast(ChatEvent, object())
 
 
 def manager() -> DialogManager:
-    # cast нужен для легковесного объекта с минимальным набором полей протокола.
     return cast(DialogManager, DummyManager())
 
 

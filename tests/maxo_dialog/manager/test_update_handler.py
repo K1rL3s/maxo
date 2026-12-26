@@ -111,7 +111,6 @@ async def test_handle_dialog_fg_event(mock_dialog_manager: MagicMock) -> None:
         exited=exited,
     )
 
-    # Завершаем exited сразу, чтобы не повис тест
     exited.set_result(None)
 
     await handle_aiogd_update(event, mock_dialog_manager)
@@ -178,7 +177,6 @@ async def test_handle_dialog_update_event_without_context(
 
     await handle_aiogd_update(event, mock_dialog_manager)
 
-    # show не должен вызываться, когда нет контекста
     mock_dialog_manager.show.assert_not_called()
 
 

@@ -20,12 +20,6 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> RawKeyboard:
-        """
-        Create inline keyboard contents.
-
-        When inheriting override `_render_keyboard` method instead
-        if you want to keep processing of `when` condition
-        """
         if not self.is_(data, manager):
             return []
         return await self._render_keyboard(data, manager)
@@ -36,11 +30,6 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> RawKeyboard:
-        """
-        Create inline keyboard contents.
-
-        Called if widget is not hidden only (regarding `when`-condition)
-        """
         raise NotImplementedError
 
     def callback_prefix(self) -> str | None:
@@ -49,16 +38,14 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         return f"{self.widget_id}:"
 
     def _own_payload(self) -> str | None:
-        """Create callback data for only button in widget."""
         return self.widget_id
 
-    _own_callback_data = _own_payload  # Подражание aiogram-dialog
+    _own_callback_data = _own_payload
 
     def _item_payload(self, data: str | int) -> str:
-        """Create callback data for widgets button if multiple."""
         return f"{self.callback_prefix()}{data}"
 
-    _item_callback_data = _item_payload  # Подражание aiogram-dialog
+    _item_callback_data = _item_payload
 
     async def process_callback(
         self,
@@ -89,7 +76,6 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        """Process callback related to _own_payload."""
         return False
 
     async def _process_item_callback(
@@ -99,7 +85,6 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        """Process callback related to _item_payload."""
         return False
 
     async def _process_other_callback(
@@ -108,21 +93,14 @@ class Keyboard(Actionable, Whenable, KeyboardWidget):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        """
-        Process callback for unknown callback data.
-
-        Can be used for layouts
-        """
         return False
 
     def __or__(self, other: "Keyboard") -> "Or":
-        # reduce nesting
         if isinstance(other, Or):
             return NotImplemented
         return Or(self, other)
 
     def __ror__(self, other: "Keyboard") -> "Or":
-        # reduce nesting
         return Or(other, self)
 
 
@@ -158,11 +136,9 @@ class Or(Keyboard):
         return self
 
     def __or__(self, other: Keyboard) -> "Or":
-        # reduce nesting
         return Or(*self.widgets, other)
 
     def __ror__(self, other: Keyboard) -> "Or":
-        # reduce nesting
         return Or(other, *self.widgets)
 
     def find(self, widget_id: str) -> Keyboard | None:

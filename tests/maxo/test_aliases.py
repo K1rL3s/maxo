@@ -8,7 +8,6 @@ from maxo.routing.filters import BaseFilter
 
 
 def import_alias_module(name: str) -> ModuleType:
-    """Импортировать алиас заново и убедиться, что он не предупреждает."""
     sys.modules.pop(name, None)
     with warnings.catch_warnings():
         warnings.simplefilter("error")

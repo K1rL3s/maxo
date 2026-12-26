@@ -22,23 +22,12 @@ class Text(Whenable, BaseWidget, TextWidget):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> str:
-        """
-        Create text.
-
-        When inheriting override `_render_text` method instead
-        if you want to keep processing of `when` condition
-        """
         if not self.is_(data, manager):
             return ""
         return await self._render_text(data, manager)
 
     @abstractmethod
     async def _render_text(self, data: dict[Any, Any], manager: DialogManager) -> str:
-        """
-        Create text.
-
-        Called if widget is not hidden only (regarding `when`-condition)
-        """
         raise NotImplementedError
 
     def __add__(self, other: Union["Text", str]) -> "Multi":
@@ -66,7 +55,6 @@ class Text(Whenable, BaseWidget, TextWidget):
         return Or(other, self)
 
     def find(self, widget_id: str) -> Optional["TextWidget"]:
-        # no reimplementation, just change return type
         return cast(TextWidget | None, super().find(widget_id))
 
 
@@ -112,7 +100,6 @@ class Multi(Text):
         if isinstance(other, str):
             other = Const(other)
         if self.condition is true_condition and self.sep == "":
-            # reduce nesting
             return Multi(*self.texts, other, sep="")
         return Multi(self, other, sep="")
 
@@ -120,7 +107,6 @@ class Multi(Text):
         if isinstance(other, str):
             other = Const(other)
         if self.condition is true_condition and self.sep == "":
-            # reduce nesting
             return Multi(other, *self.texts, sep="")
         return Multi(other, self, sep="")
 
@@ -156,13 +142,11 @@ class Or(Text):
     def __or__(self, other: TextWidget | str) -> "Or":
         if isinstance(other, str):
             other = Const(other)
-        # reduce nesting
         return Or(*self.texts, other)
 
     def __ror__(self, other: TextWidget | str) -> "Or":
         if isinstance(other, str):
             other = Const(other)
-        # reduce nesting
         return Or(other, *self.texts)
 
     def find(self, widget_id: str) -> TextWidget | None:

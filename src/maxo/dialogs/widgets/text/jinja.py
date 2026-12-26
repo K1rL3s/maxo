@@ -41,7 +41,7 @@ class StubLoader(BaseLoader):
         environment: Any,
         template: Any,
     ) -> tuple[Any, Any, Callable[[], bool]]:
-        del environment  # unused
+        del environment
         return template, template, lambda: True
 
 

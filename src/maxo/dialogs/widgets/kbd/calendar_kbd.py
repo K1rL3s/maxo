@@ -161,28 +161,13 @@ class CalendarConfig:
 
 
 class CalendarScopeView(Protocol):
-    """
-    Calendar widget part.
-
-    Used to represent keyboard for one of calendar scopes.
-    """
-
     async def render(
         self,
         config: CalendarConfig,
         offset: date,
         data: dict[Any, Any],
         manager: DialogManager,
-    ) -> list[list[CallbackButton]]:
-        """
-        Render keyboard for current scope.
-
-        :param config: configuration related to current user
-        :param offset: current offset from which we show dates
-        :param data: data received from window getter
-        :param manager: dialog manager instance
-        :return: rendered keyboard
-        """
+    ) -> list[list[CallbackButton]]: ...
 
 
 CallbackGenerator = Callable[[str], str]
@@ -240,20 +225,17 @@ class CalendarDaysView(CalendarScopeView):
         manager: DialogManager,
     ) -> list[list[CallbackButton]]:
         keyboard = []
-        # align beginning
-        start_date = offset.replace(day=1)  # month beginning
+        start_date = offset.replace(day=1)
         min_date = max(config.min_date, start_date)
         days_since_week_start = start_date.weekday() - config.firstweekday
         if days_since_week_start < 0:
             days_since_week_start += 7
         start_date -= timedelta(days=days_since_week_start)
         end_date = next_month_begin(offset) - timedelta(days=1)
-        # align ending
         max_date = min(config.max_date, end_date)
         days_since_week_start = end_date.weekday() - config.firstweekday
         days_till_week_end = (6 - days_since_week_start) % 7
         end_date += timedelta(days=days_till_week_end)
-        # add days
         today = get_today(config.timezone)
         for week_offset in range(0, (end_date - start_date).days, 7):
             row = []
@@ -717,12 +699,6 @@ class CalendarYearsView(CalendarScopeView):
 
 
 class Calendar(Keyboard):
-    """
-    Calendar widget.
-
-    Used to render keyboard for date selection.
-    """
-
     def __init__(
         self,
         id: str,
@@ -730,14 +706,6 @@ class Calendar(Keyboard):
         config: CalendarConfig | None = None,
         when: WhenCondition = None,
     ) -> None:
-        """
-        Init calendar widget.
-
-        :param id: ID of widget
-        :param on_click: Function to handle date selection
-        :param config: Calendar configuration
-        :param when: Condition when to show widget
-        """
         super().__init__(id=id, when=when)
         self.on_click = ensure_event_processor(on_click)
         if config is None:
@@ -756,13 +724,6 @@ class Calendar(Keyboard):
         }
 
     def _init_views(self) -> dict[CalendarScope, CalendarScopeView]:
-        """
-        Calendar scopes view initializer.
-
-        Override this method customize how calendar is rendered.
-        You can either set Text widgets for buttons in default views or
-        create own implementation of views
-        """
         return {
             CalendarScope.DAYS: CalendarDaysView(self._item_payload),
             CalendarScope.MONTHS: CalendarMonthView(self._item_payload),
@@ -774,15 +735,6 @@ class Calendar(Keyboard):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> CalendarUserConfig:
-        """
-        User related config getter.
-
-        Override this method to customize how user config is retrieved.
-
-        :param data: data from window getter
-        :param manager: dialog manager instance
-        :return:
-        """
         return CalendarUserConfig()
 
     async def _render_keyboard(
@@ -807,7 +759,6 @@ class Calendar(Keyboard):
         try:
             return CalendarScope(current_scope)
         except ValueError:
-            # LOG
             return CalendarScope.DAYS
 
     def get_offset(self, manager: DialogManager) -> date | None:
@@ -956,25 +907,21 @@ class Calendar(Keyboard):
 
 class ManagedCalendar(ManagedWidget[Calendar]):
     def get_scope(self) -> CalendarScope:
-        """Get current scope showing in calendar."""
         return self.widget.get_scope(self.manager)
 
     def get_offset(self) -> date | None:
-        """Get current offset from which calendar is shown."""
         return self.widget.get_offset(self.manager)
 
     def set_offset(
         self,
         new_offset: date,
     ) -> None:
-        """Set current offset for calendar paging."""
         return self.widget.set_offset(new_offset, self.manager)
 
     def set_scope(
         self,
         new_scope: CalendarScope,
     ) -> None:
-        """Set current scope showing in calendar."""
         return self.widget.set_scope(new_scope, self.manager)
 
 
