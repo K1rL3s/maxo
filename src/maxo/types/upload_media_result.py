@@ -3,6 +3,8 @@ from maxo.types.base import MaxoType
 from maxo.types.photo_token import PhotoToken
 
 
+# Самодельный объект для UploadMedia
+# https://dev.max.ru/docs-api/methods/POST/uploads
 class UploadMediaResult(MaxoType):
     token: Omittable[str] = Omitted()
     photos: Omittable[dict[str, PhotoToken]] = Omitted()
