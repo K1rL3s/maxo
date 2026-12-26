@@ -2,6 +2,7 @@ from maxo.errors import AttributeIsEmptyError
 from maxo.omit import Omittable, Omitted, is_defined
 from maxo.types.base import MaxoType
 from maxo.types.user import User
+from maxo.utils.vcf import parse_vcf_info
 
 
 class ContactAttachmentPayload(MaxoType):
@@ -52,3 +53,11 @@ class ContactAttachmentPayload(MaxoType):
             obj=self,
             attr="vcf_info",
         )
+
+    @property
+    def phone(self) -> str | None:
+        return parse_vcf_info(self.vcf_info).phone
+
+    @property
+    def full_name(self) -> str | None:
+        return parse_vcf_info(self.vcf_info).full_name

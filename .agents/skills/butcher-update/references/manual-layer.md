@@ -73,6 +73,8 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 
 ## Поля и сужения, которых нет в спеке
 
+- У `ContactAttachmentPayload` сохрани свойства `phone` и `full_name` и импорт
+  `parse_vcf_info` из `maxo.utils.vcf`. Оба свойства читают `vcf_info`.
 - `Chat.chat_message_id: Omittable[str | None]` + `unsafe_chat_message_id`.
 - `ShareAttachment.payload` - `field(default_factory=ShareAttachmentPayload)`
   вместо обязательного поля.
