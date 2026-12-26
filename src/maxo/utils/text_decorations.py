@@ -36,6 +36,7 @@ from maxo.enums import MarkupElementType
 from maxo.types.link_markup import LinkMarkup
 from maxo.types.markup_elements import MarkupElements
 from maxo.types.user_mention_markup import UserMentionMarkup
+from maxo.utils.helpers.markup import valid_markup_or_empty
 
 __all__ = (
     "HtmlDecoration",
@@ -102,6 +103,7 @@ class TextDecoration(ABC):
         length: int | None = None,
     ) -> Generator[str, None, None]:
         if offset is None:
+            entities = valid_markup_or_empty(text, entities)
             offset = 0
         if length is None:
             length = len(text)

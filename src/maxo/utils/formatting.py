@@ -43,6 +43,7 @@ from maxo.types.strikethrough_markup import StrikethroughMarkup
 from maxo.types.strong_markup import StrongMarkup
 from maxo.types.underline_markup import UnderlineMarkup
 from maxo.types.user_mention_markup import UserMentionMarkup
+from maxo.utils.helpers.markup import valid_markup_or_empty
 from maxo.utils.text_decorations import (
     add_surrogates,
     html_decoration,
@@ -351,6 +352,7 @@ def _unparse_entities(
     length: int | None = None,
 ) -> Generator[NodeType, None, None]:
     if offset is None:
+        entities = valid_markup_or_empty(text, entities)
         offset = 0
     if length is None:
         length = len(text)
