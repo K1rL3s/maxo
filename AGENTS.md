@@ -209,6 +209,9 @@ Long polling / webhook -> Dispatcher -> Router tree
   переформатируй.
 - `mypy` `strict` для `src/maxo`, `tests`, `examples`; публичный код и тесты
   аннотированы полностью.
+- В `bot/bot.py` импортируй `bind_method` из `maxo.bot._binding`. Модуль
+  уточняет типы unihttp для mypy и сохраняет сигнатуры методов без
+  наследования `Bot` от `BaseAsyncClient`.
 - `Any`, `cast`, `type: ignore` и отключение lint-правил - только с локальным
   объяснением причины; у `type: ignore` - конкретный код ошибки. В `cast` тип
   передаётся объектом (`cast(Retort, x)`), строкой - только если импортирован под
