@@ -54,7 +54,6 @@ from maxo.routing.events import ErrorEvent
 from maxo.routing.interfaces import BaseRouter
 from maxo.routing.middlewares.update_context import UPDATE_CONTEXT_KEY
 from maxo.types import (
-    Message,
     MessageButton,
     MessageCallback,
     MessageCreated,
@@ -432,41 +431,20 @@ class ManagerImpl(DialogManager):
     def is_event_simulated(self) -> bool:
         return bool(self.middleware_data.get(EVENT_SIMULATED))
 
-    def _get_message_from_callback(
-        self,
-        event: MessageCallback,
-    ) -> OldMessage | None:
-        current_message = event.message
-        stack = self.current_stack()
-        if isinstance(current_message, Message):
-            return OldMessage(
-                text=current_message.body.text,
-                recipient=current_message.recipient,
-                message_id=current_message.body.mid,
-                sequence_id=current_message.body.seq,
-                attachments=current_message.body.attachments or [],
-            )
-        if not stack.last_message_id:
-            return None
-        return OldMessage(
-            text=UnknownText.UNKNOWN,
-            recipient=Recipient(
-                user_id=event.callback.user.user_id,
-                chat_id=None,
-                chat_type=ChatType.CHAT,  # TODO: Узнать тип чата?
-            ),
-            message_id=stack.last_message_id,
-            sequence_id=stack.last_sequence_id or 0,
-            attachments=stack.last_attachments,
-        )
-
     def _get_last_message(self) -> OldMessage | None:
         if isinstance(self.event, ErrorEvent):
             event = self.event.update.update
         else:
             event = self.event
-        if isinstance(event, MessageCallback):
-            return self._get_message_from_callback(event)
+        if isinstance(event, MessageCallback) and event.message is not None:
+            body = event.message.body
+            return OldMessage(
+                text=body.text,
+                recipient=event.message.recipient,
+                message_id=body.mid,
+                sequence_id=body.seq,
+                attachments=body.attachments or [],
+            )
 
         stack = self.current_stack()
         if not stack.last_message_id:
@@ -477,7 +455,11 @@ class ManagerImpl(DialogManager):
             recipient=Recipient(
                 chat_id=event_context.chat_id,
                 chat_type=event_context.chat_type or ChatType.CHAT,
-                user_id=event_context.user_id,
+                user_id=(
+                    event.callback.user.user_id
+                    if isinstance(event, MessageCallback)
+                    else event_context.user_id
+                ),
             ),
             message_id=stack.last_message_id,
             sequence_id=stack.last_sequence_id or 0,
