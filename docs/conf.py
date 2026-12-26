@@ -13,6 +13,7 @@ from myst_parser.mdit_to_docutils.sphinx_ import SphinxRenderer
 from myst_parser.parsers.mdit import create_md_parser
 from sphinx.application import Sphinx
 from sphinx.pycode import ModuleAnalyzer
+from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -199,7 +200,7 @@ html_extra_path = ["_extra"]
 
 def _refresh_changelog_from_github(app: Sphinx | None = None) -> None:
     target = Path(__file__).parent / "pages" / "changelog.md"
-    api_url = "https://api.github.com/repos/K1rL3s/maxo/releases?per_page=100"
+    logger = logging.getLogger("maxo.changelog")
     headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
@@ -207,7 +208,7 @@ def _refresh_changelog_from_github(app: Sphinx | None = None) -> None:
 
     def _fallback(reason: str) -> None:
         if target.exists():
-            print(f"[changelog] {reason}; using committed file")
+            logger.info("[changelog] %s; using committed file", reason)
             return
         target.write_text(
             "# Changelog\n\n_(нет данных)_\n",
@@ -215,7 +216,10 @@ def _refresh_changelog_from_github(app: Sphinx | None = None) -> None:
         )
 
     try:
-        req = urllib.request.Request(api_url, headers=headers)
+        req = urllib.request.Request(
+            "https://api.github.com/repos/K1rL3s/maxo/releases?per_page=100",
+            headers=headers,
+        )
         with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
             releases = json.load(resp)
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
@@ -265,7 +269,7 @@ def _refresh_changelog_from_github(app: Sphinx | None = None) -> None:
         parts.append(body)
         parts.append("")
     target.write_text("\n".join(parts), encoding="utf-8")
-    print(f"[changelog] wrote {len(releases)} releases -> {target.name}")
+    logger.info("[changelog] wrote %d releases -> %s", len(releases), target.name)
 
 
 html_logo = "_static/maxo-logo.png"
