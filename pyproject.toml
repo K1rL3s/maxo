@@ -311,6 +311,7 @@ asyncio_mode = "auto"
 # Тесты butcher (butcher/tests) требуют unihttp-openapi-generator и запускаются
 # отдельно через `just butcher-test`, поэтому в автосбор не попадают.
 testpaths = ["tests"]
+required_plugins = ["pytest-repeat", "pytest-rerunfailures"]
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]
