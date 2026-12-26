@@ -1,9 +1,9 @@
 Бот внутри типов (FacadeMaxoType)
 =================================
 
-Апдейты и сообщения умеют отвечать сами: ``await update.answer("Привет")``.
-Для этого они держат ссылку на бота. Остальные типы - ``User``, ``Chat``,
-методы API, ``BotDefaults`` - обычные датаклассы без бота.
+Обработчик нового сообщения может вызвать ``await update.answer_text("Привет")``,
+поскольку ``MessageCreated`` хранит ссылку на бота. У типов ``User``, ``Chat``,
+методов API и ``BotDefaults`` такой ссылки нет.
 
 .. list-table::
    :header-rows: 1
@@ -40,9 +40,22 @@
 
 Обычно привязывать бота вручную не нужно:
 
-- ``Bot.call_method`` привязывает его к ответу API: сообщение из
-  ``await bot.send_message(...)`` уже умеет ``edit_message()``;
-- ``Dispatcher.feed_update`` привязывает его к апдейту перед хендлерами.
+- ``Bot.call_method`` привязывает бота ко вложенным сообщениям в ответе API.
+  Например, ``bot.send_message`` возвращает ``SendMessageResult``.
+  Для редактирования нужен объект ``result.message``.
+- ``Dispatcher.feed_update`` привязывает переданного бота к апдейту и
+  вложенным сообщениям до вызова хендлеров.
+
+.. code-block:: python
+
+    from maxo import Bot
+
+    async def send_and_edit(bot: Bot, chat_id: int) -> None:
+        result = await bot.send_message(chat_id=chat_id, text="Черновик")
+        await result.message.edit_message(text="Готово")
+
+При загрузке из словаря через ``get_retort().load(...)`` объект остаётся
+без бота. См. :ref:`bot-client-migration`.
 
 Вручную бота привязывает ``as_(bot)``. Он проставляет бота объекту и всем
 вложенным ``FacadeMaxoType`` (например, сообщению внутри апдейта) и
@@ -50,8 +63,14 @@
 
 .. code-block:: python
 
-    update = MessageCreated(message=message, timestamp=now).as_(bot)
-    assert update.message.bot is bot
+    from maxo import Bot
+    from maxo.serialization import get_retort
+    from maxo.types import MessageCreated
+
+    def load_update(data: dict[str, object], bot: Bot) -> MessageCreated:
+        update = get_retort().load(data, MessageCreated).as_(bot)
+        assert update.message.bot is bot
+        return update
 
 То же для любого объекта, например списка, делает :func:`~maxo.types.bind_bot`.
 
