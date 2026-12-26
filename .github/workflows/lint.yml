@@ -12,8 +12,13 @@ permissions:
 
 jobs:
   lint:
-    name: Lint (Python 3.14)
-    runs-on: ubuntu-latest
+    name: Lint (${{ matrix.os }}, Python 3.14)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -42,6 +47,7 @@ jobs:
           uv run codespell src examples
 
       - name: Run slotscheck
+        shell: bash
         run: |
           PYTHONPATH=src uv run slotscheck -m maxo
 
@@ -50,11 +56,12 @@ jobs:
           uv run bandit -c pyproject.toml src -r
 
   mypy:
-    name: mypy (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: mypy (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
         python-version: [ "3.12", "3.13", "3.14" ]
 
     steps:

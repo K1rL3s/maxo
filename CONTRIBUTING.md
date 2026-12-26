@@ -6,7 +6,9 @@
 
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/) `0.11.28` - менеджер пакетов. Версия закреплена в `pyproject.toml` через `required-version`, другая версия откажется работать: `uv self update 0.11.28`
-- [just](https://github.com/casey/just) - запуск команд (опционально, но рекомендуется)
+- [just](https://github.com/casey/just) - запуск команд (опционально, но рекомендуется).
+  В PowerShell запускайте `slotscheck` локально через `just slots`.
+  В CI команда с `PYTHONPATH=src` из примера ниже выполняется в Bash на всех ОС.
 
 ## Начало работы
 
@@ -55,7 +57,7 @@ uv run mypy --config-file pyproject.toml
 uv run codespell src examples
 PYTHONPATH=src uv run slotscheck -m maxo
 uv run bandit -c pyproject.toml src -r
-uv run pytest tests/ --cov=src --cov-report=term
+uv run pytest tests/ --cov=src --cov-report=term --cov-report=xml
 uv run --group butcher pytest butcher/tests
 ```
 
@@ -67,13 +69,18 @@ uv run --group butcher pytest butcher/tests
 запуске `uv run pytest`. В итоговой сводке (`-ra`) видны причины
 пропуска тестов.
 
+На Linux, Windows и macOS CI запускает линтеры на Python 3.14. Проверка типов
+и тесты охватывают Python 3.12, 3.13 и 3.14. Для каждой версии Python CI
+запускает тесты maxo и генератора в режимах `lowest-direct` и `highest`.
+Покрытие CI собирает на всех трёх ОС, но только на Linux сохраняет
+`coverage.xml` как артефакт и отправляет отчёт в Codecov.
+
 ## Стиль кода
 
 - Форматирование: **ruff format** + **black**, 88 символов на строку, двойные кавычки
 - Линтер: **ruff** с включённым набором правил `ALL` (подробности в `pyproject.toml`)
 - Типы проверяет **mypy** в строгом режиме (`strict = true`). Локально
-  `just mypy` использует текущую версию Python. В CI mypy запускается
-  на Python 3.12, 3.13 и 3.14.
+  `just mypy` использует текущую версию Python.
 - Все публичные API должны иметь аннотации типов
 
 ## Кодогенерация
