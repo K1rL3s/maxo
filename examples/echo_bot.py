@@ -4,19 +4,17 @@ import os
 from maxo import Bot, Dispatcher
 from maxo.types import MessageCreated
 
-bot = Bot(os.environ["TOKEN"])
 dp = Dispatcher()
 
 
-# Без фильтра - хендлер получает любое сообщение
 @dp.message_created()
 async def echo_handler(update: MessageCreated) -> None:
-    text = update.message.body.text or "Текста нет"
-    await update.answer(text=text)
+    await update.answer_text(update.text or "Текста нет")
 
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
+    bot = Bot(os.environ["TOKEN"])
     dp.run_polling(bot)
 
 

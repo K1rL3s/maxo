@@ -7,7 +7,7 @@ from magic_filter import F
 
 from maxo import Bot, Dispatcher
 from maxo.fsm import FSMContext, State, StateFilter, StatesGroup
-from maxo.integrations.magic_filter import MagicFilter
+from maxo.integrations.magic_filter import MagicData, MagicFilter
 from maxo.routing.filters import AndFilter, CommandStart
 from maxo.types import MessageButton, MessageCreated
 from maxo.utils.builders import KeyboardBuilder
@@ -15,9 +15,9 @@ from maxo.utils.builders import KeyboardBuilder
 logger = logging.getLogger(__name__)
 
 dp = Dispatcher()
+dp.message_created.filter(MagicData(F.fsm_context))
 
 
-# FSM: состояния и переходы между ними, данные в fsm_context
 class Form(StatesGroup):
     name = State()
     like_bots = State()
@@ -26,6 +26,7 @@ class Form(StatesGroup):
 
 @dp.message_created(CommandStart())
 async def command_start(message: MessageCreated, fsm_context: FSMContext) -> None:
+    await fsm_context.clear()
     await fsm_context.set_state(Form.name)
     await message.answer_text("Привет! Как тебя зовут?")
 
@@ -46,10 +47,15 @@ async def process_name(
     message: MessageCreated,
     fsm_context: FSMContext,
 ) -> None:
-    await fsm_context.update_data(name=message.message.body.text)
+    name = (message.text or "").strip()
+    if not name:
+        await message.answer_text("Напиши имя текстом")
+        return
+
+    await fsm_context.update_data(name=name)
     await fsm_context.set_state(Form.like_bots)
     await message.answer_text(
-        f"Приятно познакомиться, {message.message.body.text}!\nНравится писать ботов?",
+        f"Приятно познакомиться, {name}!\nНравится писать ботов?",
         keyboard=KeyboardBuilder()
         .add(
             MessageButton(text="Да"),
@@ -98,10 +104,15 @@ async def process_unknown_write_bots(message: MessageCreated) -> None:
 
 @dp.message_created(StateFilter(Form.language))
 async def process_language(message: MessageCreated, fsm_context: FSMContext) -> None:
-    data = await fsm_context.update_data(language=message.message.body.text)
+    language = (message.text or "").strip()
+    if not language:
+        await message.answer_text("Напиши название языка текстом")
+        return
+
+    data = await fsm_context.update_data(language=language)
     await fsm_context.clear()
 
-    if message.message.body.text and message.message.body.text.casefold() == "python":
+    if language.casefold() == "python":
         await message.reply_text(
             "Python? Это тот язык, от которого у меня загораются схемы! 😉",
         )

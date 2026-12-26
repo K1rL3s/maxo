@@ -1,5 +1,3 @@
-# Пример обработки всех типов апдейтов: сообщения, колбэки, события чата/бота
-
 import logging
 import os
 
@@ -28,15 +26,13 @@ from maxo.types import (
 
 logger = logging.getLogger(__name__)
 
-bot = Bot(token=os.environ["TOKEN"])
 dp = Dispatcher()
 
 
 @dp.message_created()
 async def message_created_handler(message_created: MessageCreated) -> None:
-    await message_created.reply_text(
-        f"Привет! Я получил твое сообщение: '{message_created.message.body.text}'",
-    )
+    text = message_created.text or "без текста"
+    await message_created.reply_text(f"Получил сообщение: {text}")
 
 
 @dp.message_edited()
@@ -44,18 +40,21 @@ async def message_edited_handler(message_edited: MessageEdited) -> None:
     await message_edited.send_message(
         "Я заметил, что ты отредактировал сообщение "
         f"(ID: {message_edited.message.body.mid})\n"
-        f"Новый текст: '{message_edited.message.body.text}'",
+        f"Новый текст: {message_edited.message.body.text or 'без текста'}",
     )
 
 
 @dp.message_callback()
 async def message_callback_handler(message_callback: MessageCallback) -> None:
     await message_callback.callback_answer(notification="Ты нажал кнопку!")
+    if message_callback.message is None:
+        return
+
     await message_callback.answer_text(
         f"Данные колбэка "
-        f"(ID: {message_callback.callback.callback_id}, "
-        f"сообщение ID: {message_callback.unsafe_message.body.mid}): "
-        f"{message_callback.callback.payload}",
+        f"(ID: {message_callback.callback_id}, "
+        f"сообщение ID: {message_callback.message.body.mid}): "
+        f"{message_callback.payload or 'без данных'}",
     )
 
 
@@ -202,6 +201,7 @@ async def comment_removed_handler(comment_removed: CommentRemoved) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
+    bot = Bot(os.environ["TOKEN"])
     dp.run_polling(bot)
 
 
