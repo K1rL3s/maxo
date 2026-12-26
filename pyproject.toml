@@ -98,9 +98,7 @@ maxo-dialog-preview = "maxo.dialogs.tools.web_preview:main"
 [dependency-groups]
 docs = [
     "sphinx>=8.2,<10.0",
-    "sphinx-autodoc-typehints>=3.0.0,<4.0.0",
     "sphinx-iconify>=0.3,<0.4",
-    "sphinx-tabs>=3.4,<4",
     "sphinx-contributors>=0.2,<0.3",
     "sphinx-copybutton>=0.5,<0.6",
     "sphinx-design>=0.6, <0.8",
@@ -109,9 +107,6 @@ docs = [
     "shibuya>=2026.1",
     "sphinx-sitemap>=2.6,<3",
     "sphinxext-opengraph>=0.9,<1",
-    # TODO: remove when `sphinx-tabs` is fixed:
-    # https://github.com/executablebooks/sphinx-tabs/issues/212
-    "docutils==0.21.2",
 ]
 tests = [
     "pytest==9.0.3",
