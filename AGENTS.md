@@ -285,9 +285,12 @@ API. Изменение контракта синхронизирует мето
   `lowest-direct` тестировал бы свежие версии. Локально:
   `UV_RESOLUTION=lowest-direct just test`.
 - Python ставит `setup-uv` входом `python-version`, `actions/setup-python` нет.
-  Кэш `uv` не настраивается (дефолты хватает). В `test.yml` нужен
-  `cache-suffix: ${{ matrix.dependency-resolution }}`, иначе шесть job делят одну
-  запись кэша.
+  Для шести заданий на Linux в `test.yml` оставь
+  `cache-suffix: ${{ matrix.dependency-resolution }}`, чтобы `lowest-direct`
+  и `highest` использовали разные записи кэша.
+- На Windows и macOS задание `tests-os` запускает `uv run pytest tests/ -q`
+  на Python 3.14 с `UV_RESOLUTION=highest` без сбора покрытия. На Windows
+  оно также проверяет рецепт `just slots` для PowerShell.
 - `build.yml` собирает sdist и wheel, проверяет `twine check --strict` и
   `check_dist.py`; его же через `workflow_call` зовёт `publish.yml`, так что
   публикуется проверенный артефакт. `twine` закреплён в группе `dev` и зовётся
