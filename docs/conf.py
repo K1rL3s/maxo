@@ -11,6 +11,7 @@ from docutils import nodes
 from myst_parser.config.main import MdParserConfig
 from myst_parser.mdit_to_docutils.sphinx_ import SphinxRenderer
 from myst_parser.parsers.mdit import create_md_parser
+from sphinx import addnodes
 from sphinx.application import Sphinx
 from sphinx.pycode import ModuleAnalyzer
 from sphinx.util import logging
@@ -311,4 +312,13 @@ class _ApiMarkdown(SphinxDirective):
         parser.disable("wordcount")
         parser.options.update(document=self.state.document, current_node=content)
         parser.render("\n".join(self.content))
+        for rule in list(content.findall(nodes.transition)):
+            html = nodes.raw("", '<hr class="docutils" />\n', format="html")
+            text = nodes.paragraph("", "* * *")
+            rule.replace_self(
+                [
+                    addnodes.only("", html, expr="format_html"),
+                    addnodes.only("", text, expr="not format_html"),
+                ],
+            )
         return list(content.children)
