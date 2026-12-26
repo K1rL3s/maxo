@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from types import TracebackType
 from typing import TYPE_CHECKING, BinaryIO, NoReturn, Self
 
+from aiohttp import ClientSession
 from typing_extensions import deprecated
 from unihttp.bind_method import bind_method
 from unihttp.clients.base import BaseAsyncClient
@@ -101,6 +102,8 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         ]
         self._client = client
         self._owns_client = client is None
+        self._download_session: ClientSession | None = None
+        self._download_session_in_use = False
 
         self._info: BotInfo | None = None
         self._me_lock = asyncio.Lock()
@@ -168,9 +171,14 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
             return self._info
 
     async def close(self) -> None:
-        if self._owns_client and self._client is not None:
-            client, self._client = self._client, None
-            await client.close()
+        download_session, self._download_session = self._download_session, None
+        try:
+            if self._owns_client and self._client is not None:
+                client, self._client = self._client, None
+                await client.close()
+        finally:
+            if download_session is not None:
+                await download_session.close()
 
     async def call_method(  # for unihttp bind_method
         self,
@@ -359,7 +367,7 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
             timeout = ClientTimeout(total=timeout)
 
         async with (
-            _file_host_session() as session,
+            self._download_client() as session,
             session.get(url, timeout=timeout, raise_for_status=True) as response,
         ):
             chunks = response.content.iter_chunked(chunk_size)
@@ -377,3 +385,24 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         if seek:
             destination.seek(0)
         return destination
+
+    @asynccontextmanager
+    async def _download_client(self) -> AsyncIterator[ClientSession]:
+        if self._download_session is None:
+            self._download_session = _file_host_session()
+        session = self._download_session
+        if self._download_session_in_use:
+            async with ClientSession(
+                connector=session.connector,
+                connector_owner=False,
+                headers=session.headers,
+            ) as concurrent:
+                yield concurrent
+            return
+
+        self._download_session_in_use = True
+        try:
+            yield session
+        finally:
+            session.cookie_jar.clear()
+            self._download_session_in_use = False
