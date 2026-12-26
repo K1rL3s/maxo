@@ -153,7 +153,7 @@ Source = "https://github.com/K1rL3s/maxo"
 Chat = "https://t.me/maxo_py"
 
 [tool.mypy]
-files = ["src/maxo", "tests", "examples"]
+files = ["src/maxo", "tests", "examples", "butcher", "noxfile.py"]
 namespace_packages = false
 exclude = "(^|/)docs/_build/"
 strict = true
@@ -178,6 +178,10 @@ enable_error_code = [
 module = ["examples.tg_max_one_fsm.tg.*"]
 disallow_subclassing_any = false
 disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["unihttp_openapi_generator.*"]
+follow_untyped_imports = true
 
 [tool.codespell]
 skip = "examples/mega/bot_dialogs/scrolls.py,**/graphify-out/**"
