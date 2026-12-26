@@ -1,5 +1,3 @@
-# Диалог - цепочка Window (окон) с виджетами (Text, Media, Input)
-
 import logging
 import os
 from pathlib import Path
@@ -23,10 +21,9 @@ from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCallback, MessageCreated
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).parent
 
-key_builder = DefaultKeyBuilder(with_destiny=True)
-dp = Dispatcher(key_builder=key_builder)
+dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
 
 class DialogSG(StatesGroup):
@@ -78,7 +75,7 @@ async def on_finish(
         await dialog_manager.done()
         return
 
-    await callback.callback_answer("Спасибо. Чтобы начать заново - /start")
+    await callback.answer_text("Спасибо. Чтобы начать заново - /start")
 
     await dialog_manager.done()
 
@@ -134,8 +131,6 @@ dialog = Dialog(
 
 @dp.message_created(CommandStart())
 async def start(message: MessageCreated, dialog_manager: DialogManager) -> None:
-    # StartMode.RESET_STACK: сброс стека при старте, пользователь с первого окна;
-    # иначе возможен переход в уже идущий диалог с сохранённым стеком
     await dialog_manager.start(DialogSG.greeting, mode=StartMode.RESET_STACK)
 
 
@@ -144,8 +139,8 @@ def main() -> None:
 
     bot = Bot(os.environ["TOKEN"])
 
-    setup_dialogs(dp)
     dp.include(dialog)
+    setup_dialogs(dp)
     dp.run_polling(bot)
 
 

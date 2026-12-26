@@ -1,9 +1,3 @@
-"""
-Диалог со списком элементов (ListGroup): кнопки по одному на каждый item из getter;
-при клике сохраняем item_id в dialog_data и переходим в окно детали.
-Запуск: python examples/dialogs_list_group.py
-"""
-
 import logging
 import os
 from typing import Any
@@ -21,7 +15,6 @@ from maxo.dialogs.widgets.kbd import Back, Button, ListGroup
 from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCallback, MessageCreated
 
@@ -62,7 +55,6 @@ async def on_item_click(
     await manager.next()
 
 
-# ListGroup: кнопка на каждый item из getter; item_id_getter задаёт id для payload
 list_dialog = Dialog(
     Window(
         Const("Выбери товар:"),
@@ -95,17 +87,11 @@ async def start(message: MessageCreated, dialog_manager: DialogManager) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     bot = Bot(os.environ["TOKEN"])
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    events_isolation = SimpleEventIsolation(key_builder=key_builder)
-    dp = Dispatcher(
-        storage=MemoryStorage(key_builder=key_builder),
-        events_isolation=events_isolation,
-        key_builder=key_builder,
-    )
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
     dp.include(list_dialog)
     dp.message_created.handler(start, CommandStart())
 
-    setup_dialogs(dp, events_isolation=events_isolation)
+    setup_dialogs(dp)
     dp.run_polling(bot)
 
 

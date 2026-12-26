@@ -25,10 +25,9 @@ Selects_MAIN_MENU_BUTTON = SwitchTo(
 )
 
 FRUITS_KEY = "fruits"
-OTHER_KEY = "others"
 
 
-@dataclass
+@dataclass(slots=True)
 class Fruit:
     id: str
     name: str
@@ -43,13 +42,6 @@ async def getter(**__: Any) -> dict[str, Any]:
             Fruit("orange_o", "Orange", "🍊"),
             Fruit("pear_p", "Pear", "🍐"),
         ],
-        OTHER_KEY: {
-            FRUITS_KEY: [
-                Fruit("mango_m", "Mango", "🥭"),
-                Fruit("pineapple_p", "Pineapple", "🍍"),
-                Fruit("kiwi_k", "Kiwi", "🥝"),
-            ],
-        },
     }
 
 
@@ -63,7 +55,7 @@ async def on_item_selected(
     manager: DialogManager,
     selected_item: str,
 ) -> None:
-    await callback.callback_answer(selected_item)
+    manager.dialog_data["fruit"] = selected_item
 
 
 async def reset_multi_select(
@@ -71,7 +63,7 @@ async def reset_multi_select(
     widget: Any,
     manager: DialogManager,
 ) -> None:
-    await cast("ManagedMultiselect[str]", manager.find("multi")).reset_checked()
+    await cast(ManagedMultiselect[str], manager.find("multi")).reset_checked()
 
 
 menu_window = Window(
@@ -101,21 +93,19 @@ menu_window = Window(
 )
 select_window = Window(
     Const("Select widget"),
+    Format(
+        "Selected: {dialog_data[fruit]}",
+        when=lambda data, *_: "fruit" in data["dialog_data"],
+    ),
     List(
         field=Format("+ {item.emoji} {item.name} - {item.id}"),
         items=FRUITS_KEY,
-        # Alternatives:
-        # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-        # items=F[OTHER_KEY][FRUITS_KEY],
     ),
     Column(
         Select(
             text=Format("{item.emoji} {item.name} ({item.id})"),
             id="sel",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
             on_click=on_item_selected,
         ),
@@ -133,9 +123,6 @@ radio_window = Window(
             unchecked_text=Format("⚪️ {item.emoji} {item.name}"),
             id="radio",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
         ),
     ),
@@ -152,9 +139,6 @@ multiselect_window = Window(
             unchecked_text=Format("{item.emoji} {item.name}"),
             id="multi",
             items=FRUITS_KEY,
-            # Alternatives:
-            # items=lambda d: d[OTHER_KEY][FRUITS_KEY],
-            # items=F[OTHER_KEY][FRUITS_KEY],
             item_id_getter=fruit_id_getter,
         ),
     ),

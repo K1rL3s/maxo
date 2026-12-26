@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Any
 
+from babel import Locale, UnknownLocaleError
 from babel.dates import get_day_names, get_month_names
 from magic_filter import F
 
@@ -22,7 +23,6 @@ from maxo.dialogs.widgets.kbd.calendar_kbd import (
     CalendarYearsView,
 )
 from maxo.dialogs.widgets.text import Const, Format, Text
-from maxo.types import MessageCallback
 
 from . import states
 from .common import MAIN_MENU_BUTTON
@@ -33,12 +33,11 @@ SELECTED_DAYS_KEY = "selected_dates"
 class WeekDay(Text):
     async def _render_text(self, data: dict[str, Any], manager: DialogManager) -> str:
         selected_date: date = data["date"]
-        locale = getattr(manager.event, "user_locale", None) or None
         return str(
             get_day_names(
                 width="short",
                 context="stand-alone",
-                locale=locale,
+                locale=user_locale(manager),
             )[selected_date.weekday()].title(),
         )
 
@@ -46,12 +45,11 @@ class WeekDay(Text):
 class Month(Text):
     async def _render_text(self, data: dict[str, Any], manager: DialogManager) -> str:
         selected_date: date = data["date"]
-        locale = getattr(manager.event, "user_locale", None) or None
         return str(
             get_month_names(
                 "wide",
                 context="stand-alone",
-                locale=locale,
+                locale=user_locale(manager),
             )[selected_date.month].title(),
         )
 
@@ -98,8 +96,7 @@ async def on_date_clicked(
     selected_date: date,
     /,
 ) -> None:
-    if isinstance(callback, MessageCallback):
-        await callback.callback_answer(str(selected_date))
+    manager.dialog_data["date"] = selected_date.isoformat()
 
 
 async def on_date_selected(
@@ -150,6 +147,7 @@ calendar_dialog = Dialog(
     ),
     Window(
         Const("Default calendar widget"),
+        Format("Selected: {dialog_data[date]}", when=F["dialog_data"]["date"]),
         Calendar(
             id="cal",
             on_click=on_date_clicked,
@@ -177,3 +175,13 @@ calendar_dialog = Dialog(
         state=states.Calendar.TIME,
     ),
 )
+
+
+def user_locale(manager: DialogManager) -> Locale:
+    locale = getattr(manager.event, "user_locale", None)
+    if isinstance(locale, str) and locale:
+        try:
+            return Locale.parse(locale, sep="-")
+        except (UnknownLocaleError, ValueError):
+            pass
+    return Locale("en")

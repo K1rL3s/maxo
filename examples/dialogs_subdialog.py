@@ -1,9 +1,3 @@
-"""
-Поддиалог: из главного меню кнопка открывает второй диалог (другой StatesGroup);
-закрытие поддиалога (Cancel/done) возвращает в главное меню.
-Запуск: python examples/dialogs_subdialog.py
-"""
-
 import logging
 import os
 
@@ -19,7 +13,6 @@ from maxo.dialogs.widgets.kbd import Cancel, Start
 from maxo.dialogs.widgets.text import Const
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCreated
 
@@ -32,7 +25,6 @@ class SettingsSG(StatesGroup):
     menu = State()
 
 
-# Главное меню: кнопка «Настройки» запускает другой диалог (другой StatesGroup)
 main_dialog = Dialog(
     Window(
         Const("Главное меню"),
@@ -41,7 +33,6 @@ main_dialog = Dialog(
     ),
 )
 
-# Поддиалог: своя цепочка окон; Cancel (done) возвращает в вызывавший диалог
 settings_dialog = Dialog(
     Window(
         Const("Настройки. Здесь можно что-то настроить."),
@@ -54,20 +45,14 @@ settings_dialog = Dialog(
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     bot = Bot(os.environ["TOKEN"])
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    events_isolation = SimpleEventIsolation(key_builder=key_builder)
-    dp = Dispatcher(
-        storage=MemoryStorage(key_builder=key_builder),
-        events_isolation=events_isolation,
-        key_builder=key_builder,
-    )
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
     @dp.message_created(CommandStart())
     async def start(_: MessageCreated, dialog_manager: DialogManager) -> None:
         await dialog_manager.start(MainSG.menu, mode=StartMode.RESET_STACK)
 
     dp.include(main_dialog, settings_dialog)
-    setup_dialogs(dp, events_isolation=events_isolation)
+    setup_dialogs(dp)
     dp.run_polling(bot)
 
 
