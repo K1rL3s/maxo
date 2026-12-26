@@ -168,6 +168,11 @@ Docstring'и (`render/docs.py`) печатаются как в спеке, кр�
   методов в `maxo/bot/methods/__init__.py` butcher пишет с
   `# type: ignore[deprecated]`.
 
+Butcher собирает импорты до подстановки `FieldOverride.annotation`. Если
+новая аннотация требует дополнительных импортов, передай их в `extra_imports`.
+Например, для `Chat.participants` в `overrides.py` указано
+`extra_imports=(Import("typing", "Any"),)`.
+
 ## Ручной слой
 
 Butcher не знает ручных файлов, методов вне свагера, `factory()`/`to_request()`,
@@ -220,9 +225,11 @@ aiogram-алиасов, сужений с `# type: ignore` и полей вне 
    diff -rq src/maxo/bot/methods .butcher/check/bot/methods
    ```
 
-   Набор расхождений, включая `Only in`, совпадает с набором до обновления плюс
-   осознанный новый ручной слой. Дрейф, где генератор точнее дерева
-   (`Chat.participants`), в рамках обновления не чинится.
+   Сравни расхождения, включая `Only in`, с теми, что были до обновления.
+   Новые расхождения допустимы только для запланированных ручных правок.
+   Файлы, которые не изменились между двумя снимками, оставь как есть.
+   Для смены публичного типа вне этого обновления нужны отдельная задача,
+   решение мейнтейнера и отдельный коммит.
 6. `just butcher-test` (если менялся `butcher/`), `just lint`, `just mypy`,
    `just test`, `PYTHONPATH=src uv run python -c "import maxo"` (ловит циклы
    импортов).

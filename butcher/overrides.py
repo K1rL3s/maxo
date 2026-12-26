@@ -8,6 +8,8 @@
 
 from dataclasses import dataclass, field
 
+from unihttp_openapi_generator.ir.types import Import
+
 # --- пропуски ----------------------------------------------------------------
 
 SKIP_SCHEMAS: frozenset[str] = frozenset(
@@ -124,16 +126,19 @@ class FieldOverride:
     ref: str | None = None
     """Заменить ссылочный тип поля и его импорт."""
     annotation: str | None = None
-    """Заменить тип поля (импорты берутся от исходного типа)."""
     omittable: bool | None = None
     """Форсировать `Omittable`/обычное поле независимо от `required` в свагере."""
     comment: str | None = None
-    """Хвостовой комментарий после объявления (``# ...``)."""
+    extra_imports: tuple[Import, ...] = ()
 
 
 #: Точечные правки полей моделей там, где свагер расходится с maxo. Ключ -
 #: ``(класс, поле)``.
 MODEL_FIELD_OVERRIDES: dict[tuple[str, str], FieldOverride] = {
+    ("Chat", "participants"): FieldOverride(
+        annotation="dict[str, Any] | None",
+        extra_imports=(Import("typing", "Any"),),
+    ),
     # Swagger ссылается на Message, хотя comment update несет CommentMessage.
     ("CommentCreated", "message"): FieldOverride(ref="CommentMessage"),
     ("CommentEdited", "message"): FieldOverride(ref="CommentMessage"),
