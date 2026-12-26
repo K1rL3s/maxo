@@ -12,7 +12,7 @@ from maxo.types.update_list import UpdateList
 from maxo.types.updates import Updates
 
 
-class GetUpdates(MaxoMethod[UpdateList], slots=False):
+class GetUpdates(MaxoMethod[UpdateList]):
     """
     Получение обновлений о событиях через Long Polling
 
@@ -58,20 +58,27 @@ class GetUpdates(MaxoMethod[UpdateList], slots=False):
         response: HTTPResponse[Any],
         response_loader: ResponseLoader,
     ) -> UpdateList:
-        try:
-            return super().make_response(response, response_loader)
-        except LoadError:
-            raw = response.data
-            marker = raw.get("marker")
-            updates: list[Updates] = []
-            for raw_upd in raw.get("updates", []):
-                try:
-                    updates.append(response_loader.load(raw_upd, Updates))  # type: ignore[arg-type]
-                except LoadError:
-                    loggers.methods.warning(
-                        "Пропуск незагружаемого апдейта. Сообщите об этой ошибке в "
-                        "https://github.com/K1rL3s/maxo/issues. Тело апдейта: %s",
-                        raw_upd,
-                        exc_info=True,
-                    )
-            return UpdateList(updates=updates, marker=marker)
+        raw = response.data
+        if not isinstance(raw, dict):
+            raise LoadError(f"Expected dict response, got {type(raw).__name__}")
+
+        raw_updates = raw.get("updates")
+        marker = raw.get("marker")
+        if not isinstance(raw_updates, list) or (
+            marker is not None
+            and (not isinstance(marker, int) or isinstance(marker, bool))
+        ):
+            raise LoadError("Invalid UpdateList payload")
+
+        updates: list[Updates] = []
+        for raw_upd in raw_updates:
+            try:
+                updates.append(response_loader.load(raw_upd, Updates))  # type: ignore[arg-type]
+            except LoadError:
+                loggers.methods.warning(
+                    "Пропуск незагружаемого апдейта. Сообщите об этой ошибке в "
+                    "https://github.com/K1rL3s/maxo/issues. Тело апдейта: %s",
+                    raw_upd,
+                    exc_info=True,
+                )
+        return UpdateList(updates=updates, marker=marker)
