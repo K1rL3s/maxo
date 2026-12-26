@@ -27,8 +27,12 @@ OR OTHER DEALINGS IN THE SOFTWARE.
 
 import base64
 import binascii
-from typing import Any
+import re
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode, urljoin, urlsplit
+
+if TYPE_CHECKING:
+    from maxo.types import Message
 
 _MESSAGE_ID_BYTE_LENGTH = 8
 
@@ -106,3 +110,42 @@ def url_to_message_id(url: str) -> int:
         raise ValueError(f"Invalid message URL: {url!r}")
 
     return int.from_bytes(bytes_data, byteorder="big")
+
+
+def mid_to_chatid_seq(mid: str) -> tuple[int, int]:
+    """
+    Извлекает ``chat_id`` и ``seq`` из идентификатора сообщения.
+
+    Формат восстановлен по наблюдениям и может измениться. Функция принимает
+    префикс ``mid.`` и 32 шестнадцатеричные цифры. При другом формате
+    выбрасывает ``ValueError``
+    """
+    if re.fullmatch(r"mid\.[0-9a-fA-F]{32}", mid) is None:
+        raise ValueError(f"Invalid message ID: {mid!r}")
+
+    data = bytes.fromhex(mid[4:])
+    return (
+        int.from_bytes(data[:_MESSAGE_ID_BYTE_LENGTH], byteorder="big", signed=True),
+        int.from_bytes(data[_MESSAGE_ID_BYTE_LENGTH:], byteorder="big"),
+    )
+
+
+def chatid_seq_to_mid(chat_id: int, seq: int) -> str:
+    """
+    Собирает ``mid`` в недокументированном формате MAX.
+
+    Оба числа занимают по 64 бита. У ``chat_id`` есть знак, у ``seq`` его нет.
+    При выходе за эти границы функция выбрасывает ``OverflowError``
+    """
+    chat = chat_id.to_bytes(_MESSAGE_ID_BYTE_LENGTH, byteorder="big", signed=True)
+    sequence = seq.to_bytes(_MESSAGE_ID_BYTE_LENGTH, byteorder="big")
+    return "mid." + (chat + sequence).hex()
+
+
+def message_url(message: "Message") -> str | None:
+    """
+    Возвращает ``message.generated_url`` по ``recipient.chat_id`` и ``body.seq``.
+
+    Если ``chat_id`` отсутствует, возвращает ``None``
+    """
+    return message.generated_url
