@@ -3,6 +3,7 @@ from typing import Any
 from unihttp.http import HTTPResponse
 from unihttp.method import BaseMethod
 
+from maxo.errors import MaxBotTooManyRequestsError
 from maxo.errors.api import raise_api_error
 from maxo.types.base import MaxoType
 
@@ -23,4 +24,11 @@ class MaxoMethod[MethodResultT](BaseMethod[MethodResultT], MaxoType):
             raise_api_error(400, data)
 
     def on_error(self, response: HTTPResponse[Any]) -> None:
-        raise_api_error(response.status_code, response.data)
+        try:
+            raise_api_error(response.status_code, response.data)
+        except MaxBotTooManyRequestsError as error:
+            for name, value in response.headers.items():
+                if name.lower() == "retry-after" and isinstance(value, str):
+                    error.retry_after = value
+                    break
+            raise
