@@ -105,6 +105,57 @@
         # Завершаем диалог
         await fsm_context.clear()
 
+Контекст FSM вне обработчика
+----------------------------
+
+В фоновой задаче используйте тот же диспетчер, который получает события.
+Вызов ``await dp.fsm.get_context(bot, chat_id, user_id)`` вернёт ``FSMContext``
+для указанного чата и пользователя в хранилище диспетчера.
+При ``Dispatcher(disable_fsm=True)`` значение ``dp.fsm`` равно ``None``.
+
+Допустим, обработчик сохраняет уникальный номер каждой новой анкеты через
+``await fsm_context.update_data(form_id=form_id)``. Когда срок заполнения
+истечёт, фоновая задача сверит номер, чтобы не удалить новую анкету.
+
+.. code-block:: python
+
+    from maxo import Bot, Dispatcher
+    from maxo.fsm.storages.memory import SimpleEventIsolation
+
+    isolation = SimpleEventIsolation()
+    dp = Dispatcher(events_isolation=isolation)
+
+
+    async def expire_form(bot: Bot, chat_id: int, user_id: int, form_id: int) -> None:
+        if dp.fsm is None:
+            return
+
+        state = await dp.fsm.get_context(bot, chat_id, user_id)
+        async with isolation.lock(key=state.key):
+            if await state.get_value("form_id") == form_id:
+                await state.clear()
+
+Вне обработчика контекст сам не захватывает блокировку. Задача и диспетчер
+используют один экземпляр ``SimpleEventIsolation``, чтобы обработчик в том же
+процессе не успел изменить анкету между проверкой и очисткой.
+
+Если ID могут отсутствовать, вызовите
+``await dp.fsm.resolve_context(bot, chat_id, user_id)``. Метод выбирает ключ
+по тем же правилам, что и при обработке событий. По умолчанию он вернёт
+``None``, если хотя бы один ID равен ``None``. Если оба ID известны, метод
+вернёт контекст даже без активного шага. В этом случае ``await state.get_state()``
+вернёт ``None``.
+
+Для создания контекста оба метода получают ID бота через ``await bot.me()``.
+Первый вызов может отправить запрос ``GET /me``. Если несколько ботов используют
+общее хранилище, включите ``with_bot_id=True`` у ``DefaultKeyBuilder``. Иначе
+при совпадении ``chat_id``, ``user_id`` и ``destiny`` один бот может
+изменить состояние и данные другого.
+
+По умолчанию оба метода используют ``destiny="default"``. Для других значений
+передайте хранилищу и механизму блокировок ``DefaultKeyBuilder(with_destiny=True)``
+из ``maxo.fsm.key_builder``.
+
 Хранилища
 --------------------
 
