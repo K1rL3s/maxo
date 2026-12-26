@@ -13,25 +13,17 @@ permissions:
 jobs:
   tests:
     name: >-
-      ${{ matrix.os == 'ubuntu-latest'
-        && format('{0} {1}', matrix.python-version, matrix.dependency-resolution)
-        || format('{0} ({1})', matrix.os, matrix.python-version) }}
+      ${{ matrix.os }} ${{ matrix.python-version }}
+      ${{ matrix.dependency-resolution }}
     runs-on: ${{ matrix.os }}
     env:
       UV_RESOLUTION: ${{ matrix.dependency-resolution }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest ]
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
         python-version: [ "3.12", "3.13", "3.14" ]
         dependency-resolution: [ "lowest-direct", "highest" ]
-        include:
-          - os: windows-latest
-            python-version: "3.14"
-            dependency-resolution: highest
-          - os: macos-latest
-            python-version: "3.14"
-            dependency-resolution: highest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -46,29 +38,18 @@ jobs:
           cache-suffix: ${{ matrix.os }}-${{ matrix.dependency-resolution }}
 
       - name: Install just
-        if: runner.os != 'macOS'
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0
 
       - name: Install dependencies with ${{ matrix.dependency-resolution }} resolution
         run: |
           uv sync --all-groups
 
-      - name: Check slots on Windows
-        if: runner.os == 'Windows'
-        run: just slots
-
-      - name: Run tests
-        if: runner.os != 'Linux'
-        run: uv run pytest tests/ -q
-
       - name: Run tests with coverage
-        if: runner.os == 'Linux'
         id: pytest
         run: |
           just test --cov-report=xml
 
       - name: Run butcher tests
-        if: runner.os == 'Linux'
         run: |
           just butcher-test
 

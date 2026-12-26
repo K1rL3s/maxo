@@ -332,12 +332,17 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
 
 ## CI
 
-- В `lint.yml` mypy проверяет типы отдельно на Python 3.12, 3.13 и 3.14.
+- В `lint.yml` и `test.yml` запускай одни и те же проверки на Linux, Windows
+  и macOS. В `lint.yml` mypy проверяет типы на Python 3.12, 3.13 и 3.14.
   На Python 3.14 также запускаются `ruff check --no-fix`, `black --check`,
   `codespell src examples`, `slotscheck -m maxo`, `bandit -c pyproject.toml src
-  -r`. `test.yml`: Python 3.12-3.14 x резолвинг `lowest-direct`/`highest`,
-  `just test --cov-report=xml` и `just butcher-test`. Команда `just test-all`
-  (nox) в CI не используется.
+  -r`. Для шага slotscheck оставь `shell: bash`, чтобы команда с
+  `PYTHONPATH=src` работала и на Windows.
+- В `test.yml` на каждой ОС проверь все сочетания Python 3.12-3.14 с
+  `lowest-direct` и `highest`. Во всех 18 запусках выполняй
+  `just test --cov-report=xml` и `just butcher-test`. Только на Linux
+  сохраняй `coverage.xml` как артефакт и отправляй отчёт в Codecov.
+  Команда `just test-all` (nox) в CI не используется.
 - Резолвинг в `test.yml` задаёт `UV_RESOLUTION` на уровне job, не `uv sync
   --resolution`: иначе `uv run` в рецептах перерезолвил бы до `highest` и
   `lowest-direct` тестировал бы свежие версии. Локально:
@@ -345,11 +350,6 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
 - Python ставит `setup-uv` входом `python-version`, `actions/setup-python` нет.
   В `test.yml` разделяй кэш `uv` по ОС и режиму подбора зависимостей через
   `cache-suffix: ${{ matrix.os }}-${{ matrix.dependency-resolution }}`.
-- В `test.yml` у задания `tests` одна матрица для трёх ОС. Собирай покрытие
-  и выполняй `just butcher-test` только в шести запусках на Linux.
-  Для Windows и macOS оставь в `matrix.include` по одному запуску
-  `uv run pytest tests/ -q` на Python 3.14 с `UV_RESOLUTION=highest`.
-  На Windows также проверяй рецепт `just slots` для PowerShell.
 - `build.yml` собирает sdist и wheel, проверяет `twine check --strict` и
   `check_dist.py`; его же через `workflow_call` зовёт `publish.yml`, так что
   публикуется проверенный артефакт. `twine` закреплён в группе `dev` и зовётся
