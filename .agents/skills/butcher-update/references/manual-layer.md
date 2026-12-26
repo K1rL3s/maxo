@@ -83,6 +83,12 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 `MessageButton.text` и `PhotoAttachmentRequestPayload.photos` руками уже **не**
 правятся - они генерируются через `MODEL_FIELD_OVERRIDES`.
 
+Для `FailedUserDetails.error_code` сохрани `AddMembersErrorCode | str` в
+`MODEL_FIELD_OVERRIDES` и импорт перечисления через `FieldOverride.extra_imports`.
+В `src/maxo/serialization.py` загрузчик этого поля преобразует известные коды
+в `AddMembersErrorCode`. Без `str` новый код MAX помешает загрузить весь
+частичный результат `AddMembers`.
+
 `CommentCreated.message` и `CommentEdited.message` сужаются с ошибочного
 `Message` в Swagger до `CommentMessage` через `FieldOverride(ref=...)`.
 `CommentMessage` наследует `Message` и `CommentMethodsFacade`, который сам

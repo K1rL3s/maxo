@@ -20,6 +20,7 @@ from maxo.enums import (
     MarkupElementType,
     UpdateType,
 )
+from maxo.errors import AddMembersErrorCode
 from maxo.omit import Omitted
 from maxo.types import (
     Attachments,
@@ -45,6 +46,7 @@ from maxo.types import (
     DialogUnmuted,
     EmphasizedMarkup,
     FacadeMaxoType,
+    FailedUserDetails,
     FileAttachment,
     FileAttachmentPayload,
     FileAttachmentRequest,
@@ -209,6 +211,11 @@ def create_retort() -> Retort:
                 chain=Chain.FIRST,
             ),
             loader(P[datetime], _load_datetime),
+            loader(
+                P[FailedUserDetails].error_code,
+                _load_add_members_error_code,
+                chain=Chain.LAST,
+            ),
             name_mapping(UploadMediaResult, map={"file_id": "fileId"}),
             name_mapping(is_subclass(FacadeMaxoType), skip=["_bot"]),
             loader(P[is_subclass(FacadeMaxoType)]._bot, lambda v: v),  # noqa: SLF001
@@ -240,3 +247,7 @@ def _omit_none_query_values(method: MaxoMethod[object]) -> MaxoMethod[object]:
         return method
 
     return dataclasses.replace(method, **replacements)
+
+
+def _load_add_members_error_code(value: str) -> AddMembersErrorCode | str:
+    return AddMembersErrorCode(value) if value in AddMembersErrorCode else value

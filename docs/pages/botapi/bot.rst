@@ -84,22 +84,112 @@ HTTP-клиент
 Ошибки запросов
 ---------------
 
-Все исключения - в ``maxo.errors``, общий предок - ``MaxoError``.
+Исключения maxo и коды ошибок импортируйте из ``maxo.errors``.
+Для совместимости те же классы доступны в ``maxo.exceptions``.
 
-- ``MaxBotApiError`` - API ответил ошибкой. Подкласс выбирается по HTTP-статусу (``MaxBotBadRequestError``, ``MaxBotNotFoundError``, ``MaxBotServerError`` и т.д.), сам статус - в ``status_code``, разобранное тело - в ``code``, ``error``, ``message``, исходное - в ``raw_data``. Ответ ``200`` с ``success: false`` или ``error_code`` в теле тоже даёт ``MaxBotBadRequestError``.
-- ``adaptix.load_error.LoadError`` - ответ не разобрался в модель maxo. Пробрасывается как есть, вместе с путём до поля.
-- ``MaxBotNetworkError`` (и ``MaxBotTimeoutError``) - запрос не дошёл, повтор может помочь. ``MaxBotRequestError`` - запрос не собрать или не отправить (кривой URL и т.п.), повтор не поможет.
+- ``MaxBotApiError`` означает, что API вернул ошибку. У исключения есть
+  поля ``status_code``, ``code``, ``error``, ``message`` и исходные данные ``raw_data``.
+- ``MaxBotNetworkError`` сообщает о сбое сети, его подкласс ``MaxBotTimeoutError`` -
+  об истечении таймаута. К этому моменту сервер уже мог принять запрос.
+- При ``MaxBotRequestError`` сначала исправьте причину ошибки, например неверный URL.
+
+Общий предок этих исключений - ``MaxoError``. Если ответ не удалось загрузить
+в модель, ``adaptix`` может выбросить ``adaptix.load_error.LoadError`` с путём
+до поля. Обрабатывайте его отдельно.
+
+Коды ошибок MAX
+~~~~~~~~~~~~~~~
+
+Ошибки HTTP 4xx можно перехватить через ``MaxBotClientError``, а 5xx -
+через ``MaxBotServerError``. По статусу maxo выбирает более узкий класс,
+если он есть, а по коду из тела ответа уточняет причину.
+
+Например, при HTTP 404 с кодом ``chat.not.found`` возникнет
+``MaxBotChatNotFoundError``. Прежний обработчик ``except MaxBotNotFoundError``
+тоже поймает эту ошибку, поэтому ставьте обработчик подкласса первым.
 
 .. code-block:: python
 
-    from maxo.errors import MaxBotForbiddenError, MaxBotNetworkError
+    import logging
 
-    try:
-        await bot.send_message(chat_id=chat_id, text="Привет")
-    except MaxBotForbiddenError:
-        ...  # бота удалили из чата
-    except MaxBotNetworkError:
-        ...  # повторить позже
+    from maxo import Bot
+    from maxo.errors import MaxBotChatNotFoundError, MaxBotNotFoundError
+    from maxo.types import Chat
+
+    async def find_chat(bot: Bot, chat_id: int) -> Chat | None:
+        try:
+            return await bot.get_chat(chat_id=chat_id)
+        except MaxBotChatNotFoundError:
+            return None
+        except MaxBotNotFoundError as exc:
+            logging.warning("Чат %s, код ошибки MAX %s", chat_id, exc.code)
+            raise
+
+``ExceptionTypeFilter`` по умолчанию учитывает подклассы. При
+``use_subclass=False`` фильтр на ``MaxBotNotFoundError`` не сработает
+для ``MaxBotChatNotFoundError``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - HTTP
+     - Код MAX
+     - Подкласс
+   * - 400
+     - ``attachment.not.ready``
+     - ``MaxBotAttachmentNotReadyError``
+   * - 400
+     - ``proto.payload``
+     - ``MaxBotInvalidPayloadError``
+   * - 401
+     - ``verify.token``
+     - ``MaxBotInvalidTokenError``
+   * - 403
+     - ``verify.token``
+     - ``MaxBotForbiddenTokenError``
+   * - 403
+     - ``access.denied``
+     - ``MaxBotAccessDeniedError``
+   * - 403
+     - ``chat.denied``
+     - ``MaxBotChatDeniedError``
+   * - 404
+     - ``chat.not.found``
+     - ``MaxBotChatNotFoundError``
+   * - 404
+     - ``not.found``
+     - ``MaxBotResourceNotFoundError``
+   * - 500
+     - ``internal.error``
+     - ``MaxBotInternalError``
+
+Код ``verify.token`` при HTTP 401 даёт подкласс ``MaxBotUnauthorizedError``,
+а при HTTP 403 - подкласс ``MaxBotForbiddenError``. Если код неизвестен или
+не подходит к статусу, сохраняется класс по статусу. Например, при HTTP 429
+даже с кодом ``chat.not.found`` возникнет ``MaxBotTooManyRequestsError``.
+
+В ``exc.code`` maxo сохраняет код из ``code`` или ``error_code`` как строку,
+даже если код неизвестен. Строку можно сравнивать с элементами перечисления
+``MaxBotErrorCode``, например ``exc.code == MaxBotErrorCode.CHAT_NOT_FOUND``.
+
+При HTTP 2xx с ``"success": false`` или непустым ``error_code`` в JSON
+maxo выбрасывает ``MaxBotBadRequestError`` или его подкласс, как при HTTP 400.
+В обоих случаях, если кода нет или он равен ``proto.payload``, maxo проверяет
+ещё и поле ``error`` или ``error_data``. Значение ``attachment.not.ready``
+даёт ``MaxBotAttachmentNotReadyError``. Например, при HTTP 200 с
+``error_code="proto.payload"`` и ``error_data="attachment.not.ready"`` в
+``exc.code`` останется ``proto.payload``, а в ``exc.error`` - ``attachment.not.ready``.
+
+Частичный результат AddMembers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Устаревший метод ``AddMembers`` при HTTP 2xx с ``"success": false`` возвращает
+``ModifyMembersResult``. Если в ответе есть список ``failed_user_details``,
+у каждого элемента ``user_ids`` содержит ID участников, а ``error_code`` -
+причину отказа. При загрузке ``FailedUserDetails.error_code`` maxo преобразует
+``add.participant.privacy`` в ``AddMembersErrorCode.PRIVACY``,
+``add.participant.not.found`` в ``AddMembersErrorCode.NOT_FOUND``.
+Неизвестный код останется строкой.
 
 API
 ---
