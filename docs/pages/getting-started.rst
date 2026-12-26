@@ -37,6 +37,7 @@
 
 - ``'maxo[dishka]'`` - для поддержки DI через ``dishka``
 - ``'maxo[redis]'`` - для использования ``RedisStorage`` в качестве FSM-хранилища
+- ``'maxo[pymongo]'`` - для хранения состояний FSM в MongoDB через ``PyMongoStorage``
 - ``'maxo[magic_filter]'`` - для использования ``MagicFilter`` для условий срабатывания обработчиков
 - ``'maxo[fastapi]'`` - для вебхуков на ``FastAPI`` (для ``aiohttp`` ничего доставлять не нужно)
 - ``'maxo[preview]'`` - для PNG-диаграммы переходов диалогов; дополнительно нужен системный ``graphviz``

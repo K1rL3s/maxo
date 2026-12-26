@@ -237,8 +237,9 @@ API. Изменение контракта синхронизирует мето
 
 - Runtime-зависимость - только по необходимости и с проверкой минимальной
   версии: CI тестирует и `lowest-direct`.
-- Extras: `magic_filter`, `dishka`, `redis`, `fastapi`, `preview`. Новый extra -
-  это `pyproject.toml`, docs, examples и тесты без внешнего сервиса.
+- Доступные extras - `magic_filter`, `dishka`, `redis`, `pymongo`, `fastapi`, `preview`.
+  Для нового extra обнови `pyproject.toml`, docs и examples, добавь тесты без
+  внешнего сервиса.
 
 ## Тесты
 
