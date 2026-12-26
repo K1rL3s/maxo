@@ -62,17 +62,6 @@ uv run --group butcher pytest butcher/tests
 - Типизация: **mypy** в строгом режиме (`strict = true`)
 - Все публичные API должны иметь аннотации типов
 
-## Плагины pytest для тестов диалогов
-
-Для тестов из `tests/maxo_dialog/` нужны два плагина из группы `tests`.
-Если хотя бы один не загрузился, pytest завершится с ошибкой до сбора тестов.
-
-- `pytest-repeat` запускает `test_isolation.py::test_concurrent_events`
-  10 раз по маркеру `repeat(10)`. Так проще заметить гонку при обработке событий.
-- `pytest-rerunfailures` повторяет упавший тест до двух раз.
-  Маркер `flaky(reruns=2)` стоит у `test_start` и `test_cascade_cancel`
-  в `test_nested_transitions.py` и у `test_subdialog` в `test_transitions.py`.
-
 ## Кодогенерация
 
 `src/maxo/types`, `src/maxo/enums` и `src/maxo/bot/methods` генерируются из `max-swagger.json` в корне репозитория. Не правьте эти файлы руками: изменения перезапишет следующий прогон генератора.
