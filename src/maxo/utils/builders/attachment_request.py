@@ -3,6 +3,7 @@ from copy import copy
 from decimal import Decimal
 from typing import Self, overload
 
+from maxo._internal.limits import KeyboardValidator, validate_attachments
 from maxo.omit import Omittable, Omitted
 from maxo.types import AttachmentsRequests
 from maxo.types.audio_attachment_request import AudioAttachmentRequest
@@ -26,6 +27,7 @@ class AttachmentRequestBuilder:
         self._items: list[AttachmentsRequests] = []
 
     def build(self) -> list[AttachmentsRequests]:
+        validate_attachments(self._items)
         return copy(self._items)
 
     @overload
@@ -83,6 +85,7 @@ class AttachmentRequestBuilder:
         return self
 
     def add_inline_keyboard(self, buttons: Sequence[Sequence[InlineButtons]]) -> Self:
+        KeyboardValidator().validate_keyboard(buttons)
         self._items.append(
             InlineKeyboardAttachmentRequest.factory(
                 buttons=[list(row) for row in buttons],

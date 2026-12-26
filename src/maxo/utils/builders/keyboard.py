@@ -2,12 +2,12 @@ from collections.abc import (
     Generator,
     Iterable,
     MutableSequence,
-    Sequence,
 )
 from copy import deepcopy
 from itertools import chain, cycle
-from typing import ClassVar, Self, TypeVar
+from typing import Self, TypeVar
 
+from maxo._internal.limits import KeyboardValidator
 from maxo.omit import Omittable, Omitted
 from maxo.types import ClipboardButton, OpenAppButton
 from maxo.types.buttons import InlineButtons
@@ -38,35 +38,6 @@ def repeat_last(items: Iterable[T]) -> Generator[T, None, None]:
             except StopIteration:
                 finished = True
         yield value
-
-
-class KeyboardValidator:
-    max_width: ClassVar[int] = 7
-    min_width: ClassVar[int] = 1
-    max_buttons: ClassVar[int] = 210
-
-    def validate_keyboard(self, markup: Sequence[Sequence[InlineButtons]]) -> bool:
-        count = 0
-        for row in markup:
-            self.validate_row(row)
-            count += len(row)
-        if count > self.max_buttons:
-            raise ValueError(
-                f"Too much buttons detected Max allowed count - {self.max_buttons}",
-            )
-        return True
-
-    def validate_row(self, row: Sequence[InlineButtons]) -> None:
-        if len(row) > self.max_width:
-            raise ValueError(f"Row {row!r} is too long (max width: {self.max_width})")
-
-    def validate_size(self, size: int) -> int:
-        if size not in range(self.min_width, self.max_width + 1):
-            raise ValueError(
-                f"Row size {size} is not allowed, "
-                f"range: [{self.min_width}, {self.max_width}]",
-            )
-        return size
 
 
 class KeyboardBuilder:
@@ -129,30 +100,20 @@ class KeyboardBuilder:
 
     @property
     def buttons(self) -> Generator[InlineButtons, None, None]:
-        yield from chain.from_iterable(self.build())
+        yield from chain.from_iterable(deepcopy(self._keyboard))
 
     def build(self) -> MutableSequence[MutableSequence[InlineButtons]]:
+        self._validator.validate_keyboard(self._keyboard)
         return deepcopy(self._keyboard)
 
     def add(self, *buttons: InlineButtons) -> Self:
-        keyboard = self.build()
-
-        if keyboard and len(keyboard[-1]) < self._validator.max_width:
-            last_row = keyboard[-1]
-            pos = self._validator.max_width - len(last_row)
-            head, buttons = buttons[:pos], buttons[pos:]
-            last_row.extend(head)
-
-        if self._validator.max_width > 0:
-            while buttons:
-                row, buttons = (
-                    buttons[: self._validator.max_width],
-                    buttons[self._validator.max_width :],
-                )
-                keyboard.append(list(row))
-        else:
-            keyboard.append(list(buttons))
-
+        keyboard = deepcopy(self._keyboard)
+        for button in buttons:
+            if not keyboard or len(keyboard[-1]) >= self._validator.row_width(
+                [*keyboard[-1], button],
+            ):
+                keyboard.append([])
+            keyboard[-1].append(button)
         self._keyboard = keyboard
         return self
 
@@ -161,7 +122,6 @@ class KeyboardBuilder:
             width = self._validator.max_width
 
         self._validator.validate_size(width)
-        self._validator.validate_row(buttons)
         self._keyboard.extend(
             list(buttons[pos : pos + width]) for pos in range(0, len(buttons), width)
         )
@@ -169,7 +129,9 @@ class KeyboardBuilder:
 
     def adjust(self, *sizes: int, repeat: bool = False) -> Self:
         if not sizes:
-            sizes = (self._validator.max_width,)
+            buttons = list(self.buttons)
+            self._keyboard = []
+            return self.add(*buttons)
 
         validated_sizes = map(self._validator.validate_size, sizes)
         sizes_iter = cycle(validated_sizes) if repeat else repeat_last(validated_sizes)
@@ -193,3 +155,10 @@ class KeyboardBuilder:
     def attach(self, builder: "KeyboardBuilder") -> "KeyboardBuilder":
         self._keyboard.extend(builder.build())
         return self
+
+
+__all__ = (
+    "KeyboardBuilder",
+    "KeyboardValidator",
+    "repeat_last",
+)
