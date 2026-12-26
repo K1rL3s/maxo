@@ -20,6 +20,8 @@ from maxo.errors import (
     MaxBotUnknownServerError,
     MaxBotUnsupportedMediaTypeError,
 )
+from maxo.serialization import get_retort
+from maxo.types import FailedUserDetails, ModifyMembersResult
 
 
 @pytest.mark.parametrize(
@@ -115,12 +117,28 @@ def test_validate_response_error() -> None:
 def test_validate_response_preserves_add_members_result() -> None:
     response = HTTPResponse(
         status_code=200,
-        data={"success": False, "error_code": "some_error"},
-        headers=CIMultiDict(),
-        cookies=SimpleCookie(),
-        raw_response=AsyncMock(),
+        data={
+            "success": False,
+            "error_code": "add.participant.privacy",
+            "failed_user_ids": [3],
+            "failed_user_details": [
+                {"error_code": "add.participant.privacy", "user_ids": [3]},
+            ],
+        },
+        headers={},
+        cookies={},
+        raw_response=None,
     )
 
-    AddMembers(chat_id=1, user_ids=[2]).validate_response(response)
+    with pytest.warns(DeprecationWarning, match="MAX"):
+        method = AddMembers(chat_id=1, user_ids=[2, 3])
+    method.validate_response(response)
 
     assert response.status_code == 200
+    assert method.make_response(response, get_retort()) == ModifyMembersResult(
+        success=False,
+        failed_user_ids=[3],
+        failed_user_details=[
+            FailedUserDetails(error_code="add.participant.privacy", user_ids=[3]),
+        ],
+    )
