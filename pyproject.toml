@@ -121,12 +121,12 @@ tests = [
     "httpx==0.28.1",
 ]
 lint = [
-    "mypy==2.1.0",
-    "ruff==0.14.5",
-    "codespell==2.4.1",
-    "bandit==1.9.1",
-    "slotscheck==0.19.1",
-    "black==26.5.1",
+    "mypy==2.5.0",
+    "ruff==0.17.8",
+    "codespell==2.4.3",
+    "bandit==1.9.4",
+    "slotscheck==0.21.0",
+    "black==26.12.0",
 ]
 butcher = ["unihttp-openapi-generator==0.3.2"]
 dev = [
