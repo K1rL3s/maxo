@@ -25,8 +25,6 @@ class WritingFilter(BaseFilter[BaseUpdate]):
 
 
 class SelfRefWritingFilter(BaseFilter[BaseUpdate]):
-    """Пишет в ``ctx`` через self-ссылку, а не напрямую."""
-
     def __init__(self, key: str, value: str, *, result: bool = True) -> None:
         self._key = key
         self._value = value
@@ -38,8 +36,6 @@ class SelfRefWritingFilter(BaseFilter[BaseUpdate]):
 
 
 class SelfRefProbeFilter(BaseFilter[BaseUpdate]):
-    """Запоминает, на что смотрит self-ссылка внутри фильтра."""
-
     def __init__(self) -> None:
         self.points_to_own_ctx: bool | None = None
 
@@ -302,38 +298,29 @@ async def test_ctx_without_self_reference_does_not_gain_one() -> None:
     assert CTX_KEY not in ctx
 
 
-def test_and_inlining() -> None:
-    f1 = TrueF()
-    f2 = FalseF()
-    f3 = TrueF()
-    and_filter = AndFilter(f1, AndFilter(f2, f3))
-    assert and_filter._filters == [f1, f2, f3]
+async def test_deep_and_reaches_last_filter() -> None:
+    chain: Filter[BaseUpdate] = FalseF()
+    for _ in range(1500):
+        chain = AndFilter(TrueF(), chain)
+
+    assert not await chain(BaseUpdate(), Ctx({}))
 
 
-def test_or_inlining() -> None:
-    f1 = TrueF()
-    f2 = FalseF()
-    f3 = TrueF()
-    or_filter = OrFilter(f1, OrFilter(f2, f3))
-    assert or_filter._filters == [f1, f2, f3]
+async def test_deep_or_reaches_last_filter() -> None:
+    chain: Filter[BaseUpdate] = TrueF()
+    for _ in range(1500):
+        chain = OrFilter(FalseF(), chain)
+
+    assert await chain(BaseUpdate(), Ctx({}))
 
 
-def test_invert_inlining() -> None:
-    f1 = TrueF()
-    inverted_filter = InvertFilter(InvertFilter(f1))
-    assert inverted_filter._filter is f1
-    assert inverted_filter._inlined is True
+async def test_deep_invert_keeps_parity() -> None:
+    chain: Filter[BaseUpdate] = TrueF()
+    for _ in range(1500):
+        chain = InvertFilter(chain)
 
-
-def test_invert_inlining_keeps_parity() -> None:
-    f1 = TrueF()
-    triple_inverted = InvertFilter(InvertFilter(InvertFilter(f1)))
-    assert triple_inverted._filter is f1
-    assert triple_inverted._inlined is False
-
-    quadruple_inverted = InvertFilter(triple_inverted)
-    assert quadruple_inverted._filter is f1
-    assert quadruple_inverted._inlined is True
+    assert await chain(BaseUpdate(), Ctx({}))
+    assert not await InvertFilter(chain)(BaseUpdate(), Ctx({}))
 
 
 async def test_repeated_inversion() -> None:
@@ -345,36 +332,19 @@ async def test_repeated_inversion() -> None:
         assert await f1(update, Ctx({})) is expected
 
 
-def test_combine_filters_empty_returns_always_true() -> None:
+async def test_combine_filters_empty_accepts_update() -> None:
     combined: Filter[BaseUpdate] = combine_filters()
-    assert isinstance(combined, AlwaysTrueFilter)
+    assert await combined(BaseUpdate(), Ctx({}))
 
 
-def test_combine_filters_only_none_returns_always_true() -> None:
+async def test_combine_filters_only_none_accepts_update() -> None:
     combined: Filter[BaseUpdate] = combine_filters(None, None)
-    assert isinstance(combined, AlwaysTrueFilter)
+    assert await combined(BaseUpdate(), Ctx({}))
 
 
-def test_combine_filters_single_wraps_in_and_filter() -> None:
-    f1 = FalseF()
-    combined = combine_filters(f1)
-    assert isinstance(combined, AndFilter)
-    assert combined._filters == [f1]
-
-
-def test_combine_filters_single_ignores_none() -> None:
-    f1 = FalseF()
-    combined = combine_filters(None, f1, None)
-    assert isinstance(combined, AndFilter)
-    assert combined._filters == [f1]
-
-
-def test_combine_filters_multiple_returns_and_filter() -> None:
-    f1 = TrueF()
-    f2 = FalseF()
-    combined = combine_filters(f1, f2)
-    assert isinstance(combined, AndFilter)
-    assert combined._filters == [f1, f2]
+async def test_combine_filters_ignores_none_around_filter() -> None:
+    assert not await combine_filters(None, FalseF(), None)(BaseUpdate(), Ctx({}))
+    assert await combine_filters(None, TrueF(), None)(BaseUpdate(), Ctx({}))
 
 
 async def test_combine_filters_multiple_behaves_as_and() -> None:

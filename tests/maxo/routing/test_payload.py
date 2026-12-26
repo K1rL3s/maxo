@@ -1,4 +1,3 @@
-import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum, StrEnum, auto
@@ -16,7 +15,6 @@ from maxo.omit import Omitted
 from maxo.routing.filters.payload import (
     MessageCallbackFilter,
     Payload,
-    _check_field_is_nullable,
 )
 from maxo.types import (
     Callback,
@@ -124,7 +122,7 @@ class TestPayload:
             uuid_field=uuid_val,
             enum_field=Color.GREEN,
             none_field=None,
-            default_field=100,  # переопределяем default
+            default_field=100,
         )
 
         packed = data.pack()
@@ -199,16 +197,18 @@ class TestPayload:
         with pytest.raises(ValueError, match="can not be packed"):
             UnsupportedPayload(data=[1, 2, 3]).pack()
 
-    def test_nullable_check_helper(self) -> None:
+    def test_unpack_empty_fields(self) -> None:
         class TestNullable(Payload, prefix="test"):
             required: float
-            optional: int | None = None
+            optional: int | None
             with_default: str = "hello"
 
-        fields = dataclasses.fields(TestNullable)
-        assert _check_field_is_nullable(fields[0], float) is False  # required
-        assert _check_field_is_nullable(fields[1], int | None) is True  # optional
-        assert _check_field_is_nullable(fields[2], str) is True  # with_default
+        assert TestNullable.unpack("test:1::") == TestNullable(
+            required=1,
+            optional=None,
+        )
+        with pytest.raises(ValueError, match="Cannot decode required"):
+            TestNullable.unpack("test::1:ok")
 
     def test_simple_roundtrip(self) -> None:
         original = SimplePayload(name="Alice", age=30)
@@ -260,8 +260,7 @@ class TestPayload:
         ],
     )
     def test_encode_value_positive(self, value: object, expected: str) -> None:
-        callback = MyPayload(foo="test", bar=42)
-        assert callback._encode_value("test", value) == expected
+        assert ValuePayload(value=value).pack() == f"value:{expected}"
 
     @pytest.mark.parametrize(
         "value",
@@ -278,9 +277,8 @@ class TestPayload:
         ],
     )
     def test_encode_value_negative(self, value: object) -> None:
-        callback = MyPayload(foo="test", bar=42)
         with pytest.raises(ValueError, match="can not be packed to callback data"):
-            callback._encode_value("test", value)
+            ValuePayload(value=value).pack()
 
     def test_pack(self) -> None:
         with pytest.raises(ValueError, match=r"Separator symbol .+"):
@@ -375,8 +373,6 @@ class TestPayload:
         ],
     )
     def test_unpack_optional_wo_default(self, hint: Any) -> None:
-        """Test Payload without default optional."""
-
         class TgData(Payload, prefix="tg"):
             chat_id: int
             thread_id: hint
@@ -384,8 +380,6 @@ class TestPayload:
         assert TgData.unpack("tg:123:") == TgData(chat_id=123, thread_id=None)
 
     def test_unpack_optional_wo_default_union_type(self) -> None:
-        """Test Payload without default optional."""
-
         class TgData(Payload, prefix="tg"):
             chat_id: int
             thread_id: int | None
@@ -399,8 +393,6 @@ class TestPayload:
 
 
 async def test_message_callback_filter_ignores_foreign_update() -> None:
-    # Фильтр может быть по ошибке зарегистрирован на другом типе апдейта -
-    # он должен не сработать, а не уронить обработчик
     filter_ = MessageCallbackFilter(payload=MyPayload, filter=None)
     update = MessageCreated(
         timestamp=NOW,
@@ -483,3 +475,7 @@ class TestMessageCallbackFilterCall:
 
     def test_str_contains_payload_name(self) -> None:
         assert "MyPayload" in str(MessageCallbackFilter(payload=MyPayload, filter=None))
+
+
+class ValuePayload(Payload, prefix="value"):
+    value: object

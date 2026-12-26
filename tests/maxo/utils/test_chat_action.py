@@ -1,5 +1,4 @@
 import asyncio
-import time
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -129,58 +128,63 @@ class TestChatActionSender:
         assert sender.chat_id == CHAT_ID
         assert sender.bot is bot
 
-    async def test_wait_is_interrupted_by_close_event(self, bot: AsyncMock) -> None:
-        sender = ChatActionSender.typing_on(bot=cast(Bot, bot), chat_id=CHAT_ID)
-        asyncio.get_running_loop().call_soon(sender._close_event.set)
+    async def test_exit_interrupts_interval(self, bot: AsyncMock) -> None:
+        sent = asyncio.Event()
+        bot.send_action.side_effect = lambda **_kwargs: sent.set()
+        sender = ChatActionSender.typing_on(bot=bot, chat_id=CHAT_ID, interval=5)
 
-        start = time.monotonic()
-        await sender._wait(5)
+        async with asyncio.timeout(1), sender:
+            await sent.wait()
 
-        assert time.monotonic() - start < 5
+        assert not sender.running
+        bot.send_action.assert_awaited_once()
 
-    async def test_worker_sends_actions(self, bot: AsyncMock) -> None:
-        async with ChatActionSender.typing_on(
-            bot=cast(Bot, bot),
-            chat_id=CHAT_ID,
-            interval=0.01,
-            initial_sleep=0,
-        ):
-            await asyncio.sleep(0.1)
-
-            assert bot.send_action.await_count > 1
-            bot.send_action.assert_awaited_with(
+    async def test_worker_sends_actions(
+        self,
+        bot: AsyncMock,
+        repeated: asyncio.Event,
+    ) -> None:
+        async with (
+            asyncio.timeout(1),
+            ChatActionSender.typing_on(
+                bot=bot,
                 chat_id=CHAT_ID,
-                action=SenderAction.TYPING_ON,
-            )
+                interval=0.01,
+            ),
+        ):
+            await repeated.wait()
+
+        bot.send_action.assert_awaited_with(
+            chat_id=CHAT_ID,
+            action=SenderAction.TYPING_ON,
+        )
 
     async def test_context_manager(self, bot: AsyncMock) -> None:
-        sender = ChatActionSender.typing_on(bot=cast(Bot, bot), chat_id=CHAT_ID)
-        states: list[bool] = [sender.running]
+        sender = ChatActionSender.typing_on(bot=bot, chat_id=CHAT_ID)
+        states = [sender.running]
 
-        await sender._stop()
-        states.append(sender.running)
-
-        async with sender:
+        async with asyncio.timeout(1), sender:
             states.append(sender.running)
-            assert not sender._close_event.is_set()
+            with pytest.raises(RuntimeError, match="уже запущена"):
+                async with sender:
+                    pytest.fail("Повторный запуск должен завершиться ошибкой")
+            states.append(sender.running)
 
-            with pytest.raises(RuntimeError):
-                await sender._run()
-
-        states.append(sender.running)
-
-        assert states == [False, False, True, False]
+        assert [*states, sender.running] == [False, True, True, False]
 
     async def test_initial_sleep_delays_first_action(self, bot: AsyncMock) -> None:
-        async with ChatActionSender.typing_on(
-            bot=cast(Bot, bot),
-            chat_id=CHAT_ID,
-            interval=0.01,
-            initial_sleep=5,
+        async with (
+            asyncio.timeout(1),
+            ChatActionSender.typing_on(
+                bot=bot,
+                chat_id=CHAT_ID,
+                initial_sleep=5,
+            ),
         ):
             await asyncio.sleep(0.05)
-
             bot.send_action.assert_not_awaited()
+
+        bot.send_action.assert_not_awaited()
 
 
 class TestChatActionMiddleware:
@@ -275,7 +279,11 @@ class TestChatActionMiddleware:
         assert await middleware(update, ctx, _next_slow) == "OK"
         bot.send_action.assert_not_awaited()
 
-    async def test_dict_flag_configures_sender(self, bot: AsyncMock) -> None:
+    async def test_dict_flag_configures_sender(
+        self,
+        bot: AsyncMock,
+        repeated: asyncio.Event,
+    ) -> None:
         @flags.chat_action(action="sending_file", interval=0.01, initial_sleep=0)
         async def stub(update: MessageCreated) -> None:
             pass
@@ -284,9 +292,12 @@ class TestChatActionMiddleware:
         ctx = make_ctx(update, bot, **{HANDLER_KEY: UpdateHandler(stub)})
         middleware = ChatActionMiddleware()
 
-        await middleware(update, ctx, _next_slow)
+        async def wait_for_actions(ctx: Ctx) -> None:
+            await repeated.wait()
 
-        assert bot.send_action.await_count > 1
+        async with asyncio.timeout(1):
+            await middleware(update, ctx, wait_for_actions)
+
         bot.send_action.assert_awaited_with(
             chat_id=CHAT_ID,
             action=SenderAction.SENDING_FILE,
@@ -355,3 +366,15 @@ class TestChatActionMiddleware:
 
         with pytest.raises(RuntimeError, match="boom"):
             await middleware(update, ctx, next_fn)
+
+
+@pytest.fixture
+def repeated(bot: AsyncMock) -> asyncio.Event:
+    event = asyncio.Event()
+
+    async def send_action(**kwargs: object) -> None:
+        if bot.send_action.await_count == 2:
+            event.set()
+
+    bot.send_action.side_effect = send_action
+    return event
