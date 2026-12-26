@@ -8,6 +8,7 @@ from maxo.bot.warming_up import warm_up
 from maxo.fsm.key_builder import BaseKeyBuilder, DefaultKeyBuilder
 from maxo.fsm.storages.base import BaseEventIsolation, BaseStorage
 from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
+from maxo.fsm.strategy import FSMStrategy
 from maxo.omit import Omittable, Omitted
 from maxo.routing.ctx import CTX_KEY, Ctx
 from maxo.routing.events import MaxoUpdate
@@ -36,6 +37,7 @@ class Dispatcher(Router):
         storage: BaseStorage | None = None,
         events_isolation: BaseEventIsolation | None = None,
         key_builder: BaseKeyBuilder | None = None,
+        fsm_strategy: FSMStrategy = FSMStrategy.USER_IN_CHAT,
         disable_fsm: bool = False,
     ) -> None:
         super().__init__(self.__class__.__name__)
@@ -66,7 +68,7 @@ class Dispatcher(Router):
             # the event isolation is also disabled
             # Because the isolation mechanism is a part of the FS
             self.update.middleware.outer(
-                FSMContextMiddleware(storage, events_isolation),
+                FSMContextMiddleware(storage, events_isolation, strategy=fsm_strategy),
             )
 
     async def start_polling(
