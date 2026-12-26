@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from magic_filter import F
+from redis.asyncio import Redis
 
 from maxo import Bot, Dispatcher, Router
 from maxo.fsm import FSMContext, State, StatesGroup
@@ -114,9 +115,9 @@ async def main() -> None:
     await user_repo.create_table()
 
     key_builder = DefaultKeyBuilder(prefix="fsm", separator=":", with_bot_id=False)
-    storage = RedisStorage.from_url(url=redis_url, key_builder=key_builder)
-    event_isolation = storage.create_isolation()
-    try:
+    async with Redis.from_url(redis_url) as redis:
+        storage = RedisStorage(redis=redis, key_builder=key_builder)
+        event_isolation = storage.create_isolation()
         dp = Dispatcher(
             disable_fsm=True,
             workflow_data={"user_repo": user_repo},
@@ -129,9 +130,6 @@ async def main() -> None:
 
         bot = Bot(token=token)
         await dp.start_polling(bot)
-    finally:
-        await event_isolation.close()
-        await storage.close()
 
 
 if __name__ == "__main__":
