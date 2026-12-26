@@ -51,6 +51,7 @@
 - [Updates](https://maxo.readthedocs.io/ru/latest/pages/botapi/updates.html): Модели апдейтов (`MessageCreated`, `MessageCallback` и др.).
 - [Форматирование текста](https://maxo.readthedocs.io/ru/latest/pages/botapi/text_formatting.html): HTML/Markdown и программное построение текста через `maxo.utils.formatting`.
 - [Полезные заметки](https://maxo.readthedocs.io/ru/latest/pages/useful_notes.html): Особенности поведения MAX Bot API.
+- [Свои хранилища и блокировки FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm_storage.html): Методы `BaseStorage` и `BaseEventIsolation`, построение ключей через `BaseKeyBuilder`.
 - [Changelog](https://maxo.readthedocs.io/ru/latest/pages/changelog.html): История релизов, собираемая из GitHub Releases.
 
 ## Optional

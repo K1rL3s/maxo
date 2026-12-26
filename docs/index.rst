@@ -133,6 +133,7 @@ Contributors
    pages/event-handling/handlers
    pages/event-handling/flags
    pages/event-handling/fsm
+   pages/event-handling/fsm_storage
    pages/event-handling/facades
    pages/event-handling/errors
    pages/event-handling/signals
