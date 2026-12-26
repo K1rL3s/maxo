@@ -16,23 +16,27 @@
    * - Сигнал
      - Когда вызывается
    * - ``BeforeStartup``
-     - **До** получения информации о боте и обновлений. Здесь фреймворк валидирует граф роутеров, резолвит middleware и переводит роутеры в состояние «запущен».
+     - Перед запросом профиля бота в поллинге. Диспетчер готовит
+       сериализаторы, проверяет дерево роутеров и настраивает мидлвари.
    * - ``AfterStartup``
      - **После** подключения бота к API, но **до** получения первого обновления. Бот уже авторизован, можно отправлять сообщения.
    * - ``BeforeShutdown``
      - Получение обновлений остановлено. Бот ещё активен, можно отправлять прощальные сообщения.
    * - ``AfterShutdown``
-     - Последний сигнал, после ``BeforeShutdown``. Бот ещё активен; если бота закрывает транспорт (``auto_close_bot=True``, вебхуки), сессия закрывается сразу после сигнала.
+     - Последний сигнал. При ``auto_close_bot=True`` поллер затем вызовет
+       ``bot.close()``. Если вы передали боту свой :doc:`клиент <../botapi/bot>`,
+       закройте его самостоятельно.
 
 
 Порядок вызова
 --------------
 
-При запуске поллинга сигналы вызываются в следующем порядке:
+Ниже показаны штатные запуск и остановка поллинга. При отмене задачи
+сигналы остановки могут не прийти. См. :doc:`long-polling`.
 
 .. code-block:: text
 
-    BeforeStartup          ← валидация, резолв middleware
+    BeforeStartup          ← проверка роутеров и настройка мидлварей
         ↓
     бот запрашивает bot.me()
         ↓
@@ -66,7 +70,7 @@
 
     @dispatcher.after_startup()
     async def on_startup(bot: Bot) -> None:
-        info = await bot.me()  # при первом вызове запросит API, дальше из кэша
+        info = await bot.me()
         print(f"Бот @{info.username} запущен!")
 
     @dispatcher.before_shutdown()
@@ -127,27 +131,22 @@
 Инициализация ресурсов
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Открытие соединений к базам данных, кэшам или внешним сервисам:
+Соединения, которые нужно закрывать даже при отмене задачи или ошибке
+запуска, открывайте в контекстном менеджере вокруг ``start_polling``.
+Пример с Redis требует ``pip install "maxo[redis]"``.
 
 .. code-block:: python
 
-    import redis.asyncio as redis
+    from redis.asyncio import Redis
 
-    from maxo import Dispatcher
+    from maxo import Bot, Dispatcher
 
-    dispatcher = Dispatcher()
+    async def run(dp: Dispatcher, bot: Bot, redis_url: str) -> None:
+        async with Redis.from_url(redis_url) as redis:
+            await dp.start_polling(bot, redis=redis)
 
-    @dispatcher.after_startup()
-    async def setup_redis() -> None:
-        pool = redis.ConnectionPool.from_url("redis://localhost")
-        dispatcher.workflow_data["redis"] = redis.Redis(connection_pool=pool)
-
-    @dispatcher.before_shutdown()
-    async def close_redis() -> None:
-        r = dispatcher.workflow_data.get("redis")
-        if r is not None:
-            await r.aclose()
-
+Хендлеры могут получить клиент по имени ``redis``.
+Подробнее о :doc:`передаче зависимостей <dependency_injection>`.
 
 Уведомление администратора
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -187,7 +186,7 @@
 
     @dispatcher.message_created()
     async def handler(update: MessageCreated, admin_ids: list[int]) -> None:
-        if update.message.unsafe_sender.user_id in admin_ids:
+        if update.user_id is not None and update.user_id in admin_ids:
             await update.answer_text("Привет, админ!")
 
 Пропуск обработчика и исключения
@@ -202,14 +201,15 @@
 ошибку при обработке обновления, а сигнал обновлением не является. Исключение
 прерывает обход обработчиков и доходит до вызывающего кода: ``run_polling`` и
 ``start_polling`` завершаются с ним, а в вебхуках его получает веб-фреймворк
-из ``on_startup`` или ``on_shutdown``. Если бот должен запуститься несмотря на
-ошибку, перехватывайте её внутри самого обработчика.
+из ``on_startup`` или ``on_shutdown``. Если бот должен запуститься даже при
+ошибке отправки сообщения, перехватите её внутри самого обработчика.
 
 .. code-block:: python
 
     import logging
 
     from maxo import Bot, Dispatcher
+    from maxo.errors import MaxoError
 
     dispatcher = Dispatcher()
     ADMIN_USER_ID = 123456
@@ -218,7 +218,7 @@
     async def notify_admin(bot: Bot) -> None:
         try:
             await bot.send_message(user_id=ADMIN_USER_ID, text="Бот запущен!")
-        except Exception:
+        except MaxoError:
             logging.exception("Не удалось уведомить администратора")
 
 Отличие от обработчиков обновлений

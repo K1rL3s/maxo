@@ -1,90 +1,111 @@
 Мидлвари
 ========
 
-Мидлвари позволяют перехватывать и изменять события **до** или **после** их обработки обработчиками. Это инструмент для логирования, обработки ошибок, внедрения зависимостей (DI) и управления контекстом.
+Мидлварь может записать данные в контекст, вызвать следующий этап обработки
+через ``await next(ctx)`` и получить его результат. Например, она может
+передать настройку хендлеру или измерить время его работы.
 
-В **maxo** есть два типа мидлварей, которые работают на разных этапах обработки события:
+Когда выполняется мидлварь
+--------------------------
 
-1.  **Outer Middleware** (внешние): выполняются *до* того, как сработают фильтры обработчика. Они оборачивают процесс поиска обработчика. Используйте их, если нужно выполнить действие для всех обновлений данного типа (например, логирование, установка глобального контекста, обработка ошибок).
-2.  **Inner Middleware** (внутренние): выполняются *после* того, как фильтры конкретного обработчика прошли успешно, но *перед* (и после) самим обработчиком. Используйте их, если действие зависит от того, будет ли вызван обработчик (например, транзакции базы данных, специфичные проверки прав).
+- Внешняя (``outer``) оборачивает проверку фильтров наблюдателя, поиск
+  обработчика и обход дочерних роутеров. Данные из неё доступны фильтрам.
+- Внутренняя (``inner``) выполняется после успешной проверки фильтров
+  конкретного обработчика. В ней доступны данные фильтров и :doc:`flags`.
 
 .. mermaid::
 
     graph TD
-        Update["Входящее обновление"] --> OuterStart["Outer Middleware (начало)"]
-        OuterStart --> Router["Поиск обработчика"]
-        Router --> Filters{"Фильтры"}
-        Filters -- Успех --> InnerStart["Inner Middleware (начало)"]
-        InnerStart --> Handler["Вызов обработчика"]
-        Handler --> InnerEnd["Inner Middleware (конец)"]
-        InnerEnd --> OuterEnd["Outer Middleware (конец)"]
-        Filters -- Неудачно --> NextHandler["Следующий обработчик/Роутер"]
+        Event["Входящее событие"] --> Outer["Внешняя мидлварь"]
+        Outer --> Filters{"Прошли фильтры обработчика?"}
+        Filters -- Да --> Inner["Внутренняя мидлварь"]
+        Inner --> Handler["Обработчик"]
+        Filters -- Нет --> Next["Поиск следующего обработчика"]
 
-Регистрация
------------
+При запуске диспетчер добавляет внутренние мидлвари родительского
+роутера перед внутренними мидлварями дочернего для того же типа события.
+Зарегистрируйте мидлвари до :doc:`запуска <signals>`.
 
-Мидлвари регистрируются на уровне роутера или диспетчера для конкретного типа событий через соответствующие методы ``.middleware.outer()`` и ``.middleware.inner()``.
+Данные для фильтров и обработчиков
+----------------------------------
 
-.. code-block:: python
-
-    # Глобальная внешняя мидлварь для всех сообщений
-    dispatcher.message_created.middleware.outer(LoggingMiddleware())
-
-    # Внутренняя мидлварь для callback-кнопок в конкретном роутере
-    shop_router.message_callback.middleware.inner(TransactionMiddleware())
-
-Inner-мидлвари родительского роутера наследуются дочерними и оборачивают их собственные: сначала выполняются мидлвари диспетчера, затем вложенного роутера и так далее вглубь дерева. Поэтому данные, которые мидлварь диспетчера положила в ``ctx``, уже доступны мидлварям дочерних роутеров.
-
-Для совместимости с привычками из ``aiogram`` есть короткие формы. Вызов ``.middleware(...)`` добавляет **inner**-мидлварь, ``.outer_middleware(...)`` - **outer**. Метод ``.register(...)`` делает то же самое и возвращает саму мидлварь.
+Внешняя мидлварь получает идентификатор отправителя из события и добавляет
+в ``ctx`` признак администратора. У поста канала отправителя может не быть.
 
 .. code-block:: python
 
-    dispatcher.message_created.middleware(TransactionMiddleware())  # inner
-    dispatcher.message_created.outer_middleware(LoggingMiddleware())  # outer
-
-    middleware = dispatcher.message_created.middleware.register(TransactionMiddleware())
-
-Вызов без аргументов возвращает декоратор - как в ``aiogram``. Скобки обязательны.
-Декорировать нужно готовый объект мидлвари или функцию с той же сигнатурой,
-а не класс.
-
-.. code-block:: python
-
-    @dispatcher.message_created.outer_middleware()
-    async def logging_middleware(
-        update: MessageCreated,
-        ctx: Ctx,
-        next: NextMiddleware[MessageCreated],
-    ) -> Any:
-        return await next(ctx)
-
-Написание своей мидлвари
-------------------------
-
-Мидлварь - это класс, наследующий ``BaseMiddleware`` и реализующий асинхронный метод ``__call__``.
-
-.. code-block:: python
-
-    from typing import Any
-
-    from maxo.routing.ctx import Ctx
-    from maxo.routing.interfaces.middleware import BaseMiddleware, NextMiddleware
+    from maxo import BaseMiddleware, Ctx, Dispatcher
+    from maxo.routing.filters import Command
+    from maxo.routing.interfaces import NextMiddleware
     from maxo.types import MessageCreated
 
-    class MyMiddleware(BaseMiddleware[MessageCreated]):
+    class RoleMiddleware(BaseMiddleware[MessageCreated]):
+        def __init__(self, admins: set[int]) -> None:
+            self.admins = admins
+
         async def __call__(
             self,
             update: MessageCreated,
             ctx: Ctx,
             next: NextMiddleware[MessageCreated],
-        ) -> Any:
-            # Код, выполняемый ДО обработчика
-            print("Before handler")
+        ) -> object:
+            user_id = update.user_id
+            ctx["is_admin"] = user_id is not None and user_id in self.admins
+            return await next(ctx)
 
-            # Передача управления следующей мидлвари или обработчику
-            result = await next(ctx)
+    dp = Dispatcher()
+    dp.message_created.middleware.outer(RoleMiddleware({42}))
 
-            # Код, выполняемый ПОСЛЕ обработчика
-            print("After handler")
+    @dp.message_created(Command("role"))
+    async def role(update: MessageCreated, is_admin: bool) -> None:
+        await update.answer_text("Администратор" if is_admin else "Пользователь")
 
-            return result
+Именованный аргумент ``is_admin`` получает значение из контекста.
+Для общих настроек и зависимостей из контейнера см. :doc:`dependency_injection`.
+
+Измерение времени
+-----------------
+
+Мидлварью может быть и асинхронная функция. Подключите её через декоратор
+со скобками. В примере запись в журнал попадёт даже при исключении в хендлере.
+
+.. code-block:: python
+
+    import logging
+    from time import monotonic
+
+    from maxo import Ctx, Router
+    from maxo.routing.interfaces import NextMiddleware
+    from maxo.types import MessageCreated
+
+    router = Router()
+
+    @router.message_created.middleware.inner()
+    async def duration(
+        update: MessageCreated,
+        ctx: Ctx,
+        next: NextMiddleware[MessageCreated],
+    ) -> object:
+        started = monotonic()
+        try:
+            return await next(ctx)
+        finally:
+            logging.info("Обработка сообщения заняла %.3f с", monotonic() - started)
+
+Возвращайте результат ``next(ctx)`` без изменений, чтобы сохранить
+:doc:`порядок поиска обработчиков <routers>`. Если не вызвать ``next(ctx)`` и
+вернуть ``None``, диспетчер сочтёт событие обработанным.
+
+Другие способы регистрации
+---------------------------
+
+Для одного и того же наблюдателя ``observer`` эквивалентны следующие вызовы.
+
+- ``observer.middleware(mw)`` и ``observer.middleware.inner(mw)`` добавляют
+  внутреннюю мидлварь.
+- ``observer.outer_middleware(mw)`` и ``observer.middleware.outer(mw)`` добавляют
+  внешнюю мидлварь.
+- ``observer.middleware.register(mw)`` добавляет внутреннюю мидлварь и
+  возвращает её. Для внешней используйте ``observer.outer_middleware.register(mw)``.
+
+Передавайте готовый экземпляр класса или асинхронную функцию.
