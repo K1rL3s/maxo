@@ -3,104 +3,70 @@
 =============
 
 .. meta::
-   :description: Быстрый старт с maxo.dialogs - диалоги для ботов MAX (max.ru): создание окон, виджетов, состояний и переходов на основе aiogram_dialog.
+   :description: Первое меню maxo.dialogs для бота MAX. Регистрация окна, кнопки и обработчика команды /start.
    :keywords: maxo dialogs, диалоги бот max, aiogram_dialog max.ru, окна и состояния, виджеты бот, FSM диалоги
 
-Чтобы начать использовать ``maxo.dialogs``, давайте создадим простое эхо-меню с кнопкой.
+Первое меню
+===========
 
-Подготовка состояний
-====================
-
-Каждое окно в диалоге привязывается к состоянию из ``StatesGroup``.
-
-.. code-block:: python
-
-    from maxo.fsm import State, StatesGroup
-
-    class MyDialog(StatesGroup):
-        main = State()
-
-Создание окна и диалога
-=======================
-
-Окно содержит элементы UI (виджеты). Соберем диалог из одного окна:
+Укажите токен в переменной окружения ``TOKEN``, запустите скрипт и отправьте
+боту ``/start``. Откроется меню с кнопкой «Закрыть».
 
 .. code-block:: python
 
-    from maxo.dialogs import Dialog, DialogManager, Window
+    import os
+
+    from maxo import Bot, Dispatcher
+    from maxo.dialogs import Dialog, DialogManager, StartMode, Window, setup_dialogs
     from maxo.dialogs.widgets.kbd import Button
     from maxo.dialogs.widgets.text import Const
-    from maxo.types import MessageCallback
+    from maxo.fsm import State, StatesGroup
+    from maxo.fsm.key_builder import DefaultKeyBuilder
+    from maxo.routing.filters import CommandStart
+    from maxo.types import MessageCallback, MessageCreated
 
-    async def on_click(callback: MessageCallback, button: Button, manager: DialogManager):
-        await manager.answer_callback()
+    class Menu(StatesGroup):
+        main = State()
+
+    async def close_menu(
+        callback: MessageCallback,
+        button: Button,
+        manager: DialogManager,
+    ) -> None:
+        await manager.done()
 
     dialog = Dialog(
         Window(
-            Const("Привет! Это твой первый диалог на maxo.dialogs."),
-            Button(Const("Нажми меня"), id="btn1", on_click=on_click),
-            state=MyDialog.main,
+            Const("Главное меню"),
+            Button(Const("Закрыть"), id="close", on_click=close_menu),
+            state=Menu.main,
         ),
     )
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
+    @dp.message_created(CommandStart())
+    async def start(update: MessageCreated, dialog_manager: DialogManager) -> None:
+        await dialog_manager.start(Menu.main, mode=StartMode.RESET_STACK)
 
-Точка входа
-===========
-
-Теперь нам нужен хэндлер (например, на команду ``/start``), который запустит диалог. Чтобы запустить диалог, используйте метод ``start()`` у ``DialogManager``:
-
-.. code-block:: python
-
-    from maxo import Router
-    from maxo.dialogs import DialogManager, StartMode
-    from maxo.routing.filters import Command
-    from maxo.types import MessageCreated
-
-    router = Router()
-
-    @router.message_created(Command("start"))
-    async def start_handler(message: MessageCreated, dialog_manager: DialogManager):
-        await dialog_manager.start(MyDialog.main, mode=StartMode.RESET_STACK)
-
-Регистрация в приложении
-========================
-
-Осталось только собрать всё вместе и зарегистрировать систему диалогов в корневом роутере. Вызовите ``setup_dialogs(dp)``.
-
-.. code-block:: python
-
-    from maxo import Bot, Dispatcher, Router
-    from maxo.dialogs import setup_dialogs
-    from maxo.fsm.key_builder import DefaultKeyBuilder
-
-    def main():
-        key_builder = DefaultKeyBuilder(with_destiny=True)
-
-        bot = Bot("ВАШ ТОКЕН БОТА")
-        dp = Dispatcher(key_builder=key_builder)
-
-        # Подключаем роутер с хэндлером и роутер (диалог)
-        dp.include(router)
-        dp.include(dialog)
-
-        # Важно! Инициализируем систему диалогов
-        setup_dialogs(dp)
-
-        dp.run_polling(bot)
+    dp.include(dialog)
+    setup_dialogs(dp)
 
     if __name__ == "__main__":
-        main()
+        dp.run_polling(Bot(os.environ["TOKEN"]))
 
+Как устроен пример
+==================
 
-.. note::
+Каждому :doc:`окну <windows_and_dialogs>` соответствует состояние в
+``StatesGroup``. По команде ``/start`` менеджер очищает стек и открывает
+окно ``Menu.main``. Кнопка вызывает ``manager.done()``, чтобы завершить
+диалог. После обработки кнопки диалог сам отвечает на колбэк. Повторно
+вызывать ``callback_answer()`` в ``on_click`` не нужно.
 
-   При использовании ``setup_dialogs`` с FSM-хранилищем необходимо всегда передавать ``KeyBuilder`` с ``with_destiny=True``:
+Подключите все диалоги к роутерам до вызова ``setup_dialogs(dp)``.
+Для хранения стеков и контекстов укажите ``with_destiny=True`` в
+:doc:`настройках FSM <../event-handling/fsm>`. Если передаёте хранилище
+явно, настройте его собственный ``key_builder``.
 
-   .. code-block:: python
-
-       from maxo.fsm.key_builder import DefaultKeyBuilder
-
-       key_builder = DefaultKeyBuilder(with_destiny=True)
-       dp = Dispatcher(key_builder=key_builder)
-
-   Подробнее: `issue #34 <https://github.com/K1rL3s/maxo/issues/34>`_.
+Следующий шаг - добавить :doc:`переходы между окнами <transitions>` и
+:doc:`проверить их без подключения к MAX <testing>`.

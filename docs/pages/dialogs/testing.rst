@@ -1,226 +1,119 @@
-======================
+=====================
 Тестирование диалогов
-======================
+=====================
 
-Пакет ``maxo.dialogs.test_tools`` позволяет тестировать диалоги без реального
-Max API и без подключения к сети. Тесты выполняются быстро и детерминировано:
-бот работает в памяти, а отправленные сообщения перехватываются для проверки.
+``BotClient`` имитирует сообщения пользователя и нажатия кнопок.
+``MockMessageManager`` сохраняет отрисованные окна и ответы на колбэки.
+``JsonMemoryStorage`` хранит данные в памяти и проверяет, что их можно
+записать в JSON. Для теста не нужны токен, Redis и подключение к MAX.
 
-Используйте этот подход на уровне интеграционных тестов: реальная бизнес-логика
-и опционально реальная БД, но без Telegram/Max.
+Проверка перехода между окнами
+==============================
 
-Компоненты
-==========
-
-``JsonMemoryStorage``
----------------------
-
-Реализация FSM-хранилища в памяти. Заменяет Redis в тестах - состояния диалогов
-хранятся в словаре и не требуют внешних зависимостей.
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
-
-    storage = JsonMemoryStorage()
-
-``BotClient``
--------------
-
-Симулятор пользователя. Позволяет отправлять текстовые сообщения и нажимать кнопки
-без реального подключения к API.
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools import BotClient
-
-    client = BotClient(dp, user_id=1, chat_id=1)
-
-``MockMessageManager``
-----------------------
-
-Перехватывает исходящие сообщения бота. Вместо отправки через API сохраняет их
-во внутренний список - вы можете прочитать их и проверить содержимое.
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools import MockMessageManager
-
-    message_manager = MockMessageManager()
-
-Настройка окружения
-===================
-
-Соберите ``Dispatcher`` с ``JsonMemoryStorage`` и передайте ``MockMessageManager``
-в ``setup_dialogs()``. ``DefaultKeyBuilder(with_destiny=True)`` обязателен
-для корректной работы диалогов.
-
-.. code-block:: python
-
-    from maxo import Dispatcher
-    from maxo.dialogs import setup_dialogs
-    from maxo.dialogs.test_tools import BotClient, MockMessageManager
-    from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
-    from maxo.fsm.key_builder import DefaultKeyBuilder
-    from maxo.fsm.storages.memory import SimpleEventIsolation
-
-    storage = JsonMemoryStorage()
-    message_manager = MockMessageManager()
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    event_isolation = SimpleEventIsolation(key_builder=key_builder)
-
-    dp = Dispatcher(
-        storage=storage,
-        key_builder=key_builder,
-        events_isolation=event_isolation,
-    )
-    dp.include(my_dialog)
-    setup_dialogs(dp, message_manager=message_manager, events_isolation=event_isolation)
-
-    client = BotClient(dp)
-
-Проверка рендеринга окна
-========================
-
-Отправьте команду и прочитайте последнее сообщение из ``MockMessageManager``.
-Текст доступен через ``msg.body.text``, кнопки - через ``msg.body.keyboard.buttons``.
-
-.. code-block:: python
-
-    await client.send("/start")
-
-    msg = message_manager.last_message()
-    assert "Главное меню" in msg.body.text
-
-    # Проверка кнопок (фильтруем только CallbackButton)
-    from maxo.types import CallbackButton
-    buttons = [btn.text for row in msg.body.keyboard.buttons for btn in row if isinstance(btn, CallbackButton)]
-    assert "Подробнее" in buttons
-
-Используйте ``reset_history()`` чтобы очистить историю между шагами теста -
-так вы точно читаете сообщение от нужного действия:
-
-.. code-block:: python
-
-    await client.send("/start")
-    message_manager.reset_history()   # очищаем - дальше только новые сообщения
-
-    await client.click(msg, locator)
-    detail_msg = message_manager.last_message()
-
-Локаторы кнопок
-===============
-
-``BotClient.click()`` принимает локатор - объект, который находит нужную кнопку
-в сообщении.
-
-``InlineButtonTextLocator``
----------------------------
-
-Ищет кнопку по тексту (поддерживает регулярные выражения).
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
-
-    # Точное совпадение
-    locator = InlineButtonTextLocator("Подробнее")
-
-    # Regex: любая кнопка с эмодзи-флагом
-    locator = InlineButtonTextLocator(r"🇷🇺.*")
-
-``InlineButtonPositionLocator``
---------------------------------
-
-Ищет кнопку по позиции в клавиатуре (нумерация с 0).
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools.keyboard import InlineButtonPositionLocator
-
-    # Первая кнопка в первом ряду
-    locator = InlineButtonPositionLocator(row=0, column=0)
-
-``InlineButtonDataLocator``
-----------------------------
-
-Ищет кнопку по значению callback-payload (поддерживает регулярные выражения).
-
-.. code-block:: python
-
-    from maxo.dialogs.test_tools.keyboard import InlineButtonDataLocator
-
-    locator = InlineButtonDataLocator(r"action:detail:\d+")
-
-Проверка переходов
-==================
-
-Нажатие кнопки возвращает ``callback_id``. Передайте его в ``assert_answered()``
-чтобы убедиться, что бот ответил на callback (без ответа у пользователя
-останется «часы» на кнопке).
-
-.. code-block:: python
-
-    await client.send("/start")
-    menu_msg = message_manager.last_message()
-    message_manager.reset_history()
-
-    callback_id = await client.click(menu_msg, InlineButtonTextLocator("Подробнее"))
-    message_manager.assert_answered(callback_id)
-
-    detail_msg = message_manager.last_message()
-    assert "Детальная страница" in detail_msg.body.text
-
-Паттерны pytest
-===============
-
-Выносите создание окружения в фикстуры pytest чтобы изолировать каждый тест.
-Используйте ``autouse=True`` чтобы автоматически очищать историю.
+Выполните ``pip install maxo pytest pytest-asyncio``, сохраните пример в
+``test_menu.py`` и запустите тест командой ``python -m pytest test_menu.py``.
+Тест открывает меню по команде ``/start``, нажимает кнопку «Подробнее» и
+проверяет ответ на колбэк и текст нового окна.
 
 .. code-block:: python
 
     import pytest
-    import pytest_asyncio
+
     from maxo import Dispatcher
-    from maxo.dialogs import setup_dialogs
+    from maxo.dialogs import Dialog, DialogManager, Window, setup_dialogs
     from maxo.dialogs.test_tools import BotClient, MockMessageManager
+    from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
     from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
+    from maxo.dialogs.widgets.kbd import Back, Next
+    from maxo.dialogs.widgets.text import Const
+    from maxo.fsm import State, StatesGroup
     from maxo.fsm.key_builder import DefaultKeyBuilder
+    from maxo.routing.filters import CommandStart
+    from maxo.routing.signals import (
+        AfterShutdown,
+        AfterStartup,
+        BeforeShutdown,
+        BeforeStartup,
+    )
+    from maxo.types import MessageCreated
 
-    @pytest_asyncio.fixture(scope="session")
-    async def dp() -> Dispatcher:
-        storage = JsonMemoryStorage()
-        _dp = Dispatcher(
-            storage=storage,
-            key_builder=DefaultKeyBuilder(with_destiny=True),
-        )
-        _dp.include(my_dialog)
-        return _dp
+    class Menu(StatesGroup):
+        main = State()
+        detail = State()
 
-    @pytest_asyncio.fixture(scope="session")
-    async def message_manager(dp: Dispatcher) -> MockMessageManager:
-        mm = MockMessageManager()
-        setup_dialogs(dp, message_manager=mm)
-        return mm
-
-    @pytest_asyncio.fixture(scope="session")
-    async def client(dp: Dispatcher) -> BotClient:
-        return BotClient(dp)
-
-    @pytest.fixture(autouse=True)
-    def reset(message_manager: MockMessageManager):
-        message_manager.reset_history()
-        yield
-        message_manager.reset_history()
+    async def start(update: MessageCreated, dialog_manager: DialogManager) -> None:
+        await dialog_manager.start(Menu.main)
 
     @pytest.mark.asyncio
-    async def test_main_menu(client: BotClient, message_manager: MockMessageManager):
-        await client.send("/start")
-        msg = message_manager.last_message()
-        assert "Главное меню" in msg.body.text
+    async def test_details() -> None:
+        dialog = Dialog(
+            Window(
+                Const("Главное меню"),
+                Next(Const("Подробнее"), id="details"),
+                state=Menu.main,
+            ),
+            Window(Const("Детальная страница"), Back(), state=Menu.detail),
+        )
+        dp = Dispatcher(
+            storage=JsonMemoryStorage(),
+            key_builder=DefaultKeyBuilder(with_destiny=True),
+        )
+        dp.message_created.handler(start, CommandStart())
+        dp.include(dialog)
+        messages = MockMessageManager()
+        setup_dialogs(dp, message_manager=messages)
+        client = BotClient(dp)
 
-Полный пример
-=============
+        await dp.feed_signal(BeforeStartup(), client.bot)
+        await dp.feed_signal(AfterStartup(), client.bot)
+        try:
+            await client.send("/start")
+            menu = messages.one_message()
+            assert menu.body.text == "Главное меню"
 
-Рабочий пример с обоими сценариями (рендеринг окна и переход по кнопке):
-:download:`examples/dialogs_testing.py <../../../examples/dialogs_testing.py>`
+            messages.reset_history()
+            callback_id = await client.click(menu, InlineButtonTextLocator("Подробнее"))
+            messages.assert_answered(callback_id)
+            assert messages.one_message().body.text == "Детальная страница"
+        finally:
+            await dp.feed_signal(BeforeShutdown(), client.bot)
+            await dp.feed_signal(AfterShutdown(), client.bot)
+
+Зачем нужны сигналы
+===================
+
+Регистрация диалога через ``dp.include(dialog)`` сама по себе не запускает
+его по команде. Нужен обработчик ``CommandStart()``, который вызовет
+``dialog_manager.start(...)``. Подключите все диалоги перед ``setup_dialogs(dp)``.
+
+В приложении сигналы отправляет транспорт, а в тесте их нужно отправить
+вручную. На ``BeforeStartup`` диспетчер настраивает мидлвари дочерних
+роутеров, на ``AfterStartup`` обновляется реестр диалогов. Если пропустить
+запуск, обработчик кнопки может не получить ``dialog_manager``.
+
+Для каждого теста создавайте новые диалог, диспетчер и хранилище. Общую
+настройку можно вынести в фикстуру pytest с областью действия ``function``.
+Вызов ``reset_history()`` очищает только историю сообщений и ответов на
+колбэки. Состояние диалога и данные пользователя сохраняются.
+
+Как проверить кнопки
+====================
+
+Метод ``messages.one_message()`` проверяет, что в истории ровно одно
+сообщение, и возвращает его. Если их несколько, используйте
+``messages.last_message()``. Клавиатура доступна в ``message.body.keyboard``.
+
+Для ``client.click(message, locator)`` выберите локатор из
+``maxo.dialogs.test_tools.keyboard``.
+
+- ``InlineButtonTextLocator("Подробнее")`` ищет кнопку по подписи.
+- ``InlineButtonPositionLocator(row=0, column=0)`` берёт первую кнопку
+  первого ряда. Нумерация начинается с нуля.
+- ``InlineButtonDataLocator(...)`` проверяет весь payload кнопки колбэка,
+  включая идентификатор экземпляра диалога.
+
+Локаторы по тексту и данным используют ``re.fullmatch``. Если в подписи есть
+символы регулярного выражения, передайте её через ``re.escape``.
+
+Пример без pytest можно скачать и запустить как обычный скрипт
+:download:`examples/dialogs_testing.py <../../../examples/dialogs_testing.py>`.

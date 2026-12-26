@@ -2,19 +2,33 @@
 Виджеты
 ========
 
-Виджеты - компоненты, из которых строится содержимое окна (``Window``). Все виджеты делятся на текстовые, клавиатурные, медиа-виджеты и поля ввода.
+Виджеты задают текст, кнопки и вложения :doc:`окна <windows_and_dialogs>`,
+а также обрабатывают ввод пользователя. Данные для виджетов можно передать
+через :doc:`геттер <data_and_context>`.
 
 .. note::
 
-    В обработчиках ``on_click`` ``callback.message`` может быть ``None``, если
-    исходное сообщение удалили до того, как бот получил колбэк - тогда
-    ``unsafe_message`` бросит ``AttributeIsEmptyError``.
+    Если исходное сообщение удалили до того, как бот получил колбэк, в
+    обработчике ``on_click`` поле ``callback.message`` может быть равно ``None``.
+    В этом случае ``unsafe_message`` выбросит ``AttributeIsEmptyError``.
     Подробнее в :ref:`разделе про unsafe_* <message-callback-none>`.
+
+Когда показывать виджет
+=======================
+
+Условие ``when`` управляет видимостью. Например,
+``Const("Настройки", when="is_admin")`` проверяет значение
+``data.get("is_admin")``. Если ключа нет или значение ложно, виджет скрыт.
+Можно передать в ``when`` функцию, которая принимает ``data``, ``widget``
+и ``manager`` и возвращает ``bool``. По умолчанию условие не задано.
+
+В своём подклассе ``Text`` реализуйте асинхронный метод ``_render_text``,
+а в подклассе ``Keyboard`` - ``_render_keyboard``. Унаследованные методы
+``render_text`` и ``render_keyboard`` сами проверят ``when`` и вызовут ваш
+метод, только если виджет виден.
 
 Текстовые виджеты
 =================
-
-Отвечают за текстовое содержимое сообщения.
 
 Const
 -----
@@ -30,34 +44,69 @@ Const
 Format
 ------
 
-Динамический текст с форматированием через ``.format()``. Ключи подставляются из словаря, возвращённого геттером.
+``Format`` подставляет значения из словаря данных окна через ``str.format_map()``.
+Для приветствия геттер должен вернуть ``name`` и ``balance``.
 
 .. code-block:: python
 
     from maxo.dialogs.widgets.text import Format
 
-    # В геттере: return {"name": "Иван", "balance": 100}
     Format("Привет, {name}! Твой баланс: {balance} ₽")
 
 Jinja
 -----
 
-Шаблоны Jinja2. Подходят для сложной логики рендеринга с условиями и циклами.
+В шаблоне Jinja2 доступны условия и циклы. В примере геттер возвращает
+``name`` и ``is_admin``. Подпись увидит только администратор.
 
 .. code-block:: python
 
     from maxo.dialogs.widgets.text import Jinja
 
     Jinja("""
-    Привет, {{ user.name }}!
-    {% if user.is_admin %}🔑 Вы администратор{% endif %}
+    Привет, {{ name }}!
+    {% if is_admin %}🔑 Вы администратор{% endif %}
     """)
+
+По умолчанию ``Jinja`` экранирует подставленные значения по правилам HTML
+(``autoescape=True``). Параметр окна ``parse_mode`` это поведение не меняет.
+
+- В режиме ``TextFormat.HTML`` значение ``a < b`` попадёт в разметку как
+  ``a &lt; b``, а пользователь увидит исходный текст.
+- В режиме ``TextFormat.MARKDOWN`` пользователь может увидеть ``&lt;``.
+  Символы Markdown, например ``*`` и ``_``, останутся без экранирования.
+- При ``parse_mode=None`` HTML-сущности останутся в тексте. Если
+  ``parse_mode`` пропущен, учитывайте :doc:`настройку бота <../botapi/omitted>`.
+
+Для приложения с обычным текстом можно отключить автоэкранирование
+на всём диспетчере до запуска бота.
+
+.. code-block:: python
+
+    from maxo import Dispatcher
+    from maxo.dialogs.widgets.text import setup_jinja
+    from maxo.fsm.key_builder import DefaultKeyBuilder
+
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
+    setup_jinja(dp, autoescape=False)
+
+При такой настройке экранируйте пользовательские данные для выбранного
+формата самостоятельно через :doc:`html.quote или md.quote <../botapi/text_formatting>`.
+У ``Format`` и ``Const`` автоматического экранирования нет.
 
 Multi и Case
 ------------
 
-``Multi`` отображает несколько текстовых виджетов друг за другом.
-``Case`` выбирает один из вариантов в зависимости от значения ключа из данных.
+``Multi`` выводит несколько текстовых виджетов друг за другом.
+``Case`` выбирает текст из словаря ``texts`` по ключу. При ``selector="lang"``
+ключом служит ``data.get("lang")``. Если язык - ``"ru"``, пользователь увидит
+«Привет!». Для остальных языков можно добавить вариант по умолчанию с
+ключом ``...`` (``Ellipsis``). Без него неизвестный ключ вызовет ``KeyError``
+при показе окна в боте.
+
+Если установлено расширение ``maxo[magic_filter]``, можно передать
+``selector=F["lang"]``, где ``F`` импортирован из ``magic_filter``.
+В ``Case`` результат фильтра служит ключом, в ``when`` он приводится к ``bool``.
 
 .. code-block:: python
 
@@ -68,24 +117,47 @@ Multi и Case
         Format("Текущий язык: {lang}"),
     )
 
-    # selector - ключ из данных геттера, texts - варианты
     Case(
         texts={
             "en": Const("Hello!"),
             "ru": Const("Привет!"),
+            ...: Const("👋"),
         },
         selector="lang",
     )
 
+Список с разбивкой на страницы
+------------------------------
+
+``List`` применяет шаблон к каждому элементу списка. Геттер окна может,
+например, вернуть ``{"cities": ["Пермь", "Омск", "Рязань"]}``. Добавьте
+в одно окно список и кнопки переключения страниц.
+
+.. code-block:: python
+
+    from maxo.dialogs.widgets.kbd import NumberedPager
+    from maxo.dialogs.widgets.text import Format, List
+
+    cities = List(Format("{pos}. {item}"), items="cities", id="cities", page_size=2)
+    pages = NumberedPager(scroll="cities", id="city_pages")
+
+На первой странице будут Пермь и Омск, на второй - Рязань.
+При заданном ``page_size`` параметр ``id`` обязателен, иначе ``List`` выбросит
+``ValueError``. Для каждого списка задайте свой ``id``. По этому ключу виджет
+хранит номер страницы в ``widget_data``. В ``scroll`` укажите ``id`` нужного списка.
+
 Клавиатурные виджеты
 ====================
 
-Используются для создания Inline-кнопок.
+Кнопки появляются под текстом сообщения. Для переходов между окнами есть
+готовые кнопки. Если при нажатии нужно изменить данные или завершить диалог,
+передайте в ``on_click`` свой обработчик.
 
 Button
 ------
 
-Простая кнопка с обработчиком нажатия.
+В примере обработчик завершает диалог. Диалог сам отвечает на колбэк
+после обработки кнопки.
 
 .. code-block:: python
 
@@ -94,10 +166,12 @@ Button
     from maxo.dialogs.widgets.text import Const
     from maxo.types import MessageCallback
 
-    async def on_click(callback: MessageCallback, button: Button, manager: DialogManager):
-        await callback.callback_answer("Вы нажали на кнопку!")
+    async def on_click(
+        callback: MessageCallback, button: Button, manager: DialogManager
+    ) -> None:
+        await manager.done()
 
-    Button(Const("Нажми меня"), id="btn1", on_click=on_click)
+    Button(Const("Закрыть"), id="close", on_click=on_click)
 
 Url
 ---
@@ -114,7 +188,7 @@ Url
 Clipboard
 ---------
 
-Кнопка, при нажатии на которую в буфер обмена пользователя копируется переданный текст.
+При нажатии ``Clipboard`` копирует указанный текст в буфер обмена.
 
 .. code-block:: python
 
@@ -130,23 +204,27 @@ Row, Column, Group
 
 .. code-block:: python
 
+    from maxo.dialogs import DialogManager
     from maxo.dialogs.widgets.kbd import Button, Column, Group, Row
     from maxo.dialogs.widgets.text import Const
+    from maxo.types import MessageCallback
 
-    # Две кнопки в одной строке
+    async def on_click(
+        callback: MessageCallback, button: Button, manager: DialogManager
+    ) -> None:
+        manager.dialog_data["choice"] = button.widget_id
+
     Row(
         Button(Const("Да"), id="yes", on_click=on_click),
         Button(Const("Нет"), id="no", on_click=on_click),
     )
 
-    # Три кнопки в столбец (каждая в своей строке)
     Column(
         Button(Const("Первый"), id="b1", on_click=on_click),
         Button(Const("Второй"), id="b2", on_click=on_click),
         Button(Const("Третий"), id="b3", on_click=on_click),
     )
 
-    # Group с фиксированной шириной (2 кнопки в строке)
     Group(
         Button(Const("A"), id="a", on_click=on_click),
         Button(Const("B"), id="b", on_click=on_click),
@@ -158,7 +236,9 @@ Row, Column, Group
 Select
 ------
 
-Список выбора: динамически генерирует кнопки из данных.
+Для списка выбора геттер возвращает, например,
+``{"fruits": [("apple", "Яблоко"), ("banana", "Банан")]}``. Первое поле
+пары служит идентификатором, второе - подписью кнопки.
 
 .. code-block:: python
 
@@ -167,23 +247,27 @@ Select
     from maxo.dialogs.widgets.text import Format
     from maxo.types import MessageCallback
 
-    async def on_fruit_selected(callback: MessageCallback, widget: Select, manager: DialogManager, item_id: str):
-        await callback.callback_answer(f"Вы выбрали: {item_id}")
+    async def on_fruit_selected(
+        callback: MessageCallback,
+        widget: Select[str],
+        manager: DialogManager,
+        item_id: str,
+    ) -> None:
+        manager.dialog_data["fruit"] = item_id
 
-    # items - ключ из данных геттера (list[tuple[str, str]])
-    # В геттере: return {"fruits": [("apple", "🍎 Яблоко"), ("banana", "🍌 Банан")]}
     Select(
-        Format("{item[1]}"),  # текст кнопки
+        Format("{item[1]}"),
         id="fruit_select",
-        item_id_getter=lambda item: item[0],  # ID элемента
-        items="fruits",  # ключ из данных
+        item_id_getter=lambda item: item[0],
+        items="fruits",
         on_click=on_fruit_selected,
     )
 
 Radio
 -----
 
-Переключатель - позволяет выбрать один элемент из списка. Выбранный элемент отмечается.
+``Radio`` позволяет выбрать один элемент списка. Первый шаблон задаёт подпись
+выбранного элемента, второй - всех остальных.
 
 .. code-block:: python
 
@@ -191,20 +275,19 @@ Radio
     from maxo.dialogs.widgets.text import Format
 
     Radio(
-        Format("✅ {item[1]}"),  # текст для выбранного
-        Format("  {item[1]}"),  # текст для невыбранного
+        Format("✅ {item[1]}"),
+        Format("  {item[1]}"),
         id="lang_radio",
         item_id_getter=lambda item: item[0],
         items="languages",
-        # В геттере: return {"languages": [("ru", "Русский"), ("en", "English")]}
     )
 
 ConfirmButton
 -------------
 
-Кнопка с двойным подтверждением. При первом нажатии переходит в состояние ожидания - показывает опциональный предупреждающий текст и кнопки «Отмена» / «Подтвердить». При повторном нажатии вызывает соответствующий обработчик.
-
-**Ключевая особенность:** виджет не хранит состояние в данных диалога - оно выводится из payload кнопки. Благодаря этому при переходе в другое окно и обратно кнопка автоматически сбрасывается в исходное (primary) состояние.
+После первого нажатия ``ConfirmButton`` показывает кнопки «Отмена» и
+«Подтвердить». Над ними можно вывести предупреждение. При выборе действия
+виджет вызывает соответствующий обработчик, если он задан.
 
 Использование
 ^^^^^^^^^^^^^
@@ -221,17 +304,15 @@ ConfirmButton
         widget: ConfirmButton,
         manager: DialogManager,
     ) -> None:
-        await callback.unsafe_message.answer("Действие подтверждено!")
+        await manager.done(result=True)
 
     async def on_cancel(
         callback: MessageCallback,
         widget: ConfirmButton,
         manager: DialogManager,
     ) -> None:
-        await callback.unsafe_message.answer("Действие отменено.")
+        await manager.done(result=False)
 
-    # Режим с предупредительным текстом (2 шага):
-    # primary → warning + [Отмена] [Подтвердить] → on_confirm / on_cancel
     ConfirmButton(
         id="delete_btn",
         primary_text=Const("🗑 Удалить"),
@@ -242,91 +323,45 @@ ConfirmButton
         on_cancel=on_cancel,
     )
 
-    # Режим без предупредительного текста (1 шаг):
-    # primary → [Отмена] [Подтвердить] (без строки с текстом)
     ConfirmButton(
         id="buy_btn",
         primary_text=Const("🛒 Купить"),
         confirm_text=Const("✅ Купить"),
         cancel_text=Const("❌ Нет"),
-        warning_text=None,  # строка-предупреждение не отображается
+        warning_text=None,
         on_confirm=on_confirm,
-        on_cancel=None,    # при отмене просто возвращается primary
+        on_cancel=None,
     )
 
 Параметры
 ^^^^^^^^^
 
-*   **id** (:py:class:`str`): Уникальный идентификатор виджета. Используется для различения нескольких ``ConfirmButton`` в одном окне.
-*   **primary_text** (:py:class:`~maxo.dialogs.api.internal.TextWidget`): Текст кнопки в исходном состоянии.
-*   **confirm_text** (:py:class:`~maxo.dialogs.api.internal.TextWidget`): Текст кнопки подтверждения в состоянии ожидания.
-*   **cancel_text** (:py:class:`~maxo.dialogs.api.internal.TextWidget`): Текст кнопки отмены в состоянии ожидания.
-*   **warning_text** (:py:class:`~maxo.dialogs.api.internal.TextWidget` | ``None``, optional): Текст предупреждения, отображаемый отдельной строкой над кнопками отмены/подтверждения. Если ``None`` - строка не добавляется, кнопки появляются сразу. По умолчанию ``None``.
-*   **on_confirm** (:py:class:`~maxo.dialogs.widgets.kbd.confirm_button.OnClick` | ``None``, optional): Обработчик, вызываемый при нажатии кнопки подтверждения. По умолчанию ``None`` (no-op).
-*   **on_cancel** (:py:class:`~maxo.dialogs.widgets.kbd.confirm_button.OnClick` | ``None``, optional): Обработчик, вызываемый при нажатии кнопки отмены. По умолчанию ``None`` (no-op, виджет возвращается в primary).
-*   **confirm_first** (:py:class:`bool`, optional): Если ``True`` - кнопка подтверждения отображается левее кнопки отмены. По умолчанию ``False`` (порядок: «Отмена» | «Подтвердить»).
-*   **oneline** (:py:class:`bool`, optional): Если ``True`` - кнопки отмены и подтверждения будут в одном ряду, иначе в двух. По умолчанию ``True``
-*   **when** (:py:class:`~maxo.dialogs.widgets.common.WhenCondition`, optional): Условие, при котором виджет отображается. При ``False`` виджет полностью скрывается.
+- Задайте каждой кнопке свой ``id``. Видимость кнопки можно ограничить через ``when``.
+- В ``primary_text``, ``confirm_text`` и ``cancel_text`` передайте текстовые виджеты
+  для исходной кнопки, подтверждения и отмены. Если задать ``warning_text``,
+  над кнопками появится отдельный ряд с предупреждением.
+- В ``on_confirm`` и ``on_cancel`` можно передать асинхронную функцию с тремя
+  аргументами, как в примере, или объект ``WidgetEventProcessor`` из
+  ``maxo.dialogs.widgets.widget_event``. По умолчанию оба обработчика равны
+  ``None``. В примере при отмене покупки кнопка вернётся в исходное состояние.
+- По умолчанию кнопки стоят в одном ряду, отмена идёт первой. Чтобы поменять
+  порядок, укажите ``confirm_first=True``. Чтобы вывести кнопки в разных рядах,
+  укажите ``oneline=False``.
 
-Поведение при переходах между окнами
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Переходы между окнами
+^^^^^^^^^^^^^^^^^^^^^
 
-``ConfirmButton`` намеренно не сохраняет состояние ожидания в данных диалога. Это означает, что при переходе в другое окно (``SwitchTo``, ``Next``, ``Back``) и возврате обратно кнопка всегда отрисовывается в исходном (primary) состоянии. Такое поведение позволяет избежать «зависшего» состояния подтверждения при навигации.
-
-.. code-block:: python
-
-    from maxo.dialogs.widgets.kbd import ConfirmButton, SwitchTo
-    from maxo.dialogs.widgets.text import Const
-
-    # В этом примере при возврате из SG.settings обратно в SG.main
-    # кнопка delete_btn будет снова показана как "🗑 Удалить", а не как
-    # "⚠️ Вы уверены? / [Отмена] [Да, удалить]"
-    Window(
-        Const("Главное меню"),
-        ConfirmButton(
-            id="delete_btn",
-            primary_text=Const("🗑 Удалить"),
-            confirm_text=Const("✅ Да, удалить"),
-            cancel_text=Const("❌ Отмена"),
-            warning_text=Const("⚠️ Вы уверены?"),
-            on_confirm=on_confirm,
-        ),
-        SwitchTo(Const("⚙️ Настройки"), id="to_settings", state=SG.settings),
-        state=SG.main,
-    )
-
-Несколько кнопок в одном окне
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-В одном окне можно разместить несколько ``ConfirmButton`` - они не пересекаются по payload-префиксу, поскольку каждый виджет использует свой уникальный ``id``.
-
-.. code-block:: python
-
-    Window(
-        Const("Выберите заказ:"),
-        ConfirmButton(
-            id="pizza",
-            primary_text=Const("🍕 Заказать пиццу"),
-            confirm_text=Const("✅ Точно"),
-            cancel_text=Const("❌ Передумал"),
-            warning_text=Const("🍕 Подтверди заказ пиццы"),
-            on_confirm=on_pizza,
-            on_cancel=on_pizza_cancel,
-        ),
-        ConfirmButton(
-            id="sushi",
-            primary_text=Const("🍣 Заказать суши"),
-            confirm_text=Const("✅ Точно суши"),
-            cancel_text=Const("❌ Передумал, не суши"),
-            on_confirm=on_sushi,
-        ),
-        state=SG.main,
-    )
+Виджет определяет шаг подтверждения по ``payload`` кнопки и не записывает
+его в данные диалога. При переходе через ``SwitchTo``, ``Next`` или ``Back``
+и возврате в исходное окно виджет снова покажет ``primary_text``. Если
+разместить обе кнопки из примера в одном окне, подтверждения будет ждать
+только нажатая кнопка. Виджет отличает свой колбэк по уникальному ``id``.
 
 TimeSelect
 ----------
 
-Виджет для выбора времени (часы и минуты). Представляет собой две отдельные клавиатуры для выбора часов и минут, что позволяет пользователю легко ввести нужное время.
+В ``TimeSelect`` часы и минуты выбирают отдельно. Пока пользователь выбрал
+только одно значение, в ``on_value_changed`` приходит ``None``.
 
 Использование
 ^^^^^^^^^^^^^
@@ -335,8 +370,8 @@ TimeSelect
 
     from datetime import time
 
-    from maxo.dialogs import Dialog, DialogManager, Window
-    from maxo.dialogs.widgets.kbd import TimeSelect
+    from maxo.dialogs import ChatEvent, Dialog, DialogManager, Window
+    from maxo.dialogs.widgets.kbd import ManagedTimeSelect, TimeSelect
     from maxo.dialogs.widgets.text import Const
     from maxo.fsm import State, StatesGroup
 
@@ -344,18 +379,15 @@ TimeSelect
     class MySG(StatesGroup):
         time_selection = State()
 
-    # Имена аргументов важны: OnValueChanged - Protocol, а не просто Callable
     async def on_time_selected(
-        event,
-        counter,
+        event: ChatEvent,
+        counter: ManagedTimeSelect,
         dialog_manager: DialogManager,
         value: time | None,
     ) -> None:
-        # value равен None, пока выбраны не оба значения - час и минута
         if value is None:
             return
-        await event.callback_answer(f"Вы выбрали время: {value.strftime('%H:%M')}")
-        dialog_manager.dialog_data["selected_time"] = value
+        dialog_manager.dialog_data["selected_time"] = value.isoformat()
 
     dialog = Dialog(
         Window(
@@ -371,45 +403,67 @@ TimeSelect
 Параметры
 ^^^^^^^^^
 
-*   **id** (:py:class:`str`): Уникальный идентификатор виджета.
-*   **when** (:py:class:`~maxo.dialogs.widgets.common.WhenCondition`, optional): Условие, при котором виджет будет отображаться.
-*   **hour_header** (:py:class:`~maxo.dialogs.widgets.text.TextWidget`, optional): Текст заголовка для выбора часов. По умолчанию "Hour".
-*   **minute_header** (:py:class:`~maxo.dialogs.widgets.text.TextWidget`, optional): Текст заголовка для выбора минут. По умолчанию "Minute".
-*   **button_text** (:py:class:`~maxo.dialogs.widgets.text.TextWidget`, optional): Формат текста для кнопок часов/минут, которые не выбраны. По умолчанию "{value}".
-*   **button_selected_text** (:py:class:`~maxo.dialogs.widgets.text.TextWidget`, optional): Формат текста для выбранных кнопок часов/минут. По умолчанию "[{value}]".
-*   **on_hour_click** (:py:class:`~maxo.dialogs.widgets.kbd.time.OnClick`, optional): Обработчик нажатия на кнопку часа. Принимает ``event``, ``counter``, ``dialog_manager``, ``value: int``.
-*   **on_minute_click** (:py:class:`~maxo.dialogs.widgets.kbd.time.OnClick`, optional): Обработчик нажатия на кнопку минуты. Сигнатура та же, что у ``on_hour_click``.
-*   **on_value_changed** (:py:class:`~maxo.dialogs.widgets.kbd.time.OnValueChanged`, optional): Обработчик изменения выбранного времени. Принимает ``event``, ``counter``, ``dialog_manager``, ``value: datetime.time | None``. Значение равно ``None``, пока выбран только час или только минута. Оба типа - ``Protocol``, поэтому для прохождения ``mypy`` имена аргументов должны совпадать.
-*   **hour_width** (:py:class:`int`, optional): Количество кнопок часов в одной строке. По умолчанию 6.
-*   **minute_precision** (:py:class:`int`, optional): Шаг для минут (например, 5 для 0, 5, 10... минут). По умолчанию 5.
-*   **minute_width** (:py:class:`int`, optional): Количество кнопок минут в одной строке. По умолчанию 6.
+- У каждого виджета свой ``id``. Параметр ``when`` управляет его видимостью.
+- За заголовки отвечают ``hour_header`` и ``minute_header``. По умолчанию это
+  ``Const("Hour")`` и ``Const("Minute")``. Чтобы перевести их, передайте
+  ``Const("Часы")`` и ``Const("Минуты")``.
+- Подписи кнопок задают ``button_text`` и ``button_selected_text``. По умолчанию
+  у обычной кнопки шаблон ``Format("{value}")``, у выбранной - ``Format("[{value}]")``.
+- ``hour_width`` и ``minute_width`` задают число кнопок в ряду, по умолчанию 6.
+  Шаг в минутах ``minute_precision`` по умолчанию равен 5. Все три значения
+  должны быть положительными.
+
+Обработчики ``on_hour_click`` и ``on_minute_click`` получают выбранный час или
+минуту в аргументе ``value: int``. После записи выбора виджет вызывает
+``on_value_changed`` с ``value: time | None``. Остальные аргументы у всех трёх
+функций совпадают. Сохраните имена ``event``, ``counter``, ``dialog_manager`` и
+``value`` из примера, чтобы сигнатуры соответствовали протоколам ``OnClick`` и
+``OnValueChanged`` при проверке mypy.
 
 Управление виджетом (ManagedTimeSelect)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Вы можете получить или установить выбранное время программно с помощью ``ManagedTimeSelect``, который доступен через ``widget`` в обработчиках, или через ``manager.find(widget_id).get_value()``.
+В обработчике ``on_time_selected`` объект ``ManagedTimeSelect`` приходит
+в аргументе ``counter``. В другом обработчике найдите его по идентификатору.
+Метод ``get_value()`` возвращает время или ``None``. Изменение значения
+асинхронно и вызывает ``on_value_changed``.
 
-*   **get_value() -> datetime.time | None**: Возвращает выбранное время или ``None``, если ничего не выбрано.
-*   **set_value(value: datetime.time | None)**: Устанавливает выбранное время.
+.. code-block:: python
+
+    from datetime import time
+
+    from maxo.dialogs import DialogManager
+    from maxo.dialogs.widgets.kbd import ManagedTimeSelect
+
+    async def set_default_time(manager: DialogManager) -> None:
+        widget = manager.find("time_selector")
+        if isinstance(widget, ManagedTimeSelect) and widget.get_value() is None:
+            await widget.set_value(time(9, 0))
+
+В ``on_time_selected`` вызов ``value.isoformat()`` превращает время в строку
+для записи в JSON. Восстановить время можно через ``time.fromisoformat``.
 
 Навигационные кнопки
 --------------------
 
-Готовые кнопки для переключения между окнами без написания обработчиков:
+``Next`` и ``Back`` переключают окна по порядку, а ``SwitchTo`` открывает
+указанное окно. Подробнее о :doc:`переходах <transitions>`.
 
 .. code-block:: python
 
-    from maxo.dialogs.widgets.kbd import Next, Back, SwitchTo
+    from maxo.dialogs.widgets.kbd import Back, Next, SwitchTo
     from maxo.dialogs.widgets.text import Const
+    from maxo.fsm import State, StatesGroup
 
-    # Следующее окно (по порядку объявления в Dialog)
+    class Menu(StatesGroup):
+        main = State()
+        settings = State()
+
     Next(Const("Далее →"), id="next")
 
-    # Предыдущее окно
     Back(Const("← Назад"), id="back")
 
-    # Переключиться на конкретное состояние
-    SwitchTo(Const("В настройки"), id="to_settings", state=SG.settings)
+    SwitchTo(Const("В настройки"), id="to_settings", state=Menu.settings)
 
 Прочие виджеты
 ==============
@@ -420,8 +474,13 @@ DynamicMedia / StaticMedia
 Окно может содержать медиа (фото, видео, файл). ``StaticMedia`` задаёт медиа прямо
 в окне, ``DynamicMedia`` берёт его из данных геттера по ключу.
 
-Медиа описывается объектом ``MediaAttachment``: файл с диска (``path``), ссылка
-(``url``) или уже загруженное медиа (``media_id``).
+Геттер для ``DynamicMedia`` возвращает список ``MediaAttachment``.
+Укажите файл на диске (``path``) или уже загруженное медиа (``media_id``).
+Ссылку ``url`` можно передать только для изображения (``AttachmentType.IMAGE``).
+Для других типов попытка отправки по URL вызовет ``ValueError``.
+
+В примере оба изображения лежат в ``examples/files``. Запускайте бота
+из корня репозитория или подставьте свои пути.
 
 .. code-block:: python
 
@@ -430,46 +489,71 @@ DynamicMedia / StaticMedia
     from maxo.dialogs.widgets.media import DynamicMedia, StaticMedia
     from maxo.dialogs.widgets.text import Const
     from maxo.enums import AttachmentType
+    from maxo.fsm import State, StatesGroup
 
-    async def media_getter(**kwargs):
-        # DynamicMedia ждёт список MediaAttachment, а не голый URL
+    class Gallery(StatesGroup):
+        main = State()
+        static = State()
+
+    async def media_getter(**kwargs: object) -> dict[str, list[MediaAttachment]]:
         return {
             "photo": [
                 MediaAttachment(
                     AttachmentType.IMAGE,
-                    url="https://example.com/photo.jpg",
+                    path="examples/files/low-watermelon.png",
                 ),
             ],
         }
 
     Window(
-        DynamicMedia("photo"),  # "photo" - ключ из данных геттера
+        DynamicMedia("photo"),
         Const("Фото из геттера"),
-        state=SG.main,
+        state=Gallery.main,
         getter=media_getter,
     )
 
     Window(
-        StaticMedia(path="files/watermelon.jpg"),
-        Const("Фото, зашитое в окно"),
-        state=SG.static,
+        StaticMedia(path="examples/files/watermelon.jpg"),
+        Const("Фотография из файла"),
+        state=Gallery.static,
     )
 
 MessageInput
 ------------
 
-Слушает текстовые сообщения от пользователя, находясь в конкретном окне. Используется для сбора свободного текстового ввода.
+По умолчанию ``MessageInput`` передаёт обработчику все сообщения, пока
+открыто окно. Для имени подойдут только сообщения с непустым текстом,
+включая подписи к вложениям. Укажите ``content_types=AttachmentType.TEXT``.
+Для нескольких типов можно передать список.
 
 .. code-block:: python
 
+    from maxo.dialogs import Dialog, DialogManager, Window
     from maxo.dialogs.widgets.input import MessageInput
+    from maxo.dialogs.widgets.text import Const, Format
+    from maxo.enums import AttachmentType
+    from maxo.fsm import State, StatesGroup
+    from maxo.types import MessageCreated
 
-    async def on_message(message, widget, manager):
-        manager.dialog_data["user_input"] = message.text
+    class Form(StatesGroup):
+        name = State()
+        summary = State()
+
+    async def on_message(
+        message: MessageCreated, widget: MessageInput, manager: DialogManager
+    ) -> None:
+        manager.dialog_data["name"] = message.text
         await manager.next()
 
-    Window(
-        Const("Введите ваше имя:"),
-        MessageInput(on_message),
-        state=SG.input_name,
+    dialog = Dialog(
+        Window(
+            Const("Введите имя"),
+            MessageInput(on_message, content_types=AttachmentType.TEXT),
+            state=Form.name,
+        ),
+        Window(
+            Format("Привет, {dialog_data[name]}!"),
+            parse_mode=None,
+            state=Form.summary,
+        ),
     )

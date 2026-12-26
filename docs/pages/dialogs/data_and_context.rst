@@ -2,169 +2,123 @@
 Данные и контекст
 =================
 
-Данные, необходимые для рендеринга текста, клавиатур и медиа в окне, берутся из словаря (контекста).
+При отрисовке окна менеджер собирает словарь данных для виджетов. В нём
+уже есть ``event``, ``middleware_data``, ``start_data`` и ``dialog_data``.
+Поля из геттеров дополняют этот словарь.
 
-Геттеры (Getters)
-=================
+Геттеры окна и диалога
+======================
 
-Геттер - это функция, возвращающая словарь с данными для шаблонов и форматов. Геттер можно повесить как на всё окно (``Window``), так и на весь диалог (``Dialog``). Словари объединяются.
-
-Геттер на окно
---------------
-
-.. code-block:: python
-
-    from maxo.dialogs import Window
-    from maxo.dialogs.widgets.text import Format
-    from maxo.fsm import State, StatesGroup
-
-    class SG(StatesGroup):
-        main = State()
-
-    async def get_user_data(**kwargs):
-        return {"name": "Иван", "balance": 100}
-
-    Window(
-        Format("Пользователь {name}, баланс: {balance}"),
-        state=SG.main,
-        getter=get_user_data,
-    )
-
-Геттер на диалог
-----------------
-
-Если один и тот же набор данных нужен во всех окнах диалога, удобнее повесить геттер на весь ``Dialog``. Он будет вызван для каждого окна, а его результат объединится со словарём локального геттера окна.
+Общие значения вынесите в геттер диалога. Геттер окна вызывается после
+него и может заменить значение с тем же ключом. Например, название
+приложения нужно в обоих окнах, а подробное описание - только во втором.
 
 .. code-block:: python
 
     from maxo.dialogs import Dialog, Window
-    from maxo.dialogs.widgets.text import Const, Format
+    from maxo.dialogs.widgets.kbd import Back, Next
+    from maxo.dialogs.widgets.text import Format
     from maxo.fsm import State, StatesGroup
 
-    class SG(StatesGroup):
+    class Menu(StatesGroup):
         main = State()
         details = State()
 
-    async def common_getter(**kwargs):
-        """Общий геттер - данные доступны во всех окнах."""
-        return {"app_name": "МойБот", "version": "1.0"}
+    async def common_getter(**kwargs: object) -> dict[str, str]:
+        return {"app_name": "Афиша", "version": "1.0"}
 
-    async def details_getter(**kwargs):
-        """Локальный геттер - только для окна details."""
-        return {"info": "Подробная информация"}
+    async def details_getter(**kwargs: object) -> dict[str, str]:
+        return {"info": "Расписание сеансов на сегодня"}
 
     dialog = Dialog(
         Window(
             Format("{app_name} v{version}"),
-            Const("Главное окно"),
-            state=SG.main,
+            Next(),
+            state=Menu.main,
         ),
         Window(
             Format("{app_name}: {info}"),
-            state=SG.details,
-            getter=details_getter,  # локальный геттер
+            Back(),
+            state=Menu.details,
+            getter=details_getter,
         ),
-        getter=common_getter,  # общий геттер для всех окон
+        getter=common_getter,
     )
 
-Данные из Middleware
-====================
+Данные из контекста
+===================
 
-Геттеры поддерживают Dependency Injection (как и обычные хэндлеры ``maxo``). Данные из мидлварей автоматически доступны в геттерах.
-
-Например, если у вас есть мидлварь, которая по каждому событию достаёт из базы объект текущего пользователя:
-
-.. code-block:: python
-
-    from typing import Any
-
-    from maxo.routing.ctx import Ctx
-    from maxo.routing.interfaces.middleware import BaseMiddleware, NextMiddleware
-    from maxo.types import MessageCreated
-
-    class UserMiddleware(BaseMiddleware[MessageCreated]):
-        async def __call__(
-            self,
-            update: MessageCreated,
-            ctx: Ctx,
-            next: NextMiddleware[MessageCreated],
-        ) -> Any:
-            user = await get_user_from_db(update.message.unsafe_sender.user_id)
-            ctx["user"] = user  # кладём в контекст
-            return await next(ctx)
-
-То в геттере вы можете принять ``user`` через аргумент:
+При вызове геттера maxo передаёт содержимое ``manager.middleware_data``
+именованными аргументами. Укажите нужные параметры по имени, а остальные
+примите через ``**kwargs``. Например, ``update_context`` содержит сведения
+о пользователе. Если отправителя нет, можно вывести общее приветствие.
 
 .. code-block:: python
 
-    async def get_user_data(user: User, **kwargs):
-        # user подставляется из мидлвари автоматически
-        return {"name": user.full_name, "balance": user.balance}
+    from maxo.routing.middlewares.update_context import UpdateContext
 
-.. seealso::
+    async def greeting(
+        update_context: UpdateContext, **kwargs: object
+    ) -> dict[str, str]:
+        user = update_context.user
+        return {"name": user.first_name if user is not None else "гость"}
 
-   Подробнее о создании и регистрации мидлварей: :doc:`/pages/event-handling/middlewares`.
+Таким же способом доступны данные приложения и
+:doc:`мидлварей <../event-handling/middlewares>`. Если геттер нужен при
+обновлении разных окон, убедитесь, что все сценарии передают нужный ключ.
 
-DialogData и StartData
-======================
+Данные при запуске
+==================
 
-Помимо геттеров, у ``DialogManager`` есть доступ к состоянию диалога через два ключевых словаря.
-
-start_data - данные между диалогами
-------------------------------------
-
-``start_data`` - это **неизменяемые** данные, переданные при запуске диалога через ``manager.start(state, data={...})``. Используются для передачи начальных параметров **из одного диалога в другой** (или из хэндлера в диалог).
-
-**Пример 1: Запуск диалога из хэндлера с данными**
+``start_data`` получает значение аргумента ``data`` при
+``await manager.start(state, data=...)``. Это может быть словарь, список,
+число, строка или ``None``. По умолчанию данных нет. Словари и списки
+остаются изменяемыми. Для промежуточных ответов пользователя удобнее
+выделить ``dialog_data``.
 
 .. code-block:: python
 
-    from maxo.dialogs import DialogManager
+    from maxo import Router
+    from maxo.dialogs import Dialog, DialogManager, Window
+    from maxo.dialogs.widgets.text import Format
+    from maxo.fsm import State, StatesGroup
     from maxo.routing.filters import Command
     from maxo.types import MessageCreated
 
+    class Profile(StatesGroup):
+        main = State()
+
+    router = Router()
+
     @router.message_created(Command("profile"))
-    async def show_profile(message: MessageCreated, dialog_manager: DialogManager):
-        await dialog_manager.start(
-            ProfileSG.main,
-            data={"user_id": message.message.unsafe_sender.user_id},
-        )
-
-**Пример 2: Чтение start_data в геттере**
-
-.. code-block:: python
-
-    from maxo.dialogs import DialogManager
-
-    async def profile_getter(dialog_manager: DialogManager, **kwargs):
-        user_id = dialog_manager.start_data["user_id"]
-        user = await get_user_from_db(user_id)
-        return {"name": user.name, "age": user.age}
-
-**Пример 3: Запуск вложенного диалога с данными**
-
-.. code-block:: python
-
-    from maxo.dialogs import DialogManager
-    from maxo.dialogs.widgets.kbd import Button
-    from maxo.types import MessageCallback
-
-    async def on_edit_click(
-        callback: MessageCallback,
-        button: Button,
-        dialog_manager: DialogManager,
+    async def show_profile(
+        update: MessageCreated, dialog_manager: DialogManager
     ) -> None:
-        # Передаём данные из текущего диалога в дочерний
-        await dialog_manager.start(
-            EditSG.main,
-            data={"item_id": dialog_manager.dialog_data["selected_item"]},
-        )
+        await dialog_manager.start(Profile.main, data={"user_id": update.user_id})
 
+    async def profile_getter(
+        dialog_manager: DialogManager, **kwargs: object
+    ) -> dict[str, str]:
+        data = dialog_manager.start_data
+        user_id = data.get("user_id") if isinstance(data, dict) else None
+        return {"user_id": str(user_id) if user_id is not None else "не указан"}
 
-dialog_data - данные между окнами
-----------------------------------
+    router.include(
+        Dialog(
+            Window(
+                Format("ID пользователя: {user_id}"),
+                state=Profile.main,
+                getter=profile_getter,
+            ),
+        ),
+    )
 
-``dialog_data`` - это **мутируемый** словарь для хранения промежуточных данных **внутри одного диалога**, между переходами окон. Аналог FSM-хранилища, но привязан к конкретному диалогу.
+Данные между окнами
+===================
+
+``dialog_data`` - словарь одного запущенного диалога. У вложенного диалога
+свой словарь. Нужные ему значения передайте в ``data`` при запуске. Результат
+можно вернуть в родительский диалог через :doc:`done(result) <transitions>`.
 
 .. code-block:: python
 
@@ -172,23 +126,18 @@ dialog_data - данные между окнами
     from maxo.dialogs.widgets.input import MessageInput
     from maxo.types import MessageCreated
 
-    async def on_name_input(message: MessageCreated, widget: MessageInput, manager: DialogManager):
-        manager.dialog_data["name"] = message.message.body.text
-        await manager.next()
+    async def on_name_input(
+        update: MessageCreated, widget: MessageInput, manager: DialogManager
+    ) -> None:
+        if update.text:
+            manager.dialog_data["name"] = update.text
+            await manager.next()
 
-    async def on_age_input(message: MessageCreated, widget: MessageInput, manager: DialogManager):
-        manager.dialog_data["age"] = message.message.body.text
-        await manager.next()
+    async def summary_getter(
+        dialog_manager: DialogManager, **kwargs: object
+    ) -> dict[str, str]:
+        return {"name": dialog_manager.dialog_data.get("name", "-")}
 
-    async def summary_getter(dialog_manager: DialogManager, **kwargs):
-        return {
-            "name": dialog_manager.dialog_data.get("name", "-"),
-            "age": dialog_manager.dialog_data.get("age", "-"),
-        }
-
-.. important::
-
-   **Главное отличие:**
-
-   - ``start_data`` - передаётся извне при запуске и **не изменяется**. Для связи *между* диалогами.
-   - ``dialog_data`` - создаётся внутри диалога и **свободно мутируется**. Для связи *между окнами* одного диалога.
+Если используете Redis или ``JsonMemoryStorage``, храните значения, которые
+можно записать в JSON. Например, время можно сохранить через
+``value.isoformat()``. Объекты сервисов передавайте через контекст.
