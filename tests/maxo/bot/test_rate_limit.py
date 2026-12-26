@@ -99,6 +99,7 @@ async def test_retries_message_with_seconds_and_http_date(
         "1.5",
         "Sun, 06 Nov 1994 08:49:37 GMT",
         "Thu, 01 Jan 2099 00:00:00 GMT, 5",
+        "Thu, 31 Feb 2099 00:00:00 GMT",
     ],
 )
 async def test_backoff_is_bounded_and_preserves_last_error(
@@ -183,3 +184,8 @@ async def test_external_requests_and_files_are_not_replayed(
     with pytest.raises(MaxBotTooManyRequestsError):
         await RateLimitRetryMiddleware().handle(request, send)
     send.assert_awaited_once()
+
+
+def test_negative_retry_limit_is_rejected() -> None:
+    with pytest.raises(ValueError, match="max_retries"):
+        RateLimitRetryMiddleware(max_retries=-1)
