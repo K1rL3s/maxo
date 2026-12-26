@@ -27,7 +27,7 @@ Gemini держи здесь, не в Claude-only skills; файлы под от
 uv sync --all-groups   # все extras, иначе падают тесты интеграций
 just lint              # ruff + black + codespell + slotscheck + bandit
 just mypy
-just test              # аргументы pytest: just test -k dialogs
+just test -k maxo_dialog
 uv run pytest tests/path/test_file.py::test_name -v
 ```
 
@@ -258,7 +258,14 @@ API. Изменение контракта синхронизирует мето
   `on_error`, `page=0` и `page > max`, пустой `ListGroup`.
 - Hooks и transport сверяй с `tests/maxo_webhook`; секрет webhook тестируй в
   положительном и отрицательном сценарии.
-- Покрытие 90%+: `uv run pytest tests/ --cov=src --cov-report=term`.
+- Для выборочного запуска используй `just test` для `tests/` или
+  `just butcher-test` для `butcher/tests`. Обе команды принимают аргументы pytest
+  и работают без порога покрытия.
+- `just test-all` запускает по одной сессии nox для Python 3.12, 3.13 и 3.14.
+  В каждой сессии сначала идут тесты из `tests/` с порогом покрытия `src/` в 90%,
+  затем тесты из `butcher/tests`.
+- `just all` один раз выполняет `just lint` с автоисправлениями и `just mypy`,
+  затем запускает `just test-all`.
 
 ## Документация и примеры
 
@@ -278,12 +285,14 @@ API. Изменение контракта синхронизирует мето
 
 - `lint.yml` (Python 3.14): `ruff check --no-fix`, `black --check`, `mypy`,
   `codespell src examples`, `slotscheck -m maxo`, `bandit -c pyproject.toml src
-  -r`. `test.yml`: Python 3.12-3.14 x резолвинг `lowest-direct`/`highest`,
-  `just test --cov-report=xml`; `just test-all` (nox) в CI не используется.
-- Резолвинг в `test.yml` задаёт `UV_RESOLUTION` на уровне job, не `uv sync
-  --resolution`: иначе `uv run` в рецептах перерезолвил бы до `highest` и
-  `lowest-direct` тестировал бы свежие версии. Локально:
-  `UV_RESOLUTION=lowest-direct just test`.
+  -r`.
+- В `test.yml` на Linux каждую версию Python проверяют с `lowest-direct` и `highest`.
+  В каждом задании запускается одна сессия nox, например
+  `just test-all -s test-3.14 -- --cov-report=xml`. Аргументы после `--`
+  получает только `pytest tests/`.
+- Задавай `UV_RESOLUTION` на уровне задания. Если указать `--resolution` только
+  для `uv sync`, следующий `uv run` вернётся к `highest`. Для проверки минимальных
+  версий прямых зависимостей запусти `UV_RESOLUTION=lowest-direct just test-all`.
 - Python ставит `setup-uv` входом `python-version`, `actions/setup-python` нет.
   Кэш `uv` не настраивается (дефолты хватает). В `test.yml` нужен
   `cache-suffix: ${{ matrix.dependency-resolution }}`, иначе шесть job делят одну
