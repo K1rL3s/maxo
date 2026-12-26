@@ -307,6 +307,9 @@ target-version = ["py312"]
 extend-exclude = 'docs/conf\.py'
 
 [tool.pytest.ini_options]
+addopts = "-ra"
+strict_markers = true
+strict_config = true
 # log_cli печатал DEBUG-лог на каждый тест и раздувал вывод в несколько раз.
 # Для отладки включай точечно: `uv run pytest --log-cli-level=DEBUG`.
 asyncio_mode = "auto"
