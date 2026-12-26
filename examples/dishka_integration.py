@@ -1,8 +1,3 @@
-"""
-Dishka integration example: container, setup_dishka, handler with auto_inject.
-Run: pip install maxo[dishka], then python examples/dishka_integration.py
-"""
-
 import asyncio
 import logging
 import os
@@ -18,7 +13,7 @@ from dishka import (
 )
 
 from maxo import Bot, Dispatcher
-from maxo.integrations.dishka import setup_dishka
+from maxo.integrations.dishka import CONTAINER_NAME, setup_dishka
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCreated
 
@@ -44,7 +39,6 @@ class AppProvider(Provider):
         return GreeterService()
 
 
-# greeter приходит из контейнера по типу аргумента (auto_inject)
 async def start_handler(
     message: MessageCreated,
     greeter: FromDishka[GreeterService],
@@ -56,15 +50,15 @@ async def start_handler(
 async def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     container: AsyncContainer = make_async_container(AppProvider())
-    bot = await container.get(Bot)
-    dp = await container.get(Dispatcher)
-    # auto_inject=True - зависимости подставляются в хендлеры по типам аргументов
-    setup_dishka(container, dp, auto_inject=True)
-    dp.message_created.handler(start_handler, CommandStart())
     try:
+        bot = await container.get(Bot)
+        dp = await container.get(Dispatcher)
+        dp.workflow_data[CONTAINER_NAME] = container
+        setup_dishka(container, dp, auto_inject=True)
+        dp.message_created.handler(start_handler, CommandStart())
         await dp.start_polling(bot)
     finally:
-        await container.close()  # Обязательно закрыть контейнер при выходе
+        await container.close()
 
 
 if __name__ == "__main__":
