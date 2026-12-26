@@ -20,7 +20,8 @@
 
 При неверной подписи или ошибке разбора полей функция вызывает
 ``InvalidWebAppInitDataError`` из ``maxo.errors``.
-В результате ``data.user`` содержит ``WebAppUser`` с полями ``id``,
+Результат разбора - объект ``WebAppInitData``. В поле ``data.user``
+хранится экземпляр ``WebAppUser`` с полями ``id``,
 ``first_name`` и дополнительными данными профиля. ``data.chat`` может содержать
 ``WebAppChat`` с полями ``id`` и ``type`` или быть равным ``None``.
 Значение ``start_param`` зависит от :doc:`ссылки запуска <link>`.

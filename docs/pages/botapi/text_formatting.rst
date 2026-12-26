@@ -186,6 +186,16 @@ Text API (``maxo.utils.formatting``)
 Справочник декораторов текста
 ==============================
 
+.. autodata:: maxo.utils.text_decorations.html_decoration
+   :no-value:
+
+   Экземпляр ``HtmlDecoration``, доступный как ``maxo.html``.
+
+.. autodata:: maxo.utils.text_decorations.markdown_decoration
+   :no-value:
+
+   Экземпляр ``MarkdownDecoration``, доступный как ``maxo.md``.
+
 .. autoclass:: maxo.utils.text_decorations.TextDecoration
    :members:
    :undoc-members:
@@ -197,3 +207,11 @@ Text API (``maxo.utils.formatting``)
 .. autoclass:: maxo.utils.text_decorations.MarkdownDecoration
    :members:
    :undoc-members:
+
+.. autofunction:: maxo.utils.text_decorations.add_surrogates
+
+   Преобразует строку в байты UTF-16LE.
+
+.. autofunction:: maxo.utils.text_decorations.remove_surrogates
+
+   Декодирует байты UTF-16LE в строку.
