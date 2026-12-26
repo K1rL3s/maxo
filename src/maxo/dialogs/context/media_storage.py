@@ -10,7 +10,7 @@ from maxo.enums import AttachmentType
 
 class CachedMediaId(NamedTuple):
     media_id: MediaId
-    mtime: float | None
+    mtime: int | None
 
 
 class MediaIdStorage(MediaIdStorageProtocol):
@@ -39,13 +39,13 @@ class MediaIdStorage(MediaIdStorageProtocol):
                 return None
         return cached.media_id
 
-    def _get_file_mtime(self, path: Path | str | None) -> float | None:
+    def _get_file_mtime(self, path: Path | str | None) -> int | None:
         if not path:
             return None
         path = Path(path)
         if not path.exists():
             return None
-        return path.stat().st_mtime
+        return path.stat().st_mtime_ns
 
     async def save_media_id(
         self,

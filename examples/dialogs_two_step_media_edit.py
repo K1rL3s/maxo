@@ -115,7 +115,7 @@ media_dialog = Dialog(
     ),
     Window(
         DynamicMedia("media"),
-        Format("С обходом: {title}\nСообщение мигает после изменения"),
+        Format("С обходом: {title}\nПри замене файла превью может мигнуть"),
         Button(Const("⬅️ Назад"), id="back", on_click=on_back_media),
         Button(Const("➡️ Вперёд"), id="next", on_click=on_next_media),
         SwitchTo(Const("🐛 Окно с багом"), id="to_bug", state=SG.bug),

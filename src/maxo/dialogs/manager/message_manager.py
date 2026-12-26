@@ -97,6 +97,7 @@ class MessageManager(MessageManagerProtocol):
     ) -> bool:
         if (
             (new_message.text != old_message.text)
+            or old_message.keyboard
             or new_message.keyboard
             or
             # we do not know if link preview changed
@@ -104,7 +105,9 @@ class MessageManager(MessageManagerProtocol):
         ):
             return True
 
-        return self.had_media(old_message) or self.need_media(new_message)
+        return not new_message.media_unchanged and (
+            self.had_media(old_message) or self.need_media(new_message)
+        )
 
     def _can_edit(self, new_message: NewMessage, old_message: OldMessage) -> bool:
         return True
@@ -245,6 +248,7 @@ class MessageManager(MessageManagerProtocol):
     ) -> bool:
         return (
             new_message.two_step_media_edit
+            and not new_message.media_unchanged
             and self.had_media(old_message)
             and self.need_media(new_message)
         )
@@ -343,7 +347,7 @@ class MessageManager(MessageManagerProtocol):
             if isinstance(attach, MediaAttachments)
         ]
         for media, sent in zip(new_message.media, sent_media, strict=False):
-            if media.path is None and media.url is None:
+            if not await new_message.can_cache_media(media):
                 continue
             await self.media_id_storage.save_media_id(
                 path=media.path,

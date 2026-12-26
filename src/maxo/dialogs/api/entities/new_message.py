@@ -1,5 +1,7 @@
+import asyncio
 from dataclasses import field
 from enum import Enum
+from pathlib import Path
 
 from maxo.dialogs.api.entities import MediaAttachment, ShowMode
 from maxo.dialogs.api.entities.link_preview import LinkPreviewOptions
@@ -55,3 +57,43 @@ class NewMessage(MaxoType):
     text: str | None = None
     link_to: NewMessageLink | None = None
     two_step_media_edit: bool = False
+    media_unchanged: bool = field(default=False, init=False, compare=False, repr=False)
+    _file_mtimes: dict[Path | str, int | None] = field(
+        default_factory=dict,
+        init=False,
+        compare=False,
+        repr=False,
+    )
+
+    async def media_sources(self) -> list[str] | None:
+        sources = []
+        for item in self.media:
+            if item.media_id:
+                continue
+            if item.url:
+                sources.append(f"{item.type}:url:{item.url}")
+            elif item.path:
+                mtime = await _file_mtime_ns(item.path)
+                self._file_mtimes[item.path] = mtime
+                if mtime is not None:
+                    sources.append(f"{item.type}:path:{mtime}:{item.path}")
+        return sources if len(sources) == len(self.media) else None
+
+    async def can_cache_media(self, media: MediaAttachment) -> bool:
+        if media.media_id:
+            return False
+        if media.url:
+            return True
+        if not media.path:
+            return False
+        if media.path not in self._file_mtimes:
+            return True
+        mtime = self._file_mtimes[media.path]
+        return mtime is not None and mtime == await _file_mtime_ns(media.path)
+
+
+async def _file_mtime_ns(path: Path | str) -> int | None:
+    try:
+        return (await asyncio.to_thread(Path(path).stat)).st_mtime_ns
+    except OSError:
+        return None

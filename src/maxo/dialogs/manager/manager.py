@@ -1,7 +1,8 @@
 import itertools
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from copy import deepcopy
+from copy import copy, deepcopy
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -169,14 +170,16 @@ class ManagerImpl(DialogManager):
         return cast(StorageProxy, self._ctx[STORAGE_KEY])
 
     async def _remove_kbd(self) -> None:
-        if self.current_stack().last_message_id is None:
+        stack = self.current_stack()
+        if stack.last_message_id is None:
             return
         await self.message_manager.remove_kbd(
             bot=self._ctx["bot"],
             old_message=self._get_last_message(),
             show_mode=self._calc_show_mode(),
         )
-        self.current_stack().last_message_id = None
+        stack.last_message_id = None
+        stack.last_media_sources = None
 
     async def _process_last_dialog_result(
         self,
@@ -397,7 +400,23 @@ class ManagerImpl(DialogManager):
             if new_message.show_mode is ShowMode.AUTO:
                 new_message.show_mode = self._calc_show_mode()
 
-            await self._load_cached_media(new_message)
+            if new_message.media:
+                new_message = replace(
+                    new_message,
+                    media=[copy(item) for item in new_message.media],
+                )
+                media_sources = await new_message.media_sources()
+                new_message.media_unchanged = (
+                    media_sources is not None
+                    and media_sources == stack.last_media_sources
+                    and old_message is not None
+                    and old_message.message_id == stack.last_message_id
+                    and [item.type for item in old_message.media]
+                    == [item.type for item in new_message.media]
+                )
+                await self._load_cached_media(new_message)
+            else:
+                media_sources = []
 
             self._ensure_stack_compatible(stack, new_message)
 
@@ -412,7 +431,7 @@ class ManagerImpl(DialogManager):
                 # we do not have the actual version of message
                 loggers.dialogs.debug("MessageNotModified, not storing ids")
             else:
-                self._save_last_message(sent_message)
+                self._save_last_message(sent_message, media_sources)
 
         except Exception as e:
             current_state = self.current_context().state
@@ -484,11 +503,16 @@ class ManagerImpl(DialogManager):
             attachments=stack.last_attachments,
         )
 
-    def _save_last_message(self, message: OldMessage) -> None:
+    def _save_last_message(
+        self,
+        message: OldMessage,
+        media_sources: list[str] | None = None,
+    ) -> None:
         stack = self.current_stack()
         stack.last_message_id = message.message_id
         stack.last_sequence_id = message.sequence_id
         stack.last_attachments = message.attachments
+        stack.last_media_sources = media_sources
 
     def _calc_show_mode(self) -> ShowMode:
         if self.show_mode is not ShowMode.AUTO:

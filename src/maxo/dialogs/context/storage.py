@@ -119,6 +119,7 @@ class StorageProxy:
                 "intents": stack.intents,
                 "last_message_id": stack.last_message_id,
                 "last_sequence_id": stack.last_sequence_id,
+                "last_media_sources": stack.last_media_sources,
                 "last_attachments": get_retort().dump(
                     stack.last_attachments,
                     list[Attachments],

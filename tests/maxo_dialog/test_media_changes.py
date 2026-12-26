@@ -1,0 +1,249 @@
+import os
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+
+from maxo import Dispatcher
+from maxo.bot import UploadConfig
+from maxo.dialogs import Dialog, DialogManager, Window, setup_dialogs
+from maxo.dialogs.api.entities import MediaAttachment, MediaId
+from maxo.dialogs.context.media_storage import MediaIdStorage
+from maxo.dialogs.test_tools import BotClient
+from maxo.dialogs.test_tools.bot_client import FakeBot
+from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
+from maxo.dialogs.widgets.media import DynamicMedia
+from maxo.dialogs.widgets.text import Const
+from maxo.enums import AttachmentType, ChatType
+from maxo.fsm import State, StatesGroup
+from maxo.fsm.key_builder import DefaultKeyBuilder
+from maxo.routing.events import MaxoUpdate
+from maxo.types import (
+    Callback,
+    CallbackButton,
+    InlineKeyboardAttachment,
+    Message,
+    MessageBody,
+    MessageCallback,
+    MessageCreated,
+    PhotoAttachment,
+    Recipient,
+    SendMessageResult,
+    UploadEndpoint,
+)
+from tests.constants import NOW
+
+
+class Album(StatesGroup):
+    view = State()
+
+
+@pytest.fixture
+async def bot() -> AsyncMock:
+    bot = AsyncMock()
+    bot.me.return_value = await FakeBot().me()
+    bot.upload_config = UploadConfig(processing_max_delay=0)
+    return bot
+
+
+def dispatcher(
+    media: list[MediaAttachment],
+    storage: MediaIdStorage | None = None,
+) -> Dispatcher:
+    dp = Dispatcher(
+        storage=JsonMemoryStorage(),
+        key_builder=DefaultKeyBuilder(with_destiny=True),
+    )
+    window = Window(
+        Const("album"),
+        DynamicMedia(lambda _: media),
+        state=Album.view,
+        two_step_media_edit=True,
+    )
+    dp.include(Dialog(window))
+
+    @dp.message_created()
+    async def start(_: MessageCreated, dialog_manager: DialogManager) -> None:
+        await dialog_manager.start(Album.view)
+
+    @dp.message_callback()
+    async def refresh(_: MessageCallback, dialog_manager: DialogManager) -> None:
+        await dialog_manager.show()
+
+    setup_dialogs(dp, media_id_storage=storage)
+    return dp
+
+
+def sent_message(chat_id: int, *tokens: str) -> Message:
+    return Message(
+        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=chat_id, user_id=1),
+        timestamp=NOW,
+        body=MessageBody(
+            mid=f"mid-{chat_id}",
+            seq=1,
+            text="album",
+            attachments=[
+                PhotoAttachment.factory(i, token, "https://cdn.test/photo")
+                for i, token in enumerate(tokens)
+            ],
+        ),
+    )
+
+
+async def refresh(client: BotClient, message: Message) -> None:
+    update = MessageCallback(
+        timestamp=NOW,
+        callback=Callback(callback_id="cb", user=client.user, timestamp=NOW),
+        message=message,
+    )
+    await client.dp.feed_update(MaxoUpdate(update=update), client.bot)
+
+
+async def test_shared_cache_does_not_change_another_chats_media(bot: AsyncMock) -> None:
+    storage = MediaIdStorage()
+    media = MediaAttachment(AttachmentType.IMAGE, url="https://a.test/p")
+    dp = dispatcher([media], storage)
+    first = BotClient(dp, chat_id=1, bot=bot)
+    second = BotClient(dp, chat_id=2, bot=bot)
+    original = sent_message(1, "first")
+    second_id = "second"
+    bot.send_message.side_effect = [
+        SendMessageResult(message=original),
+        SendMessageResult(message=sent_message(2, second_id)),
+    ]
+    bot.get_message_by_id.return_value = sent_message(1, "edited")
+
+    await first.send("start")
+    storage.cache.clear()
+    await second.send("start")
+    assert bot.send_message.await_count == 2
+    await refresh(first, original)
+    bot.edit_message.assert_not_awaited()
+
+    original.body.text = "previous caption"
+    await refresh(first, original)
+    bot.edit_message.assert_awaited_once()
+    assert bot.edit_message.await_args.kwargs["text"] == "album"
+    (attachment,) = bot.edit_message.await_args.kwargs["attachments"]
+    assert attachment.payload.token == second_id
+
+    bot.edit_message.reset_mock()
+    original.body.text = "album"
+    original.body.unsafe_attachments.append(
+        InlineKeyboardAttachment.factory([[CallbackButton(text="next", payload="p")]]),
+    )
+    await refresh(first, original)
+    bot.edit_message.assert_awaited_once()
+    assert len(bot.edit_message.await_args.kwargs["attachments"]) == 1
+
+
+async def test_album_reorder_is_retried_after_failed_edit(bot: AsyncMock) -> None:
+    media = [
+        MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
+        MediaAttachment(AttachmentType.IMAGE, url="https://a.test/2"),
+    ]
+    client = BotClient(dispatcher(media), bot=bot)
+    original = sent_message(1, "a", "b")
+    bot.send_message.return_value = SendMessageResult(message=original)
+    await client.send("start")
+
+    media.reverse()
+    bot.edit_message.side_effect = [None, RuntimeError("failed"), None, None]
+    bot.get_message_by_id.return_value = sent_message(1, "new-b", "new-a")
+    with pytest.raises(RuntimeError, match="failed"):
+        await refresh(client, original)
+    await refresh(client, original)
+
+    edits = [call.kwargs["attachments"] for call in bot.edit_message.await_args_list]
+    assert [len(edit) for edit in edits] == [0, 2, 0, 2]
+    assert [item.payload.token for item in edits[-1]] == ["b", "a"]
+
+
+@pytest.mark.parametrize("missing_between_renders", [False, True])
+async def test_same_path_with_new_mtime_uploads_again(
+    bot: AsyncMock,
+    tmp_path: Path,
+    missing_between_renders: bool,
+) -> None:
+    path = tmp_path / "photo.jpg"
+    path.write_bytes(b"old")
+    media = MediaAttachment(AttachmentType.IMAGE, path=path)
+    client = BotClient(dispatcher([media]), bot=bot)
+    original = sent_message(1, "original")
+    bot.send_message.return_value = SendMessageResult(message=original)
+    bot.get_upload_url.return_value = UploadEndpoint(
+        url="https://upload.test",
+        token=path.name,
+    )
+    bot.get_message_by_id.return_value = sent_message(1, "replacement")
+    await client.send("start")
+    await refresh(client, original)
+    bot.edit_message.assert_not_awaited()
+
+    stat = path.stat()
+    if missing_between_renders:
+        path.unlink()
+        await refresh(client, original)
+        bot.edit_message.reset_mock()
+    path.write_bytes(b"new")
+    os.utime(path, (stat.st_atime, stat.st_mtime + 1))
+    await refresh(client, original)
+
+    assert bot.edit_message.await_count == 2
+    assert bot.upload_media.await_count == 2
+    assert bot.upload_media.await_args.kwargs["file"].file == b"new"
+
+
+async def test_explicit_id_overrides_a_known_source(bot: AsyncMock) -> None:
+    media = MediaAttachment(AttachmentType.IMAGE, url="https://a.test/p")
+    client = BotClient(dispatcher([media]), bot=bot)
+    original_id = "old"
+    original = sent_message(1, original_id)
+    bot.send_message.return_value = SendMessageResult(message=original)
+    bot.get_message_by_id.return_value = sent_message(1, "new")
+    await client.send("start")
+
+    replacement = "replacement"
+    media.media_id = MediaId(token=replacement)
+    await refresh(client, original)
+
+    assert bot.edit_message.await_count == 2
+    (attachment,) = bot.edit_message.await_args.kwargs["attachments"]
+    assert attachment.payload.token == replacement
+
+    media.media_id = None
+    await refresh(client, sent_message(1, "new"))
+    (restored,) = bot.edit_message.await_args.kwargs["attachments"]
+    assert restored.payload.token == original_id
+
+
+async def test_file_replaced_during_send_is_uploaded_on_refresh(
+    bot: AsyncMock,
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "photo.jpg"
+    path.write_bytes(b"old")
+    original = sent_message(1, "original")
+    client = BotClient(
+        dispatcher([MediaAttachment(AttachmentType.IMAGE, path=path)]),
+        bot=bot,
+    )
+
+    async def replace_after_upload(**kwargs: object) -> SendMessageResult:
+        stat = path.stat()
+        path.write_bytes(b"new")
+        os.utime(path, (stat.st_atime, stat.st_mtime + 1))
+        return SendMessageResult(message=original)
+
+    bot.send_message.side_effect = replace_after_upload
+    bot.get_upload_url.return_value = UploadEndpoint(
+        url="https://upload.test",
+        token=path.name,
+    )
+    bot.get_message_by_id.return_value = sent_message(1, "replacement")
+
+    await client.send("start")
+    await refresh(client, original)
+
+    uploads = [call.kwargs["file"].file for call in bot.upload_media.await_args_list]
+    assert uploads == [b"old", b"new"]
