@@ -3,8 +3,7 @@ from unihttp.http import UploadFile
 
 from maxo.bot.methods.upload.upload_media import UploadMedia
 from maxo.errors import MaxBotBadRequestError, RetvalReturnedError
-
-from .conftest import response
+from tests.conftest import response
 
 
 def method() -> UploadMedia:

@@ -7,6 +7,7 @@ from urllib.parse import unquote
 import pytest
 from aiohttp import ClientConnectionError
 
+from maxo.backoff import BackoffConfig
 from maxo.bot.upload import UploadConfig, UploadMethod, resumable_upload
 from maxo.enums import UploadType
 from maxo.errors import (
@@ -18,8 +19,10 @@ from maxo.errors import (
     MaxBotUnsupportedMediaTypeError,
     MaxoError,
 )
+from maxo.serialization import get_retort
 from maxo.types.upload_media_result import UploadMediaResult
 from maxo.utils.upload_media import BufferedInputFile, InputFile
+from tests.conftest import FAST_BACKOFF
 
 _MIB = 1024 * 1024
 
@@ -57,25 +60,25 @@ class _FakeSession:
         return item
 
 
-class _Retort:
-    def load(self, data: Any, tp: type) -> Any:
-        return tp(**data)
-
-
 async def _run(
     session: _FakeSession,
     data: bytes,
     chunk_size: int,
     chunk_retries: int = 3,
+    chunk_backoff: BackoffConfig = FAST_BACKOFF,
 ) -> UploadMediaResult | None:
     file = BufferedInputFile.file(data, "f.bin")
     return await resumable_upload(
         url="https://upload.example/upload.do",
         file=file,
         session=session,  # type: ignore[arg-type]
-        response_loader=_Retort(),
+        response_loader=get_retort(),
         json_loads=json.loads,
-        config=UploadConfig(chunk_size=chunk_size, chunk_retries=chunk_retries),
+        config=UploadConfig(
+            chunk_size=chunk_size,
+            chunk_retries=chunk_retries,
+            chunk_backoff=chunk_backoff,
+        ),
     )
 
 
@@ -136,7 +139,7 @@ async def test_content_disposition_is_latin1_safe() -> None:
         url="https://upload.example/upload.do",
         file=file,
         session=session,  # type: ignore[arg-type]
-        response_loader=_Retort(),
+        response_loader=get_retort(),
         json_loads=json.loads,
     )
 
@@ -148,29 +151,22 @@ async def test_content_disposition_is_latin1_safe() -> None:
 
 async def test_explicit_total_skips_size_call() -> None:
     session = _FakeSession([_FakeResponse(200, b'{"token": "tok"}')])
-    file = BufferedInputFile.file(b"hello", "f.bin")
+    file = UnsizedFile.file(b"hello", "f.bin")
 
-    with patch.object(
-        BufferedInputFile,
-        "size",
-        side_effect=AssertionError("size() не должен вызываться"),
-    ):
-        result = await resumable_upload(
-            url="https://upload.example/upload.do",
-            file=file,
-            session=session,  # type: ignore[arg-type]
-            response_loader=_Retort(),
-            json_loads=json.loads,
-            size=5,
-        )
+    result = await resumable_upload(
+        url="https://upload.example/upload.do",
+        file=file,
+        session=session,  # type: ignore[arg-type]
+        response_loader=get_retort(),
+        json_loads=json.loads,
+        size=5,
+    )
 
     assert result is not None
     assert session.calls[0]["headers"]["Content-Range"] == "bytes 0-4/5"
 
 
 class _TrackingInputFile(InputFile):
-    """Считает, закрыли ли `stream()` - у `FSInputFile` там открытый файл."""
-
     def __init__(self) -> None:
         self.closed = False
 
@@ -203,7 +199,7 @@ async def test_stream_is_closed_when_chunk_fails() -> None:
             url="https://upload.example/upload.do",
             file=file,
             session=session,  # type: ignore[arg-type]
-            response_loader=_Retort(),
+            response_loader=get_retort(),
             json_loads=json.loads,
             config=UploadConfig(chunk_size=4),
         )
@@ -236,7 +232,7 @@ async def test_default_config_is_used() -> None:
         url="https://upload.example/upload.do",
         file=file,
         session=session,  # type: ignore[arg-type]
-        response_loader=_Retort(),
+        response_loader=get_retort(),
         json_loads=json.loads,
     )
 
@@ -315,8 +311,7 @@ async def test_server_error_is_retried_then_succeeds() -> None:
         ],
     )
 
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        result = await _run(session, b"hello", 1024, chunk_retries=3)
+    result = await _run(session, b"hello", 1024, chunk_retries=3)
 
     assert result is not None
     assert result.token == "tok"  # noqa: S105
@@ -331,19 +326,14 @@ async def test_network_error_is_retried_then_reraised() -> None:
         ],
     )
 
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock),
-        pytest.raises(MaxBotNetworkError, match="boom") as exc_info,
-    ):
+    with pytest.raises(MaxBotNetworkError, match="boom") as exc_info:
         await _run(session, b"hello", 1024, chunk_retries=1)
 
     assert len(session.calls) == 2
-    # Исходная ошибка aiohttp не теряется.
     assert isinstance(exc_info.value.__cause__, ClientConnectionError)
 
 
 async def test_timeout_is_retried_then_succeeds() -> None:
-    # aiohttp кидает голый TimeoutError, он не наследник ClientError.
     session = _FakeSession(
         [
             TimeoutError("timed out"),
@@ -351,8 +341,7 @@ async def test_timeout_is_retried_then_succeeds() -> None:
         ],
     )
 
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        result = await _run(session, b"hello", 1024, chunk_retries=3)
+    result = await _run(session, b"hello", 1024, chunk_retries=3)
 
     assert result is not None
     assert result.token == "tok"  # noqa: S105
@@ -362,10 +351,7 @@ async def test_timeout_is_retried_then_succeeds() -> None:
 async def test_timeout_is_reraised_after_retries() -> None:
     session = _FakeSession([TimeoutError("timed out"), TimeoutError("timed out")])
 
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock),
-        pytest.raises(MaxBotTimeoutError, match="timed out") as exc_info,
-    ):
+    with pytest.raises(MaxBotTimeoutError, match="timed out") as exc_info:
         await _run(session, b"hello", 1024, chunk_retries=1)
 
     assert len(session.calls) == 2
@@ -373,7 +359,6 @@ async def test_timeout_is_reraised_after_retries() -> None:
 
 
 async def test_network_error_is_a_maxo_error() -> None:
-    # Ловить сетевые сбои можно одним `except MaxoError`.
     assert issubclass(MaxBotNetworkError, MaxoError)
     assert issubclass(MaxBotTimeoutError, MaxBotNetworkError)
 
@@ -394,9 +379,8 @@ async def test_first_retry_waits_backoff_min_delay() -> None:
     )
 
     with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        await _run(session, b"hello", 1024, chunk_retries=3)
+        await _run(session, b"hello", 1024, chunk_backoff=UploadConfig().chunk_backoff)
 
-    # Первая пауза - ровно `min_delay`, а не удвоенная.
     first_delay = sleep_mock.await_args_list[0].args[0]
     assert first_delay == UploadConfig().chunk_backoff.min_delay
 
@@ -405,13 +389,12 @@ async def test_size_mismatch_raises() -> None:
     session = _FakeSession([_FakeResponse(200, b'{"token": "tok"}')])
     file = BufferedInputFile.file(b"hello", "f.bin")
 
-    # Файл «усох» между замером размера и стримом.
     with pytest.raises(ValueError, match="изменился во время загрузки"):
         await resumable_upload(
             url="https://upload.example/upload.do",
             file=file,
             session=session,  # type: ignore[arg-type]
-            response_loader=_Retort(),
+            response_loader=get_retort(),
             json_loads=json.loads,
             size=999,
         )
@@ -425,10 +408,7 @@ async def test_server_error_is_raised_after_retries() -> None:
         ],
     )
 
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock),
-        pytest.raises(MaxBotApiError) as exc_info,
-    ):
+    with pytest.raises(MaxBotApiError) as exc_info:
         await _run(session, b"hello", 1024, chunk_retries=1)
 
     assert exc_info.value.error == "upload failed with status 500"
@@ -447,16 +427,12 @@ def test_should_use_resumable_auto_by_threshold() -> None:
 
 
 def test_default_everyday_files_stay_single() -> None:
-    # Обычные загрузки (фото, документы, короткие видео) должны идти тем же
-    # single-путём, что и до появления resumable, - без заметной разницы
     config = UploadConfig()
     assert config.should_use_resumable(1 * _MIB) is False
     assert config.should_use_resumable(config.resumable_threshold - 1) is False
 
 
 def test_default_chunk_equals_threshold_so_boundary_is_one_request() -> None:
-    # Инвариант: файл ровно на пороге уходит одним куском (одним запросом),
-    # как прежний single-аплоад - переход в resumable незаметен
     config = UploadConfig()
     assert config.chunk_size == config.resumable_threshold
     assert config.should_use_resumable(config.resumable_threshold) is True
@@ -484,3 +460,8 @@ def test_estimated_delay_is_capped() -> None:
     huge = config.estimated_processing_delay(UploadType.FILE, 100_000 * _MIB)
 
     assert huge == config.processing_max_delay
+
+
+class UnsizedFile(BufferedInputFile):
+    async def size(self) -> int:
+        raise AssertionError("size() не должен вызываться")

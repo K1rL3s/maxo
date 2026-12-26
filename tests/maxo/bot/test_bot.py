@@ -1,55 +1,38 @@
 import asyncio
+import platform
 from asyncio import CancelledError
 from pathlib import Path
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aiohttp import web
+from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 from unihttp.http import HTTPRequest, HTTPResponse
 from unihttp.middlewares import AsyncHandler, AsyncMiddleware
 
-from maxo.bot.bot import Bot
-from maxo.bot.middlewares import AuthMiddleware
-from maxo.bot.middlewares.headers import CLIENT_HEADERS
-from maxo.bot.upload import UploadConfig, UploadMethod
-from maxo.errors import MaxBotApiError, UnsubscribeError
-from maxo.types import (
-    AttachmentPayload,
-    BotInfo,
-    GetSubscriptionsResult,
-    SimpleQueryResult,
-    Subscription,
-)
-from tests.constants import BOT_ID, NOW, TOKEN
-from tests.factories import make_bot, make_bot_info
+from maxo import __version__
+from maxo.bot import Bot, UploadConfig, UploadMethod, default_client
+from maxo.bot.methods import GetSubscriptions
+from maxo.errors import MaxBotBadRequestError, UnsubscribeError
+from maxo.types import AttachmentPayload
+from tests.conftest import bot_info_response, only_request, response
+from tests.constants import BOT_ID, TOKEN
+from tests.factories import make_bot
+from tests.maxo.conftest import subscriptions_response
+
+ONE = "https://one.example/webhook"
+TWO = "https://two.example/webhook"
+EXPECTED_HEADERS = {
+    "Authorization": TOKEN,
+    "User-Agent": f"Python/{platform.python_version()} maxo/{__version__}",
+    "X-Max-Client-Name": "maxo",
+    "X-Max-Client-Version": __version__,
+    "X-Max-Client-Runtime": f"python{platform.python_version()}",
+}
 
 
-class MockMaxBotApiError(MaxBotApiError):
-    def __init__(self, message: str, code: str = "", error: str = "") -> None:
-        self.message = message
-        self.code = code
-        self.error = error
-
-
-@pytest.fixture
-def mock_client() -> AsyncMock:
-    return AsyncMock()
-
-
-@pytest.fixture
-def mock_bot(mock_client: AsyncMock) -> Bot:
-    return make_bot(client=mock_client)
-
-
-@pytest.fixture
-def bot_info() -> BotInfo:
-    return make_bot_info()
-
-
-async def test_bot_init(bot: Bot) -> None:
-    assert bot.token == TOKEN
+def test_bot_init() -> None:
+    assert make_bot().token == TOKEN
 
 
 def test_default_upload_config_is_not_shared() -> None:
@@ -69,295 +52,200 @@ def test_explicit_upload_config_is_preserved() -> None:
     assert bot.upload_config is config
 
 
-async def test_bot_close(mock_bot: Bot, mock_client: AsyncMock) -> None:
-    await mock_bot.close()
-
-    # Клиент передали снаружи - закрывать его боту нельзя.
-    mock_client.close.assert_not_awaited()
-    assert mock_bot.client is mock_client
-
-
-async def test_closed_own_client_is_recreated() -> None:
-    """Как в aiogram: после `close()` бот снова рабочий."""
-    first = AsyncMock()
-    second = AsyncMock()
-    with patch("maxo.bot.bot.default_client", side_effect=[first, second]):
-        bot = Bot("test")
-        assert bot.client is first
-
+async def test_bot_close_leaves_injected_client_open() -> None:
+    async with ClientSession() as session:
+        client = default_client(session=session)
+        bot = make_bot(client=client)
         await bot.close()
 
-        first.close.assert_awaited_once()
-        assert bot.client is second
+        assert bot.client is client
+        assert not session.closed
+        await client.close()
+        assert session.closed
+
+
+async def test_closed_own_client_is_recreated(api_bot: Bot) -> None:
+    first = api_bot.client
+    with patch.object(first, "close", wraps=first.close) as close:
+        await api_bot.close()
+        await api_bot.close()
+
+    close.assert_awaited_once()
+    assert api_bot.client is not first
 
 
 async def test_async_with_resolves_info_and_closes(
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    client = AsyncMock()
-    client.call_method.return_value = bot_info
-    with patch("maxo.bot.bot.default_client", return_value=client):
-        async with Bot("test") as bot:
-            assert (await bot.me()).user_id == BOT_ID
+    make_request.return_value = bot_info_response()
+    client = api_bot.client
+    async with api_bot as bot:
+        make_request.assert_awaited_once()
+        assert (await bot.me()).user_id == BOT_ID
 
-    client.call_method.assert_awaited_once()
-    client.close.assert_awaited_once()
-
-
-async def test_bot_call_method(mock_bot: Bot, mock_client: AsyncMock) -> None:
-    """`call_method` doesn't resolve bot info as a side effect."""
-    mock_client.call_method.return_value = "test_result"
-
-    result: object = await mock_bot.call_method(MagicMock())
-
-    assert result == "test_result"
-    mock_client.call_method.assert_awaited_once()
+    make_request.assert_awaited_once()
+    assert api_bot.client is not client
 
 
-async def test_close_before_first_request_is_noop(bot: Bot) -> None:
-    await bot.close()
+async def test_bot_call_method_does_not_fetch_bot_info(
+    api_bot: Bot,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = subscriptions_response(ONE)
 
-    assert bot._client is None  # nothing was created, nothing to close
+    result = await api_bot.call_method(GetSubscriptions())
+
+    assert [sub.url for sub in result.subscriptions] == [ONE]
+    assert only_request(make_request).url == "subscriptions"
 
 
-async def test_close_twice_is_noop() -> None:
-    client = AsyncMock()
-    with patch("maxo.bot.bot.default_client", return_value=client):
-        bot = Bot("test")
-        assert bot.client is client
+async def test_close_before_first_request_is_noop(api_bot: Bot) -> None:
+    with patch("aiohttp.ClientSession") as session:
+        await api_bot.close()
 
-        await bot.close()
-        await bot.close()
-
-    client.close.assert_awaited_once()
+    session.assert_not_called()
 
 
 async def test_client_access_never_hits_network(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    """Accessing `.client` repeatedly must not touch the network at all."""
-    assert mock_bot.client is mock_client
-    assert mock_bot.client is mock_client
-
-    mock_client.call_method.assert_not_awaited()
+    first = api_bot.client
+    assert api_bot.client is first
+    make_request.assert_not_awaited()
 
 
 async def test_get_my_info_retries_after_previous_failure(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    mock_client.call_method.side_effect = MockMaxBotApiError("boom")
+    make_request.side_effect = [
+        response({"message": "boom"}, 400),
+        bot_info_response(),
+    ]
 
-    with pytest.raises(MaxBotApiError):
-        await mock_bot.get_my_info()
+    with pytest.raises(MaxBotBadRequestError, match="boom"):
+        await api_bot.get_my_info()
 
-    mock_client.call_method.side_effect = None
-    mock_client.call_method.return_value = bot_info
-
-    assert (await mock_bot.me()).user_id == BOT_ID
-    assert mock_client.call_method.await_count == 2
+    assert (await api_bot.me()).user_id == BOT_ID
 
 
 async def test_me_fetches_info_once_and_caches_it(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    """Без `async with bot` (вебхук, тесты) `me()` сам запрашивает информацию о боте."""
-    mock_client.call_method.return_value = bot_info
+    make_request.return_value = bot_info_response()
 
-    first = await mock_bot.me()
-    second = await mock_bot.me()
+    first = await api_bot.me()
+    second = await api_bot.me()
 
     assert first is second
     assert first.user_id == BOT_ID
-    mock_client.call_method.assert_awaited_once()
+    make_request.assert_awaited_once()
 
 
 async def test_concurrent_me_calls_api_once(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    async def slow_info(*_: object, **__: object) -> BotInfo:
-        await asyncio.sleep(0)  # let the other tasks reach the lock
-        return bot_info
+    async def slow_info(request: HTTPRequest) -> HTTPResponse[object]:
+        await asyncio.sleep(0)
+        return bot_info_response()
 
-    mock_client.call_method.side_effect = slow_info
+    make_request.side_effect = slow_info
+    async with asyncio.timeout(2):
+        results = await asyncio.gather(*(api_bot.me() for _ in range(5)))
 
-    results = await asyncio.gather(*(mock_bot.me() for _ in range(5)))
+    assert results[0].user_id == BOT_ID
+    assert all(result is results[0] for result in results)
+    make_request.assert_awaited_once()
 
-    assert all(result is bot_info for result in results)
-    mock_client.call_method.assert_awaited_once()
 
+@pytest.mark.parametrize("failed", [[ONE], [ONE, TWO]])
+async def test_clear_subscriptions_reports_failed_urls(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    failed: list[str],
+) -> None:
+    completed: list[str] = []
 
-async def test_clear_subscriptions_reports_failed_urls(bot: Bot) -> None:
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(time=NOW, url="https://one.example/webhook"),
-            Subscription(time=NOW, url="https://two.example/webhook"),
-        ],
-    )
-    failure = MockMaxBotApiError("boom")
+    async def subscriptions(request: HTTPRequest) -> HTTPResponse[object]:
+        if request.method == "get":
+            return subscriptions_response(ONE, TWO)
+        url = request.query["url"]
+        if url in failed:
+            return response({"message": f"failed {url}"}, 400)
+        await asyncio.sleep(0)
+        completed.append(url)
+        return response({"success": True})
 
-    async def unsubscribe_side_effect(url: str) -> SimpleQueryResult:
-        if url == "https://one.example/webhook":
-            raise failure
-        return SimpleQueryResult(success=True)
+    make_request.side_effect = subscriptions
 
-    unsubscribe = AsyncMock(side_effect=unsubscribe_side_effect)
+    with pytest.raises(ExceptionGroup) as exc_info:
+        await api_bot.clear_subscriptions()
 
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ),
-        patch.object(Bot, "unsubscribe", new=unsubscribe),
-        pytest.raises(ExceptionGroup) as exc_info,
-    ):
-        await bot.clear_subscriptions()
-
+    assert completed == [url for url in (ONE, TWO) if url not in failed]
     errors = exc_info.value.exceptions
-    assert len(errors) == 1
-    error = errors[0]
-    assert isinstance(error, UnsubscribeError)
-    assert error.url == "https://one.example/webhook"
-    assert error.error is failure
-    assert error.__cause__ is failure
-    # Упавший запрос не отменяет остальные
-    assert [call.kwargs["url"] for call in unsubscribe.await_args_list] == [
-        "https://one.example/webhook",
-        "https://two.example/webhook",
-    ]
+    assert sorted(e.url for e in errors if isinstance(e, UnsubscribeError)) == failed
+    for error in errors:
+        assert isinstance(error, UnsubscribeError)
+        assert isinstance(error.error, MaxBotBadRequestError)
+        assert error.error.message == f"failed {error.url}"
+        assert error.__cause__ is error.error
 
 
-async def test_clear_subscriptions_collects_every_error(bot: Bot) -> None:
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(time=NOW, url="https://one.example/webhook"),
-            Subscription(time=NOW, url="https://two.example/webhook"),
-        ],
-    )
-
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ),
-        patch.object(
-            Bot,
-            "unsubscribe",
-            new=AsyncMock(side_effect=MockMaxBotApiError("boom")),
-        ),
-        pytest.raises(ExceptionGroup) as exc_info,
-    ):
-        await bot.clear_subscriptions()
-
-    assert [
-        error.url
-        for error in exc_info.value.exceptions
-        if isinstance(error, UnsubscribeError)
-    ] == [
-        "https://one.example/webhook",
-        "https://two.example/webhook",
-    ]
-
-
-async def test_clear_subscriptions_does_not_wrap_cancellation(bot: Bot) -> None:
-    # CancelledError нельзя прятать в UnsubscribeError - она едет в группе как есть.
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(time=NOW, url="https://one.example/webhook"),
-        ],
-    )
-
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ),
-        patch.object(Bot, "unsubscribe", new=AsyncMock(side_effect=CancelledError)),
-        pytest.raises(BaseExceptionGroup) as exc_info,
-    ):
-        await bot.clear_subscriptions()
-
-    # Группа с BaseException не сужается до ExceptionGroup.
-    assert not isinstance(exc_info.value, ExceptionGroup)
-    assert [type(error) for error in exc_info.value.exceptions] == [CancelledError]
-
-
-async def test_clear_subscriptions_keeps_errors_next_to_cancellation(bot: Bot) -> None:
-    # Отмена одного запроса не должна прятать провалы остальных.
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(time=NOW, url="https://one.example/webhook"),
-            Subscription(time=NOW, url="https://two.example/webhook"),
-        ],
-    )
-    failure = MockMaxBotApiError("boom")
-
-    async def unsubscribe_side_effect(url: str) -> SimpleQueryResult:
-        if url == "https://one.example/webhook":
+@pytest.mark.parametrize("other_error", [False, True])
+async def test_clear_subscriptions_does_not_wrap_cancellation(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    other_error: bool,
+) -> None:
+    async def subscriptions(request: HTTPRequest) -> HTTPResponse[object]:
+        if request.method == "get":
+            return (
+                subscriptions_response(ONE, TWO)
+                if other_error
+                else subscriptions_response(ONE)
+            )
+        if request.query["url"] == ONE:
             raise CancelledError
-        raise failure
+        return response({"message": "boom"}, 400)
 
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ),
-        patch.object(
-            Bot,
-            "unsubscribe",
-            new=AsyncMock(side_effect=unsubscribe_side_effect),
-        ),
-        pytest.raises(BaseExceptionGroup) as exc_info,
-    ):
-        await bot.clear_subscriptions()
+    make_request.side_effect = subscriptions
 
-    cancelled, unsubscribe_error = exc_info.value.exceptions
-    assert isinstance(cancelled, CancelledError)
-    assert isinstance(unsubscribe_error, UnsubscribeError)
-    assert unsubscribe_error.url == "https://two.example/webhook"
-    assert unsubscribe_error.error is failure
+    with pytest.raises(BaseExceptionGroup) as exc_info:
+        await api_bot.clear_subscriptions()
+
+    assert not isinstance(exc_info.value, ExceptionGroup)
+    errors = exc_info.value.exceptions
+    assert sum(isinstance(e, CancelledError) for e in errors) == 1
+    assert len(errors) == (2 if other_error else 1)
+    if other_error:
+        error = next(e for e in errors if isinstance(e, UnsubscribeError))
+        assert error.url == TWO
+        assert isinstance(error.error, MaxBotBadRequestError)
 
 
 async def test_get_my_info_always_hits_network(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    """Unlike `start()`, repeated `get_my_info()` calls must not be cached —
-    it's the "give me fresh data now" escape hatch."""
-    mock_client.call_method.return_value = bot_info
+    make_request.side_effect = [bot_info_response("Old"), bot_info_response("New")]
 
-    await mock_bot.get_my_info()
-    await mock_bot.get_my_info()
-
-    assert mock_client.call_method.await_count == 2
+    assert (await api_bot.get_my_info()).first_name == "Old"
+    assert (await api_bot.get_my_info()).first_name == "New"
 
 
-async def test_clear_subscriptions_propagates_get_subscriptions_error(bot: Bot) -> None:
-    unsubscribe = AsyncMock()
+async def test_clear_subscriptions_propagates_get_subscriptions_error(
+    api_bot: Bot,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"message": "boom"}, 400)
+    with pytest.raises(MaxBotBadRequestError, match="boom"):
+        await api_bot.clear_subscriptions()
 
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(side_effect=MockMaxBotApiError("boom")),
-        ),
-        patch.object(Bot, "unsubscribe", new=unsubscribe),
-        pytest.raises(MaxBotApiError),
-    ):
-        await bot.clear_subscriptions()
-
-    unsubscribe.assert_not_awaited()
+    make_request.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -371,100 +259,77 @@ async def test_clear_subscriptions_propagates_get_subscriptions_error(bot: Bot) 
     ],
 )
 async def test_deprecated_method_warns_at_caller(
-    bot: Bot,
+    api_bot: Bot,
+    make_request: AsyncMock,
     method_name: str,
     kwargs: dict[str, object],
 ) -> None:
+    make_request.return_value = response({"message": "unsupported"}, 400)
     with (
-        patch.object(Bot, "call_method", AsyncMock()),
         pytest.warns(DeprecationWarning, match="MAX") as record,
+        pytest.raises(MaxBotBadRequestError, match="unsupported"),
     ):
-        await getattr(bot, method_name)(**kwargs)
+        await getattr(api_bot, method_name)(**kwargs)
 
     assert record[0].filename == __file__
 
 
 @pytest.mark.parametrize(
-    ("active_urls", "removed_urls"),
+    ("active_urls", "removed", "kept"),
     [
-        (None, ["https://one.example/webhook", "https://two.example/webhook"]),
-        ("https://one.example/webhook", ["https://two.example/webhook"]),
-        (
-            "https://missing.example/webhook",
-            [
-                "https://one.example/webhook",
-                "https://two.example/webhook",
-            ],
-        ),
-        (["https://one.example/webhook"], ["https://two.example/webhook"]),
-        (
-            [
-                "https://one.example/webhook",
-                "https://two.example/webhook",
-            ],
-            [],
-        ),
+        (None, [ONE, TWO], []),
+        (ONE, [TWO], [ONE]),
+        ("https://missing.example/webhook", [ONE, TWO], []),
+        ([ONE], [TWO], [ONE]),
+        ([ONE, TWO], [], [ONE, TWO]),
     ],
 )
 async def test_clear_subscriptions(
-    bot: Bot,
+    api_bot: Bot,
+    make_request: AsyncMock,
     active_urls: str | list[str] | None,
-    removed_urls: list[str],
+    removed: list[str],
+    kept: list[str],
 ) -> None:
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(time=NOW, url="https://one.example/webhook"),
-            Subscription(time=NOW, url="https://two.example/webhook"),
-        ],
-    )
-
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ) as get_subscriptions,
-        patch.object(Bot, "unsubscribe", new=AsyncMock()) as unsubscribe,
-    ):
-        result = await bot.clear_subscriptions(active_urls=active_urls)
-
-    get_subscriptions.assert_awaited_once_with()
-    assert [call.kwargs["url"] for call in unsubscribe.await_args_list] == removed_urls
-    assert [subscription.url for subscription in result.removed] == removed_urls
-    assert [subscription.url for subscription in result.kept] == [
-        subscription.url
-        for subscription in subscriptions.subscriptions
-        if subscription.url not in removed_urls
+    make_request.side_effect = [
+        subscriptions_response(ONE, TWO),
+        *(response({"success": True}) for _ in removed),
     ]
 
+    result = await api_bot.clear_subscriptions(active_urls=active_urls)
 
-async def test_clear_subscriptions_handles_an_empty_list(bot: Bot) -> None:
-    subscriptions = GetSubscriptionsResult(subscriptions=[])
+    lookup, *deletes = [call.args[0] for call in make_request.await_args_list]
+    assert (lookup.method, lookup.url) == ("get", "subscriptions")
+    assert all((req.method, req.url) == ("delete", "subscriptions") for req in deletes)
+    assert sorted(req.query["url"] for req in deletes) == removed
+    assert [item.url for item in result.removed] == removed
+    assert [item.url for item in result.kept] == kept
 
-    with (
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ),
-        patch.object(Bot, "unsubscribe", new=AsyncMock()) as unsubscribe,
-    ):
-        result = await bot.clear_subscriptions()
 
-    unsubscribe.assert_not_awaited()
+async def test_clear_subscriptions_handles_an_empty_list(
+    api_bot: Bot,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = subscriptions_response()
+
+    result = await api_bot.clear_subscriptions()
+
+    make_request.assert_awaited_once()
     assert result.removed == []
     assert result.kept == []
 
 
-async def test_bot_calls_the_api_client_with_token() -> None:
-    api = AsyncMock()
-    api.call_method.return_value = make_bot_info()
-    bot = make_bot(client=api)
+async def test_bot_sends_token_and_client_headers(
+    api_bot: Bot,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = bot_info_response()
 
-    await bot.get_my_info()
+    await api_bot.get_my_info()
 
-    used = api.call_method.await_args.kwargs["middleware"]
-    assert any(isinstance(m, AuthMiddleware) for m in used)
+    request = only_request(make_request)
+    assert (request.method, request.url) == ("get", "me")
+    assert EXPECTED_HEADERS.items() <= request.header.items()
 
 
 async def test_download_goes_to_file_host_without_token(tmp_path: Path) -> None:
@@ -490,7 +355,7 @@ async def test_download_goes_to_file_host_without_token(tmp_path: Path) -> None:
     assert from_payload.read() == b"payload"
     assert (tmp_path / "file.bin").read_bytes() == b"payload"
     assert "Authorization" not in seen
-    assert seen["X-Max-Client-Name"] == CLIENT_HEADERS["X-Max-Client-Name"]
+    assert seen["X-Max-Client-Name"] == "maxo"
 
 
 async def test_call_method_stream_is_not_supported() -> None:
@@ -498,64 +363,55 @@ async def test_call_method_stream_is_not_supported() -> None:
         await make_bot().call_method_stream(MagicMock())
 
 
-def test_none_middlewares_preserves_defaults() -> None:
-    default = Bot("token")
-    explicit = Bot("token", middleware=None)
-
-    assert [type(item) for item in explicit.middleware] == [
-        type(item) for item in default.middleware
-    ]
+async def test_none_middlewares_preserves_defaults(make_request: AsyncMock) -> None:
+    make_request.return_value = bot_info_response()
+    async with Bot(TOKEN, middleware=None):
+        headers = only_request(make_request).header
+        assert EXPECTED_HEADERS.items() <= headers.items()
 
 
 async def test_deprecated_start_returns_cached_bot_info(
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    bot_info: BotInfo,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    mock_client.call_method.return_value = bot_info
+    make_request.side_effect = [bot_info_response()]
+    info = await api_bot.me()
 
     with pytest.warns(DeprecationWarning, match=r"bot\.me"):
-        assert await mock_bot.start() is bot_info  # type: ignore[deprecated]
+        assert await api_bot.start() is info  # type: ignore[deprecated]
 
 
 class ReadMeMiddleware(AsyncMiddleware):
-    def __init__(self, target_bot: Bot) -> None:
-        self._bot = target_bot
-        self.called = False
+    def __init__(self, bot: Bot) -> None:
+        self.bot = bot
+        self.names: list[str] = []
 
     async def handle(
         self,
         request: HTTPRequest,
         next_handler: AsyncHandler,
-    ) -> HTTPResponse[Any]:
-        self.called = True
-        await self._bot.me()
+    ) -> HTTPResponse[object]:
+        self.names.append((await self.bot.me()).first_name)
         return await next_handler(request)
 
 
-async def test_get_my_info_does_not_deadlock_when_middleware_reads_me() -> None:
-    target_bot = Bot("token")
-    response = HTTPResponse(
-        status_code=200,
-        headers={},
-        data={
-            "user_id": 123,
-            "first_name": "Bot",
-            "is_bot": True,
-            "last_activity_time": 0,
-        },
-        cookies={},
-        raw_response=None,
-    )
-    target_bot.client.make_request = AsyncMock(return_value=response)  # type: ignore[method-assign]
-    middleware = ReadMeMiddleware(target_bot)
+async def test_get_my_info_does_not_deadlock_when_middleware_reads_me(
+    make_request: AsyncMock,
+) -> None:
+    client = default_client()
+    bot = Bot(TOKEN, client=client)
+    make_request.side_effect = [bot_info_response("Old"), bot_info_response("New")]
+    middleware = ReadMeMiddleware(bot)
 
     try:
-        me = await target_bot.me()
-        assert me.user_id == 123
-        target_bot.middleware.insert(0, middleware)
-        fresh = await asyncio.wait_for(target_bot.get_my_info(), timeout=1.0)
-        assert fresh.user_id == 123
-        assert middleware.called
+        assert (await bot.me()).first_name == "Old"
+        bot.middleware.insert(0, middleware)
+
+        async with asyncio.timeout(1):
+            fresh = await bot.get_my_info()
+            assert middleware.names == ["Old"]
+            assert fresh.first_name == "New"
+            assert (await bot.me()).first_name == "New"
+        assert make_request.await_count == 2
     finally:
-        await target_bot.close()
+        await client.close()
