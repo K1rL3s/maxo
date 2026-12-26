@@ -25,6 +25,12 @@ uv sync --all-groups
 
 Это установит все зависимости: линтеры, тесты, документацию, кодогенерацию и опциональные расширения (`magic_filter`, `dishka`, `redis`, `fastapi`, `preview`).
 
+[Dependabot](.github/dependabot.yml) раз в неделю проверяет зависимости Python.
+Пакет `uv_build` исключён из автоматических обновлений. Если меняете версию
+`uv`, обновите `required-version` и `uv_build` в `pyproject.toml`, параметр
+`version` в каждом шаге `astral-sh/setup-uv` и команду установки `uv`
+в `.readthedocs.yml`.
+
 ## Проверка кода
 
 Перед отправкой PR убедитесь, что код проходит все проверки.
