@@ -190,9 +190,9 @@ class Dispatcher(Router):
 
         return result
 
-    async def _emit_before_startup_handler(self) -> None:
-        warm_up()
-        validate_router_graph(self)
-        resolve_middlewares(self)
-
-        await super()._emit_before_startup_handler()
+    def _set_started(self, *, started: bool) -> None:
+        if started:
+            warm_up()
+            validate_router_graph(self)
+            resolve_middlewares(self)
+        super()._set_started(started=started)

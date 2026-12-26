@@ -1,0 +1,99 @@
+from functools import partial
+from unittest.mock import AsyncMock
+
+import pytest
+
+from maxo import Ctx, Dispatcher, Router
+from maxo.errors import CycleRoutersError
+from maxo.errors.state import StateError
+from maxo.routing.filters import AlwaysFalseFilter
+from maxo.routing.interfaces import NextMiddleware
+from maxo.routing.signals import BeforeShutdown, BeforeStartup
+from maxo.types import MessageRemoved
+from tests.constants import NOW
+
+
+@pytest.mark.parametrize("filter_root", [True, False])
+async def test_signal_filters_only_skip_user_hooks(filter_root: bool) -> None:
+    dp = Dispatcher()
+    branch = Router("branch")
+    leaf = Router("leaf")
+    sibling = Router("sibling")
+    dp.include(branch, sibling)
+    branch.include(leaf)
+    blocked = dp if filter_root else branch
+    blocked.before_startup.filter(AlwaysFalseFilter())
+    blocked.before_shutdown.filter(AlwaysFalseFilter())
+
+    routers = (dp, branch, leaf, sibling)
+    calls: list[str] = []
+
+    async def hook(name: str) -> None:
+        calls.append(name)
+
+    for router in routers:
+        router.before_startup.handler(partial(hook, router.name))
+        router.before_shutdown.handler(partial(hook, router.name))
+
+    expected = [] if filter_root else [dp.name, sibling.name]
+    middleware = AsyncMock()
+    await dp.feed_signal(BeforeStartup())
+    assert calls == expected
+    for router in routers:
+        with pytest.raises(StateError):
+            router.include(Router())
+        with pytest.raises(StateError):
+            router.message_removed.filter(AlwaysFalseFilter())
+        with pytest.raises(StateError):
+            router.before_shutdown.handler(partial(hook, "late"))
+        with pytest.raises(StateError):
+            router.message_removed.middleware.inner.add(middleware)
+        with pytest.raises(StateError):
+            router.message_removed.middleware.outer.add(middleware)
+
+    calls.clear()
+    await dp.feed_update(BeforeShutdown())
+    assert calls == expected
+    for router in routers:
+        router.include(Router())
+        router.message_removed.filter(AlwaysFalseFilter())
+        router.before_shutdown.handler(partial(hook, "late"))
+        router.message_removed.middleware.inner.add(middleware)
+        router.message_removed.middleware.outer.add(middleware)
+
+
+async def test_filtered_startup_resolves_inherited_middleware() -> None:
+    dp = Dispatcher()
+    child = Router()
+    dp.include(child)
+    dp.before_startup.filter(AlwaysFalseFilter())
+    calls: list[str] = []
+
+    @dp.message_removed.middleware()
+    async def inherited(
+        update: MessageRemoved,
+        ctx: Ctx,
+        next: NextMiddleware[MessageRemoved],
+    ) -> None:
+        calls.append("middleware")
+        await next(ctx)
+
+    @child.message_removed()
+    async def handler(update: MessageRemoved) -> None:
+        calls.append("handler")
+
+    await dp.feed_update(BeforeStartup())
+    await dp.feed_update(
+        MessageRemoved(chat_id=1, message_id="mid", user_id=2, timestamp=NOW),
+    )
+
+    assert calls == ["middleware", "handler"]
+
+
+async def test_filtered_startup_still_rejects_cycles() -> None:
+    dp = Dispatcher()
+    dp.include(dp)
+    dp.before_startup.filter(AlwaysFalseFilter())
+
+    with pytest.raises(CycleRoutersError):
+        await dp.feed_signal(BeforeStartup())
