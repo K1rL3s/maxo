@@ -7,7 +7,18 @@ from unihttp.http import HTTPResponse
 from maxo import types
 from maxo.enums import ChatAdminPermission, ChatType, MessageLinkType, VideoType
 from maxo.methods import GetUpdates
+from maxo.omit import Omittable, Omitted
 from maxo.serialization import get_retort
+
+_ADMIN_UPDATE = {
+    "update_type": "bot_admin_permissions_changed",
+    "timestamp": 1,
+    "chat_id": 1,
+    "user_id": 2,
+    "bot_id": 3,
+    "is_channel": True,
+    "is_admin": True,
+}
 
 
 def test_update_keeps_text_and_known_parts(caplog: pytest.LogCaptureFixture) -> None:
@@ -116,26 +127,27 @@ def test_get_updates_keeps_messages_with_new_enum_values() -> None:
     assert second.message.body.markup == []
 
 
-def test_unknown_permission_does_not_grant_an_existing_right() -> None:
-    update = get_retort().load(
-        {
-            "update_type": "bot_admin_permissions_changed",
-            "timestamp": 1,
-            "chat_id": 1,
-            "user_id": 2,
-            "bot_id": 3,
-            "is_channel": True,
-            "is_admin": True,
-            "permissions": ["view_stats", "future_right", "edit"],
-        },
-        types.Updates,
-    )
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, Omitted()),
+        ({"permissions": None}, None),
+        ({"permissions": ["future_right"]}, []),
+        (
+            {"permissions": ["view_stats", "future_right", "edit"]},
+            [ChatAdminPermission.VIEW_STATS, ChatAdminPermission.EDIT],
+        ),
+    ],
+    ids=("omitted", "null", "unknown-only", "mixed"),
+)
+def test_only_unknown_permissions_are_removed(
+    fields: dict[str, object],
+    expected: Omittable[list[ChatAdminPermission] | None],
+) -> None:
+    update = get_retort().load({**_ADMIN_UPDATE, **fields}, types.Updates)
 
     assert isinstance(update, types.BotAdminPermissionsChanged)
-    assert update.permissions == [
-        ChatAdminPermission.VIEW_STATS,
-        ChatAdminPermission.EDIT,
-    ]
+    assert update.permissions == expected
 
 
 @pytest.mark.parametrize(
@@ -174,6 +186,7 @@ def test_unknown_permission_does_not_grant_an_existing_right() -> None:
         (types.Recipient, {"chat_type": 1}),
         (types.Keyboard, {"buttons": [None]}),
         (types.Keyboard, {"buttons": [[{"type": "callback", "text": "no payload"}]]}),
+        (types.Updates, {**_ADMIN_UPDATE, "permissions": "edit"}),
     ],
 )
 def test_invalid_or_out_of_scope_data_still_fails(model: object, data: object) -> None:
@@ -188,6 +201,8 @@ def test_invalid_or_out_of_scope_data_still_fails(model: object, data: object) -
         {"attachments": [{"payload": {}}]},
         {"attachments": [None]},
         {"markup": [{"type": "strong", "length": 2}]},
+        {"attachments": [{"type": "inline_keyboard", "payload": {"buttons": None}}]},
+        {"attachments": [{"type": "inline_keyboard", "payload": {"buttons": [None]}}]},
     ],
 )
 def test_malformed_message_parts_still_fail(fields: dict[str, object]) -> None:
