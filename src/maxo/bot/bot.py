@@ -13,7 +13,7 @@ from unihttp.clients.base import BaseAsyncClient
 from unihttp.method import BaseMethod, ResponseType, StreamMethod
 from unihttp.middlewares import AsyncMiddleware
 
-from maxo.bot.client import _file_host_session, default_client
+from maxo.bot.client import _DefaultClient, _file_host_session, default_client
 from maxo.bot.defaults import BotDefaults, apply_defaults
 from maxo.bot.methods import (  # type: ignore[deprecated]
     AddMembers,
@@ -92,7 +92,9 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         self.middleware: list[AsyncMiddleware] = [
             *(middleware or ()),
             AuthMiddleware(self._token),
-            UserAgentMiddleware(),
+            UserAgentMiddleware(
+                client.header_names if isinstance(client, _DefaultClient) else (),
+            ),
             AttachmentNotReadyRetryMiddleware(
                 max_retries=self._upload_config.not_ready_max_retries,
                 backoff_config=self._upload_config.not_ready_backoff,

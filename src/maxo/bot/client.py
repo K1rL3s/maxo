@@ -1,16 +1,16 @@
 import json
 import pathlib
 import ssl
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, Any
 
+from unihttp.clients.aiohttp import AiohttpAsyncClient
 from unihttp.middlewares import AsyncMiddleware
 
 from maxo.serialization import get_retort
 
 if TYPE_CHECKING:
     from aiohttp import ClientSession, ClientTimeout
-    from unihttp.clients.aiohttp import AiohttpAsyncClient
 
 CA_CERT_PATH = pathlib.Path(__file__).with_name("russiantrustedca.pem")
 BASE_URL = "https://platform-api2.max.ru/"
@@ -54,7 +54,6 @@ def default_client(
     ответы API и выбросить соответствующие исключения.
     """
     from aiohttp import ClientSession, TCPConnector  # noqa: PLC0415
-    from unihttp.clients.aiohttp import AiohttpAsyncClient  # noqa: PLC0415
 
     if session is not None:
         if ssl_context is not None or limit != _DEFAULT_LIMIT or timeout is not None:
@@ -68,7 +67,7 @@ def default_client(
             ),
             timeout=timeout,  # None -> aiohttp default
         )
-    return AiohttpAsyncClient(
+    client = _DefaultClient(
         base_url=base_url,
         request_dumper=get_retort(),
         response_loader=get_retort(),
@@ -77,3 +76,11 @@ def default_client(
         json_dumps=json_dumps,
         json_loads=json_loads,
     )
+    client.header_names = session.headers.keys()
+    return client
+
+
+class _DefaultClient(AiohttpAsyncClient):
+    __slots__ = ("header_names",)
+
+    header_names: Collection[str]
