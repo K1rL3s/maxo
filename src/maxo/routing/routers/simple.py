@@ -5,7 +5,7 @@ from typing import Any
 from maxo.errors.routing import RouterAlreadyIncludedError
 from maxo.routing.ctx import Ctx
 from maxo.routing.events import ErrorEvent
-from maxo.routing.interfaces import BaseRouter, Observer
+from maxo.routing.interfaces import BaseRouter, NextMiddleware, Observer
 from maxo.routing.interfaces.router import RouterState
 from maxo.routing.middlewares.state import (
     EmptyMiddlewareManagerState,
@@ -39,6 +39,7 @@ from maxo.types import (
     UserAddedToChat,
     UserRemovedFromChat,
 )
+from maxo.types.base import BaseUpdate
 
 
 class Router(BaseRouter):
@@ -117,6 +118,7 @@ class Router(BaseRouter):
         self._children_routers: MutableSequence[BaseRouter] = []
         self._parent_router: BaseRouter | None = None
         self._state: RouterState = EmptyRouterState()
+        self._outer_chains: dict[int, NextMiddleware[BaseUpdate]] = {}
 
     def __repr__(self) -> str:
         return f"<Router {self._name!r}>"
@@ -128,6 +130,14 @@ class Router(BaseRouter):
     @state.setter
     def state(self, value: RouterState) -> None:
         self._state = value
+        self._outer_chains.clear()
+        if isinstance(value, StartedRouterState):
+            for observer in self.observers.values():
+                outer = observer.middleware.outer
+                if outer.middlewares and id(observer) not in self._outer_chains:
+                    self._outer_chains[id(observer)] = outer.wrap_middlewares(
+                        partial(self._trigger, observer=observer),
+                    )
 
     @property
     def name(self) -> str:
@@ -162,10 +172,14 @@ class Router(BaseRouter):
         if observer is None:
             return await self.trigger_child(ctx)
 
-        chain_middlewares = observer.middleware.outer.wrap_middlewares(
-            partial(self._trigger, observer=observer),
-        )
-        return await chain_middlewares(ctx)
+        outer = observer.middleware.outer
+        if not outer.middlewares:
+            return await self._trigger(ctx, observer=observer)
+
+        chain = self._outer_chains.get(id(observer))
+        if chain is None:
+            chain = outer.wrap_middlewares(partial(self._trigger, observer=observer))
+        return await chain(ctx)
 
     async def _trigger(self, ctx: Ctx, *, observer: Observer[Any, Any, Any]) -> Any:
         if not await observer.execute_filter(ctx):
@@ -179,7 +193,7 @@ class Router(BaseRouter):
     async def _emit_before_startup_handler(
         self,
     ) -> None:
-        self._state = StartedRouterState()
+        self.state = StartedRouterState()
 
         for observer in self.observers.values():
             observer.state = StartedObserverState()
@@ -188,7 +202,7 @@ class Router(BaseRouter):
             observer.middleware.outer.state = StartedMiddlewareManagerState()
 
     async def _emit_before_shutdown_handler(self) -> None:
-        self._state = EmptyRouterState()
+        self.state = EmptyRouterState()
 
         for observer in self.observers.values():
             observer.state = EmptyObserverState()
