@@ -121,6 +121,11 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 Параметр `disable_link_preview` у `sendComment` из официальной спеки убран, но
 в `max-swagger.json` оставлен, чтобы не ломать публичный `SendComment`.
 
+`ContactAttachmentRequestPayload.vcf_phone` есть в `max-swagger.yaml`.
+Сохрани поле и параметр `vcf_phone` в `ContactAttachmentRequest.factory()`
+для совместимости. В обоих описаниях укажи, что для отправки контакта
+нужен `contact_id` или карточка VCF в `vcf_info`.
+
 `notification` у `CallbackAnswer`, `stat` у `CommentMessage` и параметры
 `before`/`after` у `GET /messages` есть только в `max-swagger.yaml`. В
 `max-swagger.json` они дописаны с русскими описаниями: слияние двух публикаций

@@ -8,7 +8,10 @@ from maxo.bot.methods.markers import Body, Path
 from maxo.types.modify_members_result import ModifyMembersResult
 
 
-@deprecated("MAX удалил POST /chats/{chatId}/members 30 сентября 2026", stacklevel=2)
+@deprecated(
+    "С 9 сентября 2026 года MAX ограничил работу метода POST /chats/{chatId}/members",
+    stacklevel=2,
+)
 class AddMembers(MaxoMethod[ModifyMembersResult]):
     """
     Добавление участников в групповой чат
