@@ -1,293 +1,242 @@
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from maxo.enums import TextFormat
-from maxo.omit import Omitted
-from maxo.types.base import FacadeMaxoType
-from maxo.types.chat import Chat
-from maxo.types.chat_members_list import ChatMembersList
-from maxo.types.facades.chat import ChatMethodsFacade
-from maxo.types.message import Message
-from maxo.types.message_list import MessageList
-from maxo.types.send_message_result import SendMessageResult
-from maxo.types.simple_query_result import SimpleQueryResult
+from maxo import Bot
+from maxo.enums import MessageLinkType, TextFormat
+from maxo.omit import Omittable, Omitted
+from maxo.types import (
+    CallbackButton,
+    MessageRemoved,
+    NewMessageLink,
+    PhotoAttachmentRequest,
+    VideoAttachmentRequest,
+)
+from tests.conftest import message_data, only_request, response
 from tests.constants import NOW
 
 
-class MockChatFacade(FacadeMaxoType, ChatMethodsFacade, slots=False):
-    chat_id: int
-
-
 @pytest.fixture
-def mock_bot() -> MagicMock:
-    bot = MagicMock()
-    bot.send_message = AsyncMock(
-        return_value=SendMessageResult(message=MagicMock(spec=Message)),
-    )
-    bot.get_chat = AsyncMock(return_value=MagicMock(spec=Chat))
-    bot.get_members = AsyncMock(return_value=MagicMock(spec=ChatMembersList))
-    bot.leave_chat = AsyncMock(return_value=SimpleQueryResult(success=True))
-    bot.get_messages = AsyncMock(return_value=MagicMock(spec=MessageList))
-    return bot
-
-
-@pytest.fixture
-def facade(mock_bot: MagicMock) -> MockChatFacade:
-    return MockChatFacade(_bot=mock_bot, chat_id=12345)
-
-
-async def test_chat_id_property(facade: MockChatFacade) -> None:
-    assert facade.chat_id == 12345
-
-
-async def test_get_chat(facade: MockChatFacade, mock_bot: MagicMock) -> None:
-    result = await facade.get_chat()
-
-    mock_bot.get_chat.assert_called_once_with(chat_id=12345)
-    assert isinstance(result, Chat)
-
-
-async def test_leave_chat(facade: MockChatFacade, mock_bot: MagicMock) -> None:
-    result = await facade.leave_chat()
-
-    mock_bot.leave_chat.assert_called_once_with(chat_id=12345)
-    assert result.success is True
-
-
-async def test_get_members_no_params(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
-) -> None:
-    await facade.get_members()
-
-    mock_bot.get_members.assert_called_once_with(
+def event(api_bot: Bot) -> MessageRemoved:
+    return MessageRemoved(
+        timestamp=NOW,
         chat_id=12345,
-        count=Omitted(),
-        marker=Omitted(),
-        user_ids=Omitted(),
+        message_id="m1",
+        user_id=1,
+    ).as_(api_bot)
+
+
+async def test_get_chat(event: MessageRemoved, make_request: AsyncMock) -> None:
+    make_request.return_value = response(
+        {
+            "chat_id": 12345,
+            "type": "chat",
+            "status": "active",
+            "last_event_time": 1000,
+            "participants_count": 2,
+            "is_public": False,
+        },
     )
 
+    chat = await event.get_chat()
 
-async def test_get_members_with_count(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    assert chat.chat_id == 12345
+    assert only_request(make_request).url == "chats/12345"
+
+
+async def test_leave_chat(event: MessageRemoved, make_request: AsyncMock) -> None:
+    make_request.return_value = response({"success": True})
+
+    result = await event.leave_chat()
+
+    request = only_request(make_request)
+    assert (request.method, request.url) == ("delete", "chats/12345/members/me")
+    assert result.success
+
+
+@pytest.mark.parametrize(
+    ("count", "marker", "user_ids", "query"),
+    [
+        (50, Omitted(), Omitted(), {"count": 50}),
+        (100, 555, [1, 2, 3], {"count": 100, "marker": 555, "user_ids": "1,2,3"}),
+    ],
+)
+async def test_get_members_with_options(
+    event: MessageRemoved,
+    make_request: AsyncMock,
+    count: int,
+    marker: Omittable[int],
+    user_ids: Omittable[list[int]],
+    query: dict[str, object],
 ) -> None:
-    await facade.get_members(count=50)
+    make_request.return_value = response({"members": [], "marker": 999})
 
-    mock_bot.get_members.assert_called_once_with(
-        chat_id=12345,
-        count=50,
-        marker=Omitted(),
-        user_ids=Omitted(),
-    )
+    result = await event.get_members(count=count, marker=marker, user_ids=user_ids)
 
-
-async def test_get_members_with_all_params(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
-) -> None:
-    await facade.get_members(count=100, marker=555, user_ids=[1, 2, 3])
-
-    mock_bot.get_members.assert_called_once_with(
-        chat_id=12345,
-        count=100,
-        marker=555,
-        user_ids=[1, 2, 3],
-    )
+    request = only_request(make_request)
+    assert request.url == "chats/12345/members"
+    assert request.query == query
+    assert result.marker == 999
 
 
 async def test_get_messages_no_params(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    await facade.get_messages()
+    make_request.return_value = response({"messages": [message_data()]})
 
-    mock_bot.get_messages.assert_called_once_with(
-        after=Omitted(),
-        before=Omitted(),
-        chat_id=12345,
-        count=Omitted(),
-        from_=Omitted(),
-        message_ids=Omitted(),
-        to=Omitted(),
-    )
+    result = await event.get_messages()
 
-
-async def test_get_messages_with_count(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
-) -> None:
-    await facade.get_messages(count=20)
-
-    mock_bot.get_messages.assert_called_once_with(
-        after=Omitted(),
-        before=Omitted(),
-        chat_id=12345,
-        count=20,
-        from_=Omitted(),
-        message_ids=Omitted(),
-        to=Omitted(),
-    )
+    request = only_request(make_request)
+    assert request.url == "messages"
+    assert request.query == {"chat_id": 12345}
+    assert result.messages[0].body.text == "hello"
+    assert result.messages[0].bot is event.bot
 
 
 async def test_get_messages_with_datetime_params(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    from_time = NOW
-    to_time = datetime(2026, 1, 31, tzinfo=UTC)
+    make_request.return_value = response({"messages": []})
 
-    await facade.get_messages(from_=from_time, to=to_time)
+    await event.get_messages(from_=NOW, to=datetime(2026, 1, 31, tzinfo=UTC))
 
-    mock_bot.get_messages.assert_called_once_with(
-        after=Omitted(),
-        before=Omitted(),
-        chat_id=12345,
-        count=Omitted(),
-        from_=from_time,
-        message_ids=Omitted(),
-        to=to_time,
-    )
+    assert only_request(make_request).query == {
+        "chat_id": 12345,
+        "from": 1767225600000,
+        "to": 1769817600000,
+    }
 
 
 async def test_get_messages_with_message_ids(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    await facade.get_messages(message_ids=["mid1", "mid2", "mid3"])
+    make_request.return_value = response({"messages": []})
 
-    mock_bot.get_messages.assert_called_once_with(
-        after=Omitted(),
-        before=Omitted(),
-        chat_id=12345,
-        count=Omitted(),
-        from_=Omitted(),
-        message_ids=["mid1", "mid2", "mid3"],
-        to=Omitted(),
-    )
+    await event.get_messages(message_ids=["mid1", "mid2", "mid3"])
+
+    assert only_request(make_request).query == {
+        "chat_id": 12345,
+        "message_ids": "mid1,mid2,mid3",
+    }
 
 
 async def test_send_message_minimal(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    with patch.object(
-        facade,
-        "build_attachments",
-        new_callable=AsyncMock,
-    ) as mock_build:
-        mock_build.return_value = []
+    make_request.return_value = response({"message": message_data("sent")})
 
-        result = await facade.send_message(text="Hello")
+    result = await event.send_message(text="Hello")
 
-        mock_build.assert_called_once_with(base=[], keyboard=None, files=None)
-        mock_bot.send_message.assert_called_once_with(
-            chat_id=12345,
-            text="Hello",
-            attachments=[],
-            link=None,
-            notify=True,
-            format=Omitted(),
-            disable_link_preview=Omitted(),
-        )
-        assert isinstance(result, Message)
+    request = only_request(make_request)
+    assert request.query == {"chat_id": 12345}
+    assert request.body == {
+        "text": "Hello",
+        "attachments": [],
+        "link": None,
+        "notify": True,
+        "format": None,
+    }
+    assert result.body.text == "sent"
+    assert result.bot is event.bot
 
 
 async def test_send_message_with_all_params(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    with patch.object(
-        facade,
-        "build_attachments",
-        new_callable=AsyncMock,
-    ) as mock_build:
-        mock_build.return_value = [MagicMock()]
-        keyboard = [[MagicMock()]]
-        media = [MagicMock()]
-        attachments = [MagicMock()]
-        link = MagicMock()
+    make_request.return_value = response({"message": message_data()})
 
-        await facade.send_message(
-            text="Hello World",
-            link=link,
-            notify=False,
-            format=TextFormat.MARKDOWN,
-            disable_link_preview=True,
-            keyboard=keyboard,
-            media=media,
-            attachments=attachments,
-        )
+    await event.send_message(
+        text="Hello World",
+        link=NewMessageLink(mid="m1", type=MessageLinkType.FORWARD),
+        notify=False,
+        format=TextFormat.MARKDOWN,
+        disable_link_preview=True,
+        keyboard=[[CallbackButton(text="View", payload="open")]],
+        media=[PhotoAttachmentRequest.factory(url="https://example.test/photo")],
+        attachments=[VideoAttachmentRequest.factory("video")],
+    )
 
-        mock_build.assert_called_once_with(
-            base=attachments,
-            keyboard=keyboard,
-            files=media,
-        )
-        mock_bot.send_message.assert_called_once_with(
-            chat_id=12345,
-            text="Hello World",
-            attachments=mock_build.return_value,
-            link=link,
-            notify=False,
-            format=TextFormat.MARKDOWN,
-            disable_link_preview=True,
-        )
+    request = only_request(make_request)
+    assert request.query == {"chat_id": 12345, "disable_link_preview": "true"}
+    assert request.body["text"] == "Hello World"
+    assert request.body["link"] == {"type": "forward", "mid": "m1"}
+    assert request.body["format"] == "markdown"
+    assert request.body["notify"] is False
+    video, keyboard, photo = request.body["attachments"]
+    assert video == {"type": "video", "payload": {"token": "video"}}
+    assert keyboard["type"] == "inline_keyboard"
+    assert keyboard["payload"]["buttons"][0][0]["payload"] == "open"
+    assert photo == {"type": "image", "payload": {"url": "https://example.test/photo"}}
 
 
-async def test_send_message_without_attachments(facade: MockChatFacade) -> None:
-    with patch.object(
-        facade,
-        "build_attachments",
-        new_callable=AsyncMock,
-    ) as mock_build:
-        mock_build.return_value = []
+async def test_send_message_with_keyboard_only(
+    event: MessageRemoved,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"message": message_data()})
 
-        await facade.send_message(text="No attachments")
+    await event.send_message(
+        text="With keyboard",
+        keyboard=[[CallbackButton(text="View", payload="open")]],
+    )
 
-        mock_build.assert_called_once_with(base=[], keyboard=None, files=None)
-
-
-async def test_send_message_with_keyboard_only(facade: MockChatFacade) -> None:
-    with patch.object(
-        facade,
-        "build_attachments",
-        new_callable=AsyncMock,
-    ) as mock_build:
-        mock_build.return_value = [MagicMock()]
-        keyboard = [[MagicMock()]]
-
-        await facade.send_message(text="With keyboard", keyboard=keyboard)
-
-        mock_build.assert_called_once_with(base=[], keyboard=keyboard, files=None)
+    (keyboard,) = only_request(make_request).body["attachments"]
+    assert keyboard["payload"]["buttons"] == [
+        [{"text": "View", "type": "callback", "payload": "open"}],
+    ]
 
 
 async def test_get_messages_with_time_bounds(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    before = datetime(2026, 1, 31, tzinfo=UTC)
+    make_request.return_value = response({"messages": []})
 
-    await facade.get_messages(after=NOW, before=before)
+    await event.get_messages(after=NOW, before=datetime(2026, 1, 31, tzinfo=UTC))
 
-    mock_bot.get_messages.assert_called_once_with(
-        after=NOW,
-        before=before,
-        chat_id=12345,
-        count=Omitted(),
-        from_=Omitted(),
-        message_ids=Omitted(),
-        to=Omitted(),
-    )
+    assert only_request(make_request).query == {
+        "chat_id": 12345,
+        "after": 1767225600000,
+        "before": 1769817600000,
+    }
 
 
 async def test_get_messages_keeps_positional_order(
-    facade: MockChatFacade,
-    mock_bot: MagicMock,
+    event: MessageRemoved,
+    make_request: AsyncMock,
 ) -> None:
-    await facade.get_messages(20)
+    make_request.return_value = response({"messages": []})
 
-    assert mock_bot.get_messages.call_args.kwargs["count"] == 20
-    assert mock_bot.get_messages.call_args.kwargs["after"] == Omitted()
+    await event.get_messages(20)
+
+    assert only_request(make_request).query == {"chat_id": 12345, "count": 20}
+
+
+async def test_get_messages_with_keyword_count(
+    event: MessageRemoved,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"messages": []})
+
+    await event.get_messages(count=20)
+
+    assert only_request(make_request).query == {"chat_id": 12345, "count": 20}
+
+
+async def test_get_members_no_params(
+    event: MessageRemoved,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"members": []})
+
+    await event.get_members()
+
+    request = only_request(make_request)
+    assert request.url == "chats/12345/members"
+    assert request.query == {}

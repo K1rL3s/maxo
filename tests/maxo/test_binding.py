@@ -8,6 +8,7 @@ from maxo.bot.defaults import BotDefaults, apply_defaults
 from maxo.bot.methods import AnswerOnCallback, EditMessage, GetMyInfo, SendMessage
 from maxo.bot.warming_up import _LOADED_HINTS, _METHODS
 from maxo.enums import TextFormat
+from maxo.errors import AttributeIsEmptyError
 from maxo.omit import is_defined, is_omitted
 from maxo.serialization import get_retort
 from maxo.types import (
@@ -67,14 +68,12 @@ def test_defaults_do_not_override_explicit() -> None:
 
 
 def test_defaults_do_not_mutate_source() -> None:
-    """Объект метода принадлежит вызывающему - его могут отправить двумя ботами."""
     method = SendMessage(chat_id=1, text="hi")
     apply_defaults(method, BotDefaults(text_format=TextFormat.MARKDOWN))
     assert is_omitted(method.format)
 
 
 def test_defaults_reach_nested_new_message_body() -> None:
-    """Единственное вложенное место во всём дереве методов."""
     defaults = BotDefaults(text_format=TextFormat.HTML)
     method = apply_defaults(
         AnswerOnCallback(callback_id="c", message=NewMessageBody(text="x")),
@@ -117,11 +116,6 @@ def test_bind_ignores_non_maxo_values() -> None:
 
 
 def test_warm_hints_cover_every_top_level_load() -> None:
-    """
-    Сверху грузятся возвращаемые типы методов - unihttp делает
-    `response_loader.load(data, method.__returning__)`, - плюс `Updates`
-    в вебхуке и `list[Attachments]` в сторадже диалогов.
-    """
     returning = {method.__returning__ for method in _METHODS}
     assert returning <= set(_LOADED_HINTS)
     assert Updates in _LOADED_HINTS
@@ -148,7 +142,8 @@ def test_bind_reaches_whole_tree_from_root() -> None:
     assert update.message.bot is bot
 
     update.as_(None)
-    assert update.message._bot is None
+    with pytest.raises(AttributeIsEmptyError):
+        _ = update.message.bot
 
 
 def test_bind_descends_into_dict_values() -> None:
@@ -189,7 +184,6 @@ def test_bind_handles_cycles_in_dataclasses() -> None:
 
 
 def test_replace_keeps_bot() -> None:
-    # The bot is a field, so `dataclasses.replace` keeps it.
     bot = make_bot()
     update = get_retort().load(UPDATE, Updates).as_(bot)
 
@@ -203,13 +197,13 @@ def test_retort_does_not_read_or_write_bot() -> None:
     retort = get_retort()
 
     update = retort.load({**UPDATE, "_bot": "evil"}, Updates)
-    assert update._bot is None
+    with pytest.raises(AttributeIsEmptyError):
+        _ = update.bot
 
     assert "_bot" not in retort.dump(update.as_(make_bot()), Updates)
 
 
 def test_facade_types_hold_bot() -> None:
-    # A facade without `FacadeMaxoType` would fail on `self.bot` only at runtime.
     facade_types = [
         obj
         for obj in vars(types).values()
@@ -221,7 +215,6 @@ def test_facade_types_hold_bot() -> None:
 
 
 class _TypeCheckingOnly(MaxoType):
-    # `Message` is imported only under `TYPE_CHECKING`.
     messages: "list[Message]" = dataclasses.field(default_factory=list)
 
 
@@ -257,18 +250,16 @@ class _LoopB(MaxoType):
 
 
 def test_bind_handles_cycles_in_types() -> None:
-    # `_CycleB` leads to the facade only through `_CycleA`, which leads back.
     bot = make_bot()
     leaf = _CycleLeaf()
 
     bind_bot(_CycleB(a=_CycleA(leaf=leaf)), bot)
-    bind_bot(_LoopB(a=_LoopA()), bot)  # no facade: the walk must still end
+    bind_bot(_LoopB(a=_LoopA()), bot)
 
     assert leaf.bot is bot
 
 
 class _Unresolvable(MaxoType):
-    # The name exists nowhere: a bug in the hint, not something to walk around.
     value: "_Missing | None" = None  # type: ignore[name-defined]  # noqa: F821
 
 

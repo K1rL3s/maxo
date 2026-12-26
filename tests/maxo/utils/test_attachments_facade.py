@@ -1,13 +1,14 @@
-from collections.abc import Sequence
-from typing import cast
-from unittest.mock import AsyncMock, patch
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from aiohttp import ClientSession
+from unihttp.http import HTTPRequest, HTTPResponse
 
-from maxo.bot.bot import Bot
-from maxo.bot.upload import UploadConfig, UploadMethod
+from maxo import Bot
+from maxo.bot import UploadMethod
 from maxo.enums import UploadType
-from maxo.errors.api import RetvalReturnedError
+from maxo.serialization import get_retort
 from maxo.types import (
     AudioAttachmentRequest,
     CallbackButton,
@@ -15,242 +16,146 @@ from maxo.types import (
     InlineKeyboardAttachmentRequest,
     Message,
     PhotoAttachmentRequest,
-    UploadEndpoint,
-    UploadMediaResult,
     VideoAttachmentRequest,
 )
-from maxo.types.base import FacadeMaxoType
-from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
-from maxo.types.facades.message import MessageMethodsFacade
 from maxo.utils.upload_media import BufferedInputFile
+from tests.conftest import message_data, response
+
+UPLOAD_URL = "https://upload.example/file"
 
 
-class DummyFacade(FacadeMaxoType, AttachmentsFacade, slots=False):
-    pass
-
-
-class DummyMessageFacade(FacadeMaxoType, MessageMethodsFacade, slots=False):
-    @property
-    def message(self) -> Message:
-        return AsyncMock()
-
-    @property
-    def chat_id(self) -> int:
-        return 0
-
-
-@pytest.fixture
-def bot_mock() -> AsyncMock:
-    bot = AsyncMock(spec=Bot)
-    bot.upload_config = UploadConfig()
-    return bot
+@pytest.fixture(autouse=True)
+def file_post() -> Iterator[MagicMock]:
+    with patch.object(ClientSession, "post") as post:
+        result = post.return_value.__aenter__.return_value
+        result.status = 200
+        result.read.return_value = b'{"token": "resumable-token"}'
+        yield post
 
 
 @pytest.fixture
-def facade(bot_mock: AsyncMock) -> DummyFacade:
-    return DummyFacade(_bot=bot_mock)
+def message(api_bot: Bot, make_request: AsyncMock) -> Message:
+    async def upload(request: HTTPRequest) -> HTTPResponse[object]:
+        if request.url == "uploads":
+            return response({"url": UPLOAD_URL})
+        assert request.url == UPLOAD_URL
+        assert "Authorization" not in request.header
+        filename, data, _ = request.file["file"]
+        return response({"token": f"{filename}-{data[:8].decode()}"})
+
+    make_request.side_effect = upload
+    return get_retort().load(message_data(), Message).as_(api_bot)
 
 
-@pytest.fixture
-def message_facade(bot_mock: AsyncMock) -> DummyMessageFacade:
-    return DummyMessageFacade(_bot=bot_mock)
-
-
-async def test_build_media_only_input_files(facade: DummyFacade) -> None:
-    input_files = [
-        BufferedInputFile.image(b"photo_bytes", "photo.jpg"),
-        BufferedInputFile.video(b"video_bytes", "video.mp4"),
-    ]
-    uploaded_attachments = [
-        PhotoAttachmentRequest.factory(token="photo_token"),  # noqa: S106
-        VideoAttachmentRequest.factory(token="video_token"),  # noqa: S106
-    ]
-
-    with (
-        patch.object(
-            facade,
-            "build_media_attachments",
-            new_callable=AsyncMock,
-        ) as build_media_attachments_mock,
-        patch(
-            "asyncio.sleep",
-            new_callable=AsyncMock,
-        ) as sleep_mock,
-    ):
-        build_media_attachments_mock.return_value = uploaded_attachments
-        result = await facade._build_media(input_files)
-
-        build_media_attachments_mock.assert_called_once_with(
-            input_files,
-            [len(b"photo_bytes"), len(b"video_bytes")],
+async def test_build_media_only_input_files(message: Message) -> None:
+    with patch("asyncio.sleep") as sleep:
+        result = await message.build_attachments(
+            base=[],
+            files=[
+                BufferedInputFile.image(b"photo", "photo.jpg"),
+                BufferedInputFile.video(b"video", "video.mp4"),
+            ],
         )
-        sleep_mock.assert_not_awaited()
 
-    assert result == uploaded_attachments
-
-
-async def test_build_media_waits_for_file_type(facade: DummyFacade) -> None:
-    data = b"x" * (2 * 1024 * 1024)
-    input_files = [BufferedInputFile.file(data, "big.bin")]
-    uploaded_attachments = [
-        FileAttachmentRequest.factory(token="file_token"),  # noqa: S106
+    sleep.assert_not_awaited()
+    assert result == [
+        PhotoAttachmentRequest.factory(token="photo.jpg-photo"),  # noqa: S106
+        VideoAttachmentRequest.factory("video.mp4-video"),
     ]
 
-    with (
-        patch.object(
-            facade,
-            "build_media_attachments",
-            new_callable=AsyncMock,
-        ) as build_media_attachments_mock,
-        patch(
-            "asyncio.sleep",
-            new_callable=AsyncMock,
-        ) as sleep_mock,
-    ):
-        build_media_attachments_mock.return_value = uploaded_attachments
-        result = await facade._build_media(input_files)
 
-        expected_delay = UploadConfig().estimated_processing_delay(
-            UploadType.FILE,
-            len(data),
+async def test_build_media_waits_for_file_type(message: Message) -> None:
+    message.bot.upload_config.processing_base_delay = 0.25
+    message.bot.upload_config.processing_delay_per_mib = 0.5
+    with patch("asyncio.sleep") as sleep:
+        result = await message.build_attachments(
+            base=[],
+            files=[BufferedInputFile.file(b"x" * (2 * 1024 * 1024), "big.bin")],
         )
-        sleep_mock.assert_awaited_once_with(expected_delay)
 
-    assert result == uploaded_attachments
+    sleep.assert_awaited_once_with(1.25)
+    assert isinstance(result[0], FileAttachmentRequest)
 
 
-async def test_build_media_only_requests(facade: DummyFacade) -> None:
-    requests: list[MediaInput] = [
-        PhotoAttachmentRequest.factory(token="photo_token"),  # noqa: S106
-        VideoAttachmentRequest.factory(token="video_token"),  # noqa: S106
+async def test_build_media_only_requests(
+    message: Message,
+    make_request: AsyncMock,
+) -> None:
+    media: list[PhotoAttachmentRequest | VideoAttachmentRequest] = [
+        PhotoAttachmentRequest.factory(token="photo"),  # noqa: S106
+        VideoAttachmentRequest.factory("video"),
     ]
 
-    with (
-        patch.object(
-            facade,
-            "build_media_attachments",
-            new_callable=AsyncMock,
-        ) as build_media_attachments_mock,
-        patch(
-            "asyncio.sleep",
-            new_callable=AsyncMock,
-        ) as sleep_mock,
-    ):
-        result = await facade._build_media(requests)
-
-        build_media_attachments_mock.assert_not_called()
-        sleep_mock.assert_not_awaited()
-
-    assert result == requests
+    assert await message.build_attachments(base=[], files=media) == media
+    make_request.assert_not_awaited()
 
 
-async def test_build_media_mixed_order(facade: DummyFacade) -> None:
-    input_file1 = BufferedInputFile.image(b"photo_bytes", "photo.jpg")
-    request1 = VideoAttachmentRequest.factory(token="video_token")  # noqa: S106
-    input_file2 = BufferedInputFile.image(b"photo_bytes2", "photo2.jpg")
-    request2 = VideoAttachmentRequest.factory(token="video_token2")  # noqa: S106
+async def test_build_media_mixed_order(message: Message) -> None:
+    first = VideoAttachmentRequest.factory("video1")
+    second = VideoAttachmentRequest.factory("video2")
+    result = await message.build_attachments(
+        base=[],
+        files=[
+            BufferedInputFile.image(b"one", "a.jpg"),
+            first,
+            BufferedInputFile.image(b"two", "b.jpg"),
+            second,
+        ],
+    )
 
-    media: Sequence[MediaInput] = [input_file1, request1, input_file2, request2]
-
-    uploaded_attachments = [
-        PhotoAttachmentRequest.factory(token="photo_token"),  # noqa: S106
-        PhotoAttachmentRequest.factory(token="photo_token2"),  # noqa: S106
+    assert result == [
+        PhotoAttachmentRequest.factory(token="a.jpg-one"),  # noqa: S106
+        first,
+        PhotoAttachmentRequest.factory(token="b.jpg-two"),  # noqa: S106
+        second,
     ]
 
-    expected_result = [
-        uploaded_attachments[0],
-        request1,
-        uploaded_attachments[1],
-        request2,
-    ]
 
-    with (
-        patch.object(
-            facade,
-            "build_media_attachments",
-            new_callable=AsyncMock,
-        ) as upload_files_mock,
-        patch(
-            "asyncio.sleep",
-            new_callable=AsyncMock,
-        ) as sleep_mock,
-    ):
-        upload_files_mock.return_value = uploaded_attachments
-        result = await facade._build_media(media)
-
-        upload_files_mock.assert_called_once_with(
-            [input_file1, input_file2],
-            [len(b"photo_bytes"), len(b"photo_bytes2")],
-        )
-        sleep_mock.assert_not_awaited()
-
-    assert result == expected_result
+async def test_build_attachments_no_files(
+    message: Message,
+    make_request: AsyncMock,
+) -> None:
+    assert await message.build_attachments(base=[], files=None, keyboard=None) == []
+    make_request.assert_not_awaited()
 
 
-async def test_build_attachments_no_files(facade: DummyFacade) -> None:
-    with patch.object(
-        facade,
-        "_build_media",
-        new_callable=AsyncMock,
-    ) as build_media_mock:
-        result = await facade.build_attachments(base=[], files=None, keyboard=None)
-        build_media_mock.assert_not_called()
-
-    assert result == []
-
-
-async def test_build_attachments_with_keyboard(facade: DummyFacade) -> None:
+async def test_build_attachments_with_keyboard(message: Message) -> None:
     button = CallbackButton(text="open", payload="payload")
 
-    result = await facade.build_attachments(base=[], keyboard=((button,),), files=None)
+    (attachment,) = await message.build_attachments(base=[], keyboard=((button,),))
 
-    assert len(result) == 1
-    attachment = result[0]
     assert isinstance(attachment, InlineKeyboardAttachmentRequest)
     assert attachment.payload.buttons == [[button]]
 
 
-async def test_build_attachments_with_files(facade: DummyFacade) -> None:
-    input_files = [BufferedInputFile.image(b"photo_bytes", "photo.jpg")]
-    built_media = [
-        PhotoAttachmentRequest.factory(token="photo_token"),  # noqa: S106
+async def test_send_media_uploads_file_before_sending(
+    message: Message,
+    make_request: AsyncMock,
+) -> None:
+    make_request.side_effect = [
+        response({"url": UPLOAD_URL}),
+        response({"token": "image-token"}),
+        response({"message": message_data("sent")}),
     ]
 
-    with patch.object(
-        facade,
-        "_build_media",
-        new_callable=AsyncMock,
-    ) as build_media_mock:
-        build_media_mock.return_value = built_media
-        result = await facade.build_attachments(
-            base=[],
-            files=input_files,
-            keyboard=None,
-        )
-        build_media_mock.assert_called_once_with(input_files)
+    sent = await message.send_media(BufferedInputFile.image(b"photo", "photo.jpg"))
 
-    assert result == built_media
-
-
-async def test_send_media_single_media_attachments_request(
-    message_facade: DummyMessageFacade,
-) -> None:
-    request = PhotoAttachmentRequest.factory(token="photo_token")  # noqa: S106
-
-    with patch.object(
-        message_facade,
-        "send_message",
-        new_callable=AsyncMock,
-    ) as send_message_mock:
-        send_message_mock.return_value = AsyncMock()
-        await message_facade.send_media(media=request)
-
-        send_message_mock.assert_called_once()
-        assert send_message_mock.call_args[1]["media"] == (request,)
+    endpoint, upload, send = [call.args[0] for call in make_request.await_args_list]
+    assert endpoint.url == "uploads"
+    assert endpoint.query == {"type": "image"}
+    assert upload.url == UPLOAD_URL
+    assert upload.file["file"][:2] == ("photo.jpg", b"photo")
+    assert "Authorization" not in upload.header
+    assert send.url == "messages"
+    assert send.body["attachments"] == [
+        {"type": "image", "payload": {"token": "image-token"}},
+    ]
+    assert sent.body.text == "sent"
+    assert sent.bot is message.bot
 
 
 async def test_build_media_attachments_for_all_known_upload_types(
-    facade: DummyFacade,
+    message: Message,
 ) -> None:
     files = [
         BufferedInputFile.file(b"file", "file.bin"),
@@ -259,173 +164,114 @@ async def test_build_media_attachments_for_all_known_upload_types(
         BufferedInputFile.image(b"image", "image.png"),
     ]
 
-    with patch.object(facade, "upload_media", new_callable=AsyncMock) as upload_mock:
-        upload_mock.side_effect = [
-            (UploadType.FILE, "file-token"),
-            (UploadType.AUDIO, "audio-token"),
-            (UploadType.VIDEO, "video-token"),
-            (UploadType.IMAGE, "image-token"),
-        ]
+    result = await message.build_media_attachments(files)
 
-        result = await facade.build_media_attachments(files)
-
-    assert isinstance(result[0], FileAttachmentRequest)
-    assert isinstance(result[1], AudioAttachmentRequest)
-    assert isinstance(result[2], VideoAttachmentRequest)
-    assert isinstance(result[3], PhotoAttachmentRequest)
+    assert result == [
+        FileAttachmentRequest.factory("file.bin-file"),
+        AudioAttachmentRequest.factory("audio.mp3-audio"),
+        VideoAttachmentRequest.factory("video.mp4-video"),
+        PhotoAttachmentRequest.factory(token="image.png-image"),  # noqa: S106
+    ]
 
 
 async def test_build_media_attachments_skips_unknown_upload_type(
-    facade: DummyFacade,
+    message: Message,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with patch.object(facade, "upload_media", new_callable=AsyncMock) as upload_mock:
-        upload_mock.return_value = (cast(UploadType, "unknown"), "token")
-
-        result = await facade.build_media_attachments(
+    with patch.object(Message, "upload_media", return_value=("unknown", "token")):
+        result = await message.build_media_attachments(
             [BufferedInputFile.file(b"file", "file.bin")],
         )
 
     assert result == []
+    assert "unknown attachment type" in caplog.text
 
 
 async def test_upload_media_uses_resumable_when_configured(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
+    message: Message,
+    make_request: AsyncMock,
+    file_post: MagicMock,
 ) -> None:
-    file = BufferedInputFile.image(b"image", "image.png")
-    bot_mock.upload_config = UploadConfig(method=UploadMethod.RESUMABLE)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(
-            url="https://example.com/upload",
-            token="endpoint-token",  # noqa: S106
-        ),
-    )
-    bot_mock.upload_media_resumable = AsyncMock(
-        return_value=UploadMediaResult(token="result-token"),  # noqa: S106
-    )
-    bot_mock.upload_media = AsyncMock()
+    message.bot.upload_config.method = UploadMethod.RESUMABLE
+    make_request.side_effect = [
+        response({"url": UPLOAD_URL, "token": "endpoint-token"}),
+    ]
 
-    assert await facade.upload_media(file) == (UploadType.IMAGE, "endpoint-token")
-    bot_mock.upload_media_resumable.assert_awaited_once_with(
-        "https://example.com/upload",
-        file,
-        len(b"image"),
-    )
-    bot_mock.upload_media.assert_not_called()
+    result = await message.upload_media(BufferedInputFile.image(b"image", "image.png"))
+
+    assert result == (UploadType.IMAGE, "endpoint-token")
+    file_post.assert_called_once()
+    assert file_post.call_args.kwargs["data"] == b"image"
+    assert file_post.call_args.kwargs["headers"]["Content-Range"] == "bytes 0-4/5"
 
 
 async def test_upload_media_uses_single_when_configured(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
+    message: Message,
+    file_post: MagicMock,
 ) -> None:
-    file = BufferedInputFile.video(b"video", "video.mp4")
-    bot_mock.upload_config = UploadConfig(method=UploadMethod.SINGLE)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(url="https://example.com"),
-    )
-    bot_mock.upload_media = AsyncMock(
-        return_value=UploadMediaResult(token="result-token"),  # noqa: S106
-    )
-    bot_mock.upload_media_resumable = AsyncMock()
+    message.bot.upload_config.method = UploadMethod.SINGLE
+    message.bot.upload_config.resumable_threshold = 1
 
-    assert await facade.upload_media(file) == (UploadType.VIDEO, "result-token")
-    bot_mock.upload_media.assert_awaited_once()
-    bot_mock.upload_media_resumable.assert_not_called()
+    result = await message.upload_media(BufferedInputFile.video(b"video", "video.mp4"))
+
+    assert result == (UploadType.VIDEO, "video.mp4-video")
+    file_post.assert_not_called()
 
 
 async def test_upload_media_single_retval_falls_back_to_endpoint_token(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
+    message: Message,
+    make_request: AsyncMock,
 ) -> None:
-    file = BufferedInputFile.video(b"video", "video.mp4")
-    bot_mock.upload_config = UploadConfig(method=UploadMethod.SINGLE)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(
-            url="https://example.com",
-            token="endpoint-token",  # noqa: S106
-        ),
-    )
-    bot_mock.upload_media = AsyncMock(side_effect=RetvalReturnedError())
+    message.bot.upload_config.method = UploadMethod.SINGLE
+    make_request.side_effect = [
+        response({"url": UPLOAD_URL, "token": "endpoint-token"}),
+        response(b"<retval>1</retval>"),
+    ]
 
-    assert await facade.upload_media(file) == (UploadType.VIDEO, "endpoint-token")
+    result = await message.upload_media(BufferedInputFile.video(b"video", "video.mp4"))
 
-
-async def test_upload_media_auto_small_uses_single(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
-) -> None:
-    file = BufferedInputFile.file(b"tiny", "f.bin")
-    bot_mock.upload_config = UploadConfig(method=UploadMethod.AUTO)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(url="https://example.com"),
-    )
-    bot_mock.upload_media = AsyncMock(
-        return_value=UploadMediaResult(token="single-token"),  # noqa: S106
-    )
-    bot_mock.upload_media_resumable = AsyncMock()
-
-    assert await facade.upload_media(file) == (UploadType.FILE, "single-token")
-    bot_mock.upload_media.assert_awaited_once()
-    bot_mock.upload_media_resumable.assert_not_called()
-
-
-async def test_upload_media_auto_large_uses_resumable(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
-) -> None:
-    file = BufferedInputFile.file(b"large-enough", "f.bin")
-    bot_mock.upload_config = UploadConfig(
-        method=UploadMethod.AUTO,
-        resumable_threshold=4,
-    )
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(url="https://example.com"),
-    )
-    bot_mock.upload_media_resumable = AsyncMock(
-        return_value=UploadMediaResult(token="resumable-token"),  # noqa: S106
-    )
-    bot_mock.upload_media = AsyncMock()
-
-    assert await facade.upload_media(file) == (UploadType.FILE, "resumable-token")
-
-    bot_mock.upload_media_resumable.assert_awaited_once()
-    bot_mock.upload_media.assert_not_called()
-
-
-async def test_upload_media_raises_without_any_token(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
-) -> None:
-    file = BufferedInputFile.audio(b"audio", "audio.mp3")
-    bot_mock.upload_config = UploadConfig(method=UploadMethod.RESUMABLE)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(url="https://example.com"),
-    )
-    bot_mock.upload_media_resumable = AsyncMock(return_value=None)
-
-    with pytest.raises(RuntimeError, match="Could not get upload token"):
-        await facade.upload_media(file)
+    assert result == (UploadType.VIDEO, "endpoint-token")
+    assert make_request.await_count == 2
 
 
 @pytest.mark.parametrize(
-    "method",
-    [UploadMethod.SINGLE, UploadMethod.AUTO, UploadMethod.RESUMABLE],
+    ("data", "expected"),
+    [(b"abc", "f.bin-abc"), (b"abcd", "resumable-token")],
 )
+async def test_upload_media_auto_uses_threshold(
+    message: Message,
+    data: bytes,
+    expected: str,
+) -> None:
+    message.bot.upload_config.resumable_threshold = 4
+
+    result = await message.upload_media(BufferedInputFile.file(data, "f.bin"))
+
+    assert result == (UploadType.FILE, expected)
+
+
+async def test_upload_media_raises_without_any_token(
+    message: Message,
+    file_post: MagicMock,
+) -> None:
+    message.bot.upload_config.method = UploadMethod.RESUMABLE
+    file_post.return_value.__aenter__.return_value.read.return_value = b"0-4/5"
+
+    with pytest.raises(RuntimeError, match="Could not get upload token"):
+        await message.upload_media(BufferedInputFile.audio(b"audio", "audio.mp3"))
+
+
+@pytest.mark.parametrize("method", list(UploadMethod))
 async def test_upload_media_empty_file_rejected(
-    facade: DummyFacade,
-    bot_mock: AsyncMock,
+    message: Message,
+    make_request: AsyncMock,
+    file_post: MagicMock,
     method: UploadMethod,
 ) -> None:
-    file = BufferedInputFile.file(b"", "empty.bin")
-    bot_mock.upload_config = UploadConfig(method=method)
-    bot_mock.get_upload_url = AsyncMock(
-        return_value=UploadEndpoint(url="https://example.com"),
-    )
-    bot_mock.upload_media = AsyncMock()
-    bot_mock.upload_media_resumable = AsyncMock()
+    message.bot.upload_config.method = method
 
     with pytest.raises(ValueError, match="пустой файл"):
-        await facade.upload_media(file)
+        await message.upload_media(BufferedInputFile.file(b"", "empty.bin"))
 
-    bot_mock.upload_media.assert_not_called()
-    bot_mock.upload_media_resumable.assert_not_called()
+    make_request.assert_not_awaited()
+    file_post.assert_not_called()
