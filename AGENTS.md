@@ -273,6 +273,8 @@ API. Изменение контракта синхронизирует мето
   `Security`, `StaticSecretToken`, `collect_used_updates`.
 - После правок `docs/conf.py`, `_static`, `_extra/llms.txt` или sitemap:
   `uv run sphinx-build -b html docs docs/_build/html`.
+  В `lint.yml` эта команда запускается без `-W`. Для строгой проверки всех
+  страниц запусти `just docs -W --keep-going -E`.
 
 ## CI
 
