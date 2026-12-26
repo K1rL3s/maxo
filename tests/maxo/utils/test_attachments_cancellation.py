@@ -180,3 +180,27 @@ async def test_rejected_upload_coroutine_is_closed(message: Message) -> None:
     finally:
         loop.set_task_factory(original)
     assert inspect.getcoroutinestate(reject.call_args.args[1]) == inspect.CORO_CLOSED
+
+
+async def test_eager_size_failure_skips_later_files(message: Message) -> None:
+    attempted: list[str] = []
+    error = FileNotFoundError("broken.mp4")
+
+    class Video(BufferedInputFile):
+        async def size(self) -> int:
+            attempted.append(self.file_name)
+            if self.file_name == "broken.mp4":
+                raise error
+            return await super().size()
+
+    files = [Video.video(b"x", name) for name in ("broken.mp4", "later.mp4")]
+    loop = asyncio.get_running_loop()
+    original = loop.get_task_factory()
+    loop.set_task_factory(asyncio.eager_task_factory)
+    try:
+        with pytest.raises(FileNotFoundError) as caught:
+            await message.build_media_attachments(files)
+    finally:
+        loop.set_task_factory(original)
+    assert caught.value is error
+    assert attempted == ["broken.mp4"]
