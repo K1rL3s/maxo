@@ -99,6 +99,55 @@ Button
 
     Button(Const("Нажми меня"), id="btn1", on_click=on_click)
 
+ReplyButton
+-----------
+
+``ReplyButton`` добавляет под сообщением кнопку MAX типа ``message``
+(``MessageButton``). Постоянную клавиатуру у поля ввода виджет не создаёт.
+Для подписи подойдут ``Const`` и ``Format``, а для условия показа - ``when``.
+
+При нажатии MAX отправляет подпись кнопки от имени пользователя.
+Бот получает обычное событие ``MessageCreated``. Если пользователь наберёт
+тот же текст вручную, бот не отличит его от нажатия кнопки.
+
+Обработайте ответ через ``MessageInput`` в том же окне. У ``ReplyButton``
+нет ``on_click``, колбэк не приходит. Используйте стек по умолчанию.
+В другом стеке при показе кнопки возникнет ``InvalidKeyboardType``.
+
+.. code-block:: python
+
+    from maxo.dialogs import Dialog, DialogManager, Window
+    from maxo.dialogs.widgets.input import MessageInput
+    from maxo.dialogs.widgets.kbd import ReplyButton
+    from maxo.dialogs.widgets.text import Const
+    from maxo.fsm import State, StatesGroup
+    from maxo.types import MessageCreated
+
+    class Delivery(StatesGroup):
+        menu = State()
+        terms = State()
+
+    async def show_terms(
+        event: MessageCreated, widget: MessageInput, manager: DialogManager
+    ) -> None:
+        if event.text == "Условия доставки":
+            await manager.next()
+
+    dialog = Dialog(
+        Window(
+            Const("Что вас интересует?"),
+            ReplyButton(Const("Условия доставки")),
+            MessageInput(show_terms),
+            state=Delivery.menu,
+        ),
+        Window(Const("Доставляем по городу за два дня"), state=Delivery.terms),
+    )
+
+:doc:`В тесте <testing>` отправьте текст кнопки через
+``await client.send("Условия доставки")``. Метод ``BotClient.click()``
+ожидает ``CallbackButton`` с непустым ``payload`` и для ``MessageButton``
+выбрасывает ``ValueError``.
+
 Url
 ---
 

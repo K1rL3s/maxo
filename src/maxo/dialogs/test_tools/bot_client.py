@@ -16,6 +16,7 @@ from maxo.types import (
     Callback,
     CallbackButton,
     Chat,
+    InlineButtons,
     LinkedMessage,
     Message,
     MessageBody,
@@ -224,9 +225,9 @@ class BotClient:
 
     def _new_callback(
         self,
-        button: CallbackButton,
+        button: InlineButtons,
     ) -> Callback:
-        if not button.payload:
+        if not isinstance(button, CallbackButton) or not button.payload:
             raise ValueError("Button has no callback data")
         return Callback(
             timestamp=datetime.fromtimestamp(1234567890, tz=UTC),
@@ -246,7 +247,7 @@ class BotClient:
                 f"No button matching {locator} found",
             )
 
-        callback = self._new_callback(cast(CallbackButton, button))
+        callback = self._new_callback(button)
         await self.dp.feed_update(
             MaxoUpdate(
                 update=MessageCallback(
