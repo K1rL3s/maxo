@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 
@@ -99,7 +98,6 @@ async def test_save_load_stack_with_all_attachments() -> None:
     assert loaded_stack.last_sequence_id == original_stack.last_sequence_id
     assert loaded_stack.last_attachments == original_stack.last_attachments
 
-    # Check that last_attachments are correctly deserialized
     assert len(loaded_stack.last_attachments) == 9
     assert isinstance(loaded_stack.last_attachments[0], PhotoAttachment)
     assert isinstance(loaded_stack.last_attachments[1], VideoAttachment)
@@ -123,9 +121,9 @@ async def test_save_load_stack_with_all_attachments() -> None:
     assert loaded_stack.last_attachments[8].latitude == 55.7558
 
 
-def make_proxy(state_groups: dict[str, Any] | None = None) -> StorageProxy:
+def make_proxy(storage: JsonMemoryStorage | None = None) -> StorageProxy:
     return StorageProxy(
-        storage=JsonMemoryStorage(),
+        storage=storage or JsonMemoryStorage(),
         events_isolation=SimpleEventIsolation(
             key_builder=DefaultKeyBuilder(with_destiny=True),
         ),
@@ -133,7 +131,7 @@ def make_proxy(state_groups: dict[str, Any] | None = None) -> StorageProxy:
         chat_id=123,
         chat_type=ChatType.DIALOG,
         bot=FakeBot(),
-        state_groups=state_groups if state_groups is not None else {"SG": SG},
+        state_groups={"SG": SG},
     )
 
 
@@ -172,44 +170,50 @@ async def test_save_context_ignores_none() -> None:
     await make_proxy().save_context(None)
 
 
-def test_state_of_unknown_group() -> None:
-    with pytest.raises(UnknownState, match="Unknown state group"):
-        make_proxy(state_groups={})._state("Missing:first")
-
-
-def test_state_of_unknown_state_in_known_group() -> None:
-    with pytest.raises(UnknownState, match="Unknown state"):
-        make_proxy()._state("SG:missing")
-
-
-def test_state_of_known_state() -> None:
-    assert make_proxy()._state("SG:first") == SG.first
-
-
-def test_parse_access_settings_none() -> None:
-    assert make_proxy()._parse_access_settings(None) is None
-
-
-def test_parse_access_settings_fills_defaults() -> None:
-    settings = make_proxy()._parse_access_settings({"custom": "x"})
-
-    assert settings is not None
-    assert settings.user_ids == []
-    assert settings.custom == "x"
-
-
-def test_dump_access_settings_none() -> None:
-    assert make_proxy()._dump_access_settings(None) is None
-
-
-def test_dump_access_settings_roundtrip() -> None:
+@pytest.mark.parametrize(
+    ("state", "error"),
+    [
+        (State("first", group_name="Missing"), "Unknown state group Missing"),
+        (State("missing", group_name="SG"), "Unknown state SG:missing"),
+    ],
+)
+async def test_load_context_rejects_unknown_state(state: State, error: str) -> None:
     proxy = make_proxy()
-    dumped = proxy._dump_access_settings(AccessSettings(user_ids=[1], custom="c"))
+    context = Stack().push(state, {})
+    await proxy.save_context(context)
 
-    assert dumped == {"user_ids": [1], "custom": "c"}
-    parsed = proxy._parse_access_settings(dumped)
-    assert parsed is not None
-    assert parsed.user_ids == [1]
+    with pytest.raises(UnknownState, match=error):
+        await proxy.load_context(context.id)
+
+
+@pytest.mark.parametrize("settings", [None, AccessSettings(user_ids=[1], custom="c")])
+async def test_save_load_context_keeps_state_and_access_settings(
+    settings: AccessSettings | None,
+) -> None:
+    proxy = make_proxy()
+    context = Stack().push(SG.first, {})
+    context.access_settings = settings
+
+    await proxy.save_context(context)
+    loaded = await proxy.load_context(context.id)
+
+    assert loaded.state is SG.first
+    assert loaded.access_settings == settings
+
+
+async def test_load_access_settings_without_user_ids() -> None:
+    storage = JsonMemoryStorage()
+    proxy = make_proxy(storage)
+    context = Stack().push(SG.first, {})
+    await proxy.save_context(context)
+    (key,) = storage.storage
+    data = await storage.get_data(key)
+    data["access_settings"] = {"custom": "x"}
+    await storage.set_data(key, data)
+
+    loaded = await proxy.load_context(context.id)
+
+    assert loaded.access_settings == AccessSettings(user_ids=[], custom="x")
 
 
 async def test_save_load_stack_keeps_access_settings() -> None:
@@ -225,17 +229,13 @@ async def test_save_load_stack_keeps_access_settings() -> None:
 
 
 async def test_load_stack_without_access_settings_uses_default() -> None:
-    proxy = make_proxy()
-    await proxy.storage.set_data(
-        key=await proxy._stack_key(DEFAULT_STACK_ID),
-        data={
-            "_id": DEFAULT_STACK_ID,
-            "intents": ["a"],
-            "last_message_id": None,
-            "last_sequence_id": None,
-            "last_attachments": [],
-        },
-    )
+    storage = JsonMemoryStorage()
+    proxy = make_proxy(storage)
+    await proxy.save_stack(Stack(_id=DEFAULT_STACK_ID, intents=["a"]))
+    (key,) = storage.storage
+    data = await storage.get_data(key)
+    data.pop("access_settings", None)
+    await storage.set_data(key, data)
 
     loaded = await proxy.load_stack()
 

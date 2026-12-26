@@ -1,19 +1,19 @@
 from collections.abc import Awaitable, Callable
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from maxo import Dispatcher
+from maxo import Ctx, Dispatcher
+from maxo.dialogs import Dialog, Window
 from maxo.dialogs.api.entities import (
     DEFAULT_STACK_ID,
     EVENT_CONTEXT_KEY,
     Context,
+    DialogStartEvent,
     EventContext,
     LaunchMode,
-    MediaAttachment,
     MediaId,
-    NewMessage,
     OldMessage,
     ShowMode,
     Stack,
@@ -24,12 +24,29 @@ from maxo.dialogs.api.exceptions import (
     InvalidKeyboardType,
     NoContextError,
 )
-from maxo.dialogs.api.internal import CONTEXT_KEY, STACK_KEY, STORAGE_KEY, FakeUser
-from maxo.dialogs.api.protocols import MessageNotModified
+from maxo.dialogs.api.internal import (
+    CONTEXT_KEY,
+    EVENT_SIMULATED,
+    STACK_KEY,
+    STORAGE_KEY,
+    FakeUser,
+)
+from maxo.dialogs.api.protocols import MessageManagerProtocol, MessageNotModified
+from maxo.dialogs.context.media_storage import MediaIdStorage
+from maxo.dialogs.context.storage import StorageProxy
 from maxo.dialogs.manager.bg_manager import BgManager
 from maxo.dialogs.manager.manager import ManagerImpl
+from maxo.dialogs.manager.manager_middleware import MANAGER_KEY
+from maxo.dialogs.setup import DialogRegistry
+from maxo.dialogs.test_tools import MockMessageManager
+from maxo.dialogs.test_tools.bot_client import FakeBot
+from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
+from maxo.dialogs.widgets.kbd import Checkbox, ManagedCheckbox
+from maxo.dialogs.widgets.media import StaticMedia
+from maxo.dialogs.widgets.text import Const
 from maxo.enums import AttachmentType, ChatType
 from maxo.fsm import State, StatesGroup
+from maxo.fsm.storages.memory import DisabledEventIsolation
 from maxo.routing.events import ErrorEvent, MaxoUpdate
 from maxo.routing.middlewares.update_context import UPDATE_CONTEXT_KEY, UpdateContext
 from maxo.types import (
@@ -44,6 +61,8 @@ from maxo.types import (
 )
 from tests.constants import NOW
 from tests.maxo_dialog.conftest import make_message_created, make_user
+
+from .conftest import DialogEvents
 
 
 class SG(StatesGroup):
@@ -93,57 +112,76 @@ def make_manager(
     stack: Stack | None = None,
     getter: Any = None,
     chat_type: ChatType = ChatType.DIALOG,
+    messages: MessageManagerProtocol | None = None,
+    dispatcher: Dispatcher | None = None,
+    dialog: Dialog | None = None,
+    launch_mode: LaunchMode = LaunchMode.STANDARD,
 ) -> ManagerImpl:
     stack = stack if stack is not None else Stack(_id=DEFAULT_STACK_ID)
     real_context = make_context(state) if state is not None else None
-    ctx: dict[Any, Any] = {
-        "bot": MagicMock(),
-        STACK_KEY: stack,
-        CONTEXT_KEY: real_context,
-        STORAGE_KEY: MagicMock(
-            remove_context=AsyncMock(),
-            save_stack=AsyncMock(),
+    bot = FakeBot()
+    dp = dispatcher or Dispatcher()
+    main = dialog or Dialog(
+        Window(
+            Const("first"),
+            Checkbox(Const("on"), Const("off"), id="check"),
+            state=SG.first,
         ),
-        UPDATE_CONTEXT_KEY: UpdateContext(chat_id=10, user_id=1, type=chat_type),
-        EVENT_CONTEXT_KEY: EventContext(
-            bot=MagicMock(),
-            chat=None,
-            chat_id=10,
-            chat_type=chat_type,
-            user=make_user(),
-            user_id=1,
-        ),
-    }
-    return ManagerImpl(
+        Window(Const("second"), state=SG.second),
+        launch_mode=launch_mode,
+    )
+    dp.include(main, Dialog(Window(Const("other"), state=Other.only)))
+    registry = DialogRegistry(dp)
+    proxy = StorageProxy(
+        storage=JsonMemoryStorage(),
+        events_isolation=DisabledEventIsolation(),
+        user_id=1,
+        chat_id=10,
+        chat_type=chat_type,
+        bot=bot,
+        state_groups=registry.states_groups(),
+    )
+    ctx = Ctx(
+        {
+            "bot": bot,
+            STACK_KEY: stack,
+            CONTEXT_KEY: real_context,
+            STORAGE_KEY: proxy,
+            UPDATE_CONTEXT_KEY: UpdateContext(chat_id=10, user_id=1, type=chat_type),
+            EVENT_CONTEXT_KEY: EventContext(
+                bot=bot,
+                chat=None,
+                chat_id=10,
+                chat_type=chat_type,
+                user=make_user(),
+                user_id=1,
+            ),
+        },
+    )
+    manager = ManagerImpl(
         event=event if event is not None else make_message_created(),
-        message_manager=MagicMock(
-            remove_kbd=AsyncMock(),
-            answer_callback=AsyncMock(),
-            show_message=AsyncMock(),
-        ),
-        media_id_storage=MagicMock(),
-        registry=MagicMock(),
-        router=Dispatcher(),
-        ctx=ctx,  # type: ignore[arg-type]
+        message_manager=messages or MockMessageManager(),
+        media_id_storage=MediaIdStorage(),
+        registry=registry,
+        router=dp,
+        ctx=ctx,
         getter=getter,
     )
+    ctx[MANAGER_KEY] = manager
+    return manager
 
 
-def make_new_message() -> NewMessage:
-    return NewMessage(
+@pytest.fixture
+def messages() -> AsyncMock:
+    outbox = AsyncMock(spec=MessageManagerProtocol)
+    outbox.show_message.return_value = OldMessage(
         recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=1),
-        text="t",
+        message_id="55",
+        sequence_id=55,
+        text="sent",
+        attachments=[],
     )
-
-
-def registry(manager: ManagerImpl) -> MagicMock:
-    # _registry типизирован как Protocol, в этих тестах используется MagicMock
-    return cast(MagicMock, manager._registry)
-
-
-def message_manager(manager: ManagerImpl) -> MagicMock:
-    # message_manager типизирован как Protocol, в этих тестах используется MagicMock
-    return cast(MagicMock, manager.message_manager)
+    return outbox
 
 
 class TestContextAccess:
@@ -214,10 +252,6 @@ class TestContextAccess:
 class TestNavigation:
     async def test_next(self) -> None:
         manager = make_manager()
-        registry(manager).find_dialog.return_value = MagicMock(
-            states=MagicMock(return_value=[SG.first, SG.second]),
-        )
-        manager.show = AsyncMock()  # type: ignore[method-assign]
 
         await manager.next()
 
@@ -225,19 +259,12 @@ class TestNavigation:
 
     async def test_next_beyond_last(self) -> None:
         manager = make_manager(state=SG.second)
-        registry(manager).find_dialog.return_value = MagicMock(
-            states=MagicMock(return_value=[SG.first, SG.second]),
-        )
 
         with pytest.raises(ValueError, match="non-existent state"):
             await manager.next()
 
     async def test_back(self) -> None:
         manager = make_manager(state=SG.second)
-        registry(manager).find_dialog.return_value = MagicMock(
-            states=MagicMock(return_value=[SG.first, SG.second]),
-        )
-        manager.show = AsyncMock()  # type: ignore[method-assign]
 
         await manager.back()
 
@@ -245,9 +272,6 @@ class TestNavigation:
 
     async def test_back_before_first(self) -> None:
         manager = make_manager()
-        registry(manager).find_dialog.return_value = MagicMock(
-            states=MagicMock(return_value=[SG.first, SG.second]),
-        )
 
         with pytest.raises(ValueError, match="non-existent state"):
             await manager.back()
@@ -282,159 +306,190 @@ class TestStartModes:
         await manager.reset_stack(remove_keyboard=False)
 
         assert stack.empty()
-        assert manager._ctx[CONTEXT_KEY] is None
+        assert not manager.has_context()
 
-    async def test_reset_stack_removes_keyboard(self) -> None:
+    @pytest.mark.parametrize(
+        ("mode", "expected"),
+        [
+            (ShowMode.AUTO, ShowMode.SEND),
+            (ShowMode.DELETE_AND_SEND, ShowMode.DELETE_AND_SEND),
+        ],
+    )
+    async def test_reset_stack_removes_keyboard(
+        self,
+        messages: AsyncMock,
+        mode: ShowMode,
+        expected: ShowMode,
+    ) -> None:
         stack = Stack(_id=DEFAULT_STACK_ID, last_message_id="1")
-        manager = make_manager(stack=stack)
+        manager = make_manager(stack=stack, messages=messages)
+        manager.show_mode = mode
 
         await manager.reset_stack(remove_keyboard=True)
 
-        message_manager(manager).remove_kbd.assert_awaited_once()
+        messages.remove_kbd.assert_awaited_once()
+        assert messages.remove_kbd.await_args.kwargs["show_mode"] is expected
+        assert stack.last_message_id is None
 
 
 class TestLaunchMode:
-    async def test_exclusive_resets_stack(self) -> None:
-        manager = make_manager()
-        manager.reset_stack = AsyncMock()  # type: ignore[method-assign]
+    @pytest.mark.parametrize(
+        ("mode", "remaining"),
+        [
+            (LaunchMode.EXCLUSIVE, []),
+            (LaunchMode.SINGLE_TOP, ["previous"]),
+            (LaunchMode.STANDARD, ["previous", "intent"]),
+        ],
+    )
+    async def test_start_updates_stack(
+        self,
+        mode: LaunchMode,
+        remaining: list[str],
+    ) -> None:
+        stack = Stack(_id=DEFAULT_STACK_ID, intents=["previous", "intent"])
+        state = Other.only if mode is LaunchMode.EXCLUSIVE else SG.first
+        manager = make_manager(stack=stack, state=state, launch_mode=mode)
 
-        await manager._process_launch_mode(
-            None,
-            MagicMock(launch_mode=LaunchMode.EXCLUSIVE),
-        )
+        await manager.start(SG.second, data={"new": 2})
 
-        manager.reset_stack.assert_awaited_once()
-
-    async def test_single_top_pops_same_dialog(self) -> None:
-        stack = Stack(_id=DEFAULT_STACK_ID)
-        stack.push(SG.first, {})
-        manager = make_manager(stack=stack)
-        dialog = MagicMock(launch_mode=LaunchMode.SINGLE_TOP)
-
-        await manager._process_launch_mode(dialog, dialog)
-
-        assert stack.empty()
-        assert manager._ctx[CONTEXT_KEY] is None
-
-    async def test_standard_does_nothing(self) -> None:
-        manager = make_manager()
-        manager.reset_stack = AsyncMock()  # type: ignore[method-assign]
-
-        await manager._process_launch_mode(
-            None,
-            MagicMock(launch_mode=LaunchMode.STANDARD),
-        )
-
-        manager.reset_stack.assert_not_awaited()
+        assert stack.intents == [*remaining, manager.current_context().id]
+        assert manager.current_context().state == SG.second
+        assert manager.start_data == {"new": 2}
 
 
 class TestKeyboardCompatibility:
-    def new_message(self, keyboard: Any) -> NewMessage:
-        return NewMessage(
-            recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=1),
-            text="t",
-            keyboard=keyboard,
+    @pytest.mark.parametrize(
+        ("stack_id", "button"),
+        [
+            (DEFAULT_STACK_ID, MessageButton(text="b")),
+            ("other", CallbackButton(text="b", payload="p")),
+        ],
+    )
+    async def test_allowed_buttons(
+        self,
+        stack_id: str,
+        button: MessageButton | CallbackButton,
+        messages: AsyncMock,
+    ) -> None:
+        factory = MagicMock(render_markup=AsyncMock(return_value=[[button]]))
+        dialog = Dialog(Window(Const("test"), state=SG.first, markup_factory=factory))
+        manager = make_manager(
+            stack=Stack(_id=stack_id),
+            dialog=dialog,
+            messages=messages,
         )
 
-    def test_default_stack_allows_message_button(self) -> None:
-        manager = make_manager()
-        message = self.new_message([[MessageButton(text="b")]])
+        await manager.show()
 
-        manager._ensure_stack_compatible(manager.current_stack(), message)
+        assert messages.show_message.await_args.args[1].keyboard == [[button]]
 
-    def test_non_default_stack_rejects_message_button(self) -> None:
-        stack = Stack(_id="other")
-        manager = make_manager(stack=stack)
-        message = self.new_message([[MessageButton(text="b")]])
+    async def test_non_default_stack_rejects_message_button(self) -> None:
+        factory = MagicMock(
+            render_markup=AsyncMock(return_value=[[MessageButton(text="b")]]),
+        )
+        dialog = Dialog(Window(Const("test"), state=SG.first, markup_factory=factory))
+        manager = make_manager(stack=Stack(_id="other"), dialog=dialog)
 
         with pytest.raises(InvalidKeyboardType):
-            manager._ensure_stack_compatible(stack, message)
-
-    def test_non_default_stack_allows_callback_button(self) -> None:
-        stack = Stack(_id="other")
-        manager = make_manager(stack=stack)
-        message = self.new_message([[CallbackButton(text="b", payload="p")]])
-
-        manager._ensure_stack_compatible(stack, message)
+            await manager.show()
 
 
 class TestAnswerCallback:
-    async def test_ignores_non_callback_event(self) -> None:
-        manager = make_manager()
+    async def test_ignores_non_callback_event(
+        self,
+        message_manager: MockMessageManager,
+    ) -> None:
+        manager = make_manager(messages=message_manager)
+        await manager.answer_callback()
+        assert not message_manager.answered_callbacks
+
+    async def test_ignores_simulated_event(
+        self,
+        message_manager: MockMessageManager,
+    ) -> None:
+        manager = make_manager(event=make_callback(), messages=message_manager)
+        manager.middleware_data[EVENT_SIMULATED] = True
 
         await manager.answer_callback()
-        message_manager(manager).answer_callback.assert_not_awaited()
 
-    async def test_ignores_simulated_event(self) -> None:
-        manager = make_manager(event=make_callback())
-        manager.is_event_simulated = MagicMock(return_value=True)  # type: ignore[method-assign]
+        assert not message_manager.answered_callbacks
 
+    async def test_answers_real_callback(
+        self,
+        message_manager: MockMessageManager,
+    ) -> None:
+        manager = make_manager(event=make_callback(), messages=message_manager)
         await manager.answer_callback()
-        message_manager(manager).answer_callback.assert_not_awaited()
-
-    async def test_answers_real_callback(self) -> None:
-        manager = make_manager(event=make_callback())
-
-        await manager.answer_callback()
-
-        message_manager(manager).answer_callback.assert_awaited_once()
+        message_manager.assert_answered("c")
 
 
 class TestShow:
-    async def test_no_update_skips_rendering(self) -> None:
-        manager = make_manager()
+    async def test_no_update_skips_rendering(self, messages: AsyncMock) -> None:
+        getter = AsyncMock()
+        manager = make_manager(messages=messages, getter=getter)
         manager.show_mode = ShowMode.NO_UPDATE
 
         await manager.show()
 
-        message_manager(manager).show_message.assert_not_awaited()
+        getter.assert_not_awaited()
+        messages.show_message.assert_not_awaited()
 
-    async def test_remove_kbd_skipped_without_last_message(self) -> None:
-        manager = make_manager()
+    async def test_remove_kbd_skipped_without_last_message(
+        self,
+        messages: AsyncMock,
+    ) -> None:
+        manager = make_manager(messages=messages)
 
-        await manager._remove_kbd()
+        await manager.reset_stack()
 
-        message_manager(manager).remove_kbd.assert_not_awaited()
+        messages.remove_kbd.assert_not_awaited()
 
-
-class TestCalcShowMode:
-    def test_explicit_mode_wins(self) -> None:
-        manager = make_manager()
-        manager.show_mode = ShowMode.DELETE_AND_SEND
-
-        assert manager._calc_show_mode() is ShowMode.DELETE_AND_SEND
-
-    def test_non_dialog_chat_edits(self) -> None:
-        assert make_manager(chat_type=ChatType.CHAT)._calc_show_mode() is ShowMode.EDIT
-
-    def test_non_default_stack_edits(self) -> None:
-        manager = make_manager(stack=Stack(_id="other"))
-
-        assert manager._calc_show_mode() is ShowMode.EDIT
-
-    def test_message_created_sends(self) -> None:
-        assert make_manager()._calc_show_mode() is ShowMode.SEND
-
-    def test_callback_edits(self) -> None:
-        assert make_manager(event=make_callback())._calc_show_mode() is ShowMode.EDIT
-
-
-class TestLastMessage:
-    def test_save_and_restore_last_message(self) -> None:
-        stack = Stack(_id=DEFAULT_STACK_ID)
-        manager = make_manager(stack=stack, event=make_callback())
-        message = OldMessage(
-            recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=1),
-            message_id="55",
-            sequence_id=55,
-            text="t",
-            attachments=[],
+    @pytest.mark.parametrize(
+        ("mode", "chat_type", "stack_id", "callback", "expected"),
+        [
+            (
+                ShowMode.DELETE_AND_SEND,
+                ChatType.DIALOG,
+                "",
+                False,
+                ShowMode.DELETE_AND_SEND,
+            ),
+            (ShowMode.AUTO, ChatType.CHAT, "", False, ShowMode.EDIT),
+            (ShowMode.AUTO, ChatType.DIALOG, "other", False, ShowMode.EDIT),
+            (ShowMode.AUTO, ChatType.DIALOG, "", False, ShowMode.SEND),
+            (ShowMode.AUTO, ChatType.DIALOG, "", True, ShowMode.EDIT),
+        ],
+    )
+    async def test_rendered_show_mode(
+        self,
+        messages: AsyncMock,
+        mode: ShowMode,
+        chat_type: ChatType,
+        stack_id: str,
+        callback: bool,
+        expected: ShowMode,
+    ) -> None:
+        manager = make_manager(
+            stack=Stack(_id=stack_id),
+            event=make_callback() if callback else make_message_created(),
+            chat_type=chat_type,
+            messages=messages,
         )
+        manager.show_mode = mode
 
-        manager._save_last_message(message)
+        await manager.show()
 
-        assert stack.last_message_id == "55"
-        assert stack.last_sequence_id == 55
+        assert messages.show_message.await_args.args[1].show_mode is expected
+
+    async def test_save_and_restore_last_message(self, messages: AsyncMock) -> None:
+        manager = make_manager(messages=messages)
+
+        await manager.show()
+        await manager.show()
+
+        old_message = messages.show_message.await_args.args[2]
+        assert old_message.message_id == "55"
+        assert old_message.sequence_id == 55
 
 
 class TestBackground:
@@ -465,18 +520,18 @@ class TestBackground:
         assert child.stack_id == DEFAULT_STACK_ID
         assert child.intent_id is None
 
-    def test_get_fake_user_for_other_id(self) -> None:
-        user = make_manager().bg(user_id=42)
-
-        assert isinstance(user, BgManager)
-
-    def test_get_fake_user_takes_user_from_event_context(self) -> None:
-        manager = make_manager(event=make_callback(with_message=False))
+    async def test_bg_keeps_current_user(self, events: DialogEvents) -> None:
+        manager = make_manager(
+            event=make_callback(with_message=False),
+            dispatcher=events.dispatcher,
+        )
         event_context: EventContext = manager.middleware_data[EVENT_CONTEXT_KEY]
 
-        assert manager._get_fake_user() is event_context.user
+        await manager.bg().update()
 
-    def test_get_fake_user_for_event_without_user(self) -> None:
+        assert (await events.receive()).user is event_context.user
+
+    async def test_bg_for_event_without_user(self, events: DialogEvents) -> None:
         channel_post = MessageCreated(
             timestamp=NOW,
             message=Message(
@@ -485,196 +540,193 @@ class TestBackground:
                 body=MessageBody(mid="m", seq=1, text="post"),
             ),
         )
-        manager = make_manager(event=channel_post, chat_type=ChatType.CHANNEL)
+        manager = make_manager(
+            event=channel_post,
+            chat_type=ChatType.CHANNEL,
+            dispatcher=events.dispatcher,
+        )
         event_context: EventContext = manager.middleware_data[EVENT_CONTEXT_KEY]
         event_context.user = None
         event_context.user_id = None
 
-        user = manager._get_fake_user(42)
+        await manager.bg(user_id=42).update()
 
+        user = (await events.receive()).user
         assert isinstance(user, FakeUser)
         assert user.id == 42
 
-    def test_get_fake_chat_requires_chat_id_without_update_context(self) -> None:
+    def test_bg_requires_chat_id_without_update_context(self) -> None:
         manager = make_manager()
-        del manager._ctx[UPDATE_CONTEXT_KEY]
+        del manager.middleware_data[UPDATE_CONTEXT_KEY]
 
         with pytest.raises(ValueError, match="Explicit `chat_id` is required"):
-            manager._get_fake_chat()
+            manager.bg()
 
-    def test_get_fake_chat_for_explicit_id(self) -> None:
-        manager = make_manager()
+    async def test_bg_for_explicit_id(self, events: DialogEvents) -> None:
+        manager = make_manager(dispatcher=events.dispatcher)
 
-        chat = manager._get_fake_chat(99)
+        await manager.bg(chat_id=99).update()
 
-        assert chat.id == 99
+        assert (await events.receive()).recipient.chat_id == 99
 
 
 class TestUpdate:
-    async def test_update_merges_dialog_data(self) -> None:
-        manager = make_manager()
-        manager.show = AsyncMock()  # type: ignore[method-assign]
+    async def test_update_merges_dialog_data(
+        self,
+        message_manager: MockMessageManager,
+    ) -> None:
+        manager = make_manager(messages=message_manager)
 
         await manager.update({"new": 2})
 
-        assert manager.current_context().dialog_data == {"d": 1, "new": 2}
-        manager.show.assert_awaited_once()
+        assert manager.dialog_data == {"d": 1, "new": 2}
+        assert message_manager.one_message().body.text == "first"
 
-    async def test_update_without_data(self) -> None:
-        manager = make_manager()
-        manager.show = AsyncMock()  # type: ignore[method-assign]
+    async def test_update_without_data(
+        self,
+        message_manager: MockMessageManager,
+    ) -> None:
+        manager = make_manager(messages=message_manager)
 
         await manager.update()
 
-        assert manager.current_context().dialog_data == {"d": 1}
+        assert manager.dialog_data == {"d": 1}
+        assert message_manager.one_message().body.text == "first"
 
 
 class TestFind:
     def test_find_missing_widget(self) -> None:
+        assert make_manager().find("nope") is None
+
+    async def test_find_returns_managed_widget(self) -> None:
         manager = make_manager()
-        registry(manager).find_dialog.return_value = MagicMock(
-            find=MagicMock(return_value=None),
-        )
+        widget = manager.find("check")
+        assert isinstance(widget, ManagedCheckbox)
 
-        assert manager.find("nope") is None
+        await widget.set_checked(True)
 
-    def test_find_returns_managed_widget(self) -> None:
-        manager = make_manager()
-        managed = MagicMock()
-        widget = MagicMock(managed=MagicMock(return_value=managed))
-        registry(manager).find_dialog.return_value = MagicMock(
-            find=MagicMock(return_value=widget),
-        )
-
-        assert manager.find("btn") is managed
-
-
-def test_start_mode_enum_covers_new_stack() -> None:
-    assert StartMode.NEW_STACK in StartMode
+        assert manager.current_context().widget_data["check"] is True
 
 
 class TestStartNewStack:
-    async def test_new_stack_delegates_to_bg(self) -> None:
-        manager = make_manager()
-        bg = MagicMock(start=AsyncMock())
-        manager.bg = MagicMock(return_value=bg)  # type: ignore[method-assign]
+    async def test_new_stack_sends_background_start(self, events: DialogEvents) -> None:
+        manager = make_manager(dispatcher=events.dispatcher)
 
         await manager.start(SG.first, mode=StartMode.NEW_STACK)
 
-        bg.start.assert_awaited_once()
+        event = await events.receive()
+        assert isinstance(event, DialogStartEvent)
+        assert event.stack_id
+        assert event.stack_id != manager.current_stack().id
+        assert event.new_state == SG.first
+        assert event.mode is StartMode.NORMAL
 
-    async def test_reset_stack_mode(self) -> None:
-        manager = make_manager()
-        manager.reset_stack = AsyncMock()  # type: ignore[method-assign]
-        manager._start_normal = AsyncMock()  # type: ignore[method-assign]
+    async def test_reset_stack_mode(self, message_manager: MockMessageManager) -> None:
+        stack = Stack(_id=DEFAULT_STACK_ID, intents=["previous", "intent"])
+        manager = make_manager(stack=stack, messages=message_manager)
 
-        await manager.start(SG.first, mode=StartMode.RESET_STACK)
+        await manager.start(SG.second, mode=StartMode.RESET_STACK)
 
-        manager.reset_stack.assert_awaited_once()
-        manager._start_normal.assert_awaited_once()
+        assert stack.intents == [manager.current_context().id]
+        assert manager.current_context().state == SG.second
+        assert message_manager.one_message().body.text == "second"
 
 
 class TestStartNormal:
     async def test_rejects_start_on_top_of_exclusive(self) -> None:
-        stack = Stack(_id=DEFAULT_STACK_ID)
-        stack.push(SG.first, {})
-        manager = make_manager(stack=stack)
-        registry(manager).find_dialog.return_value = MagicMock(
-            launch_mode=LaunchMode.EXCLUSIVE,
-        )
+        stack = Stack(_id=DEFAULT_STACK_ID, intents=["intent"])
+        manager = make_manager(stack=stack, launch_mode=LaunchMode.EXCLUSIVE)
 
         with pytest.raises(ValueError, match="launch_mode"):
-            await manager._start_normal(SG.first, None, None)
+            await manager.start(SG.first)
 
 
 class TestShowErrors:
-    async def test_message_not_modified_skips_saving(self) -> None:
-        manager = make_manager()
-        registry(manager).find_dialog.return_value = MagicMock(
-            render=AsyncMock(return_value=make_new_message()),
-        )
-        message_manager(manager).show_message = AsyncMock(
-            side_effect=MessageNotModified,
-        )
-        manager._save_last_message = MagicMock()  # type: ignore[method-assign]
+    async def test_message_not_modified_skips_saving(self, messages: AsyncMock) -> None:
+        stack = Stack(_id=DEFAULT_STACK_ID, last_message_id="old", last_sequence_id=33)
+        manager = make_manager(messages=messages, stack=stack)
+        messages.show_message.side_effect = MessageNotModified
 
         await manager.show()
 
-        manager._save_last_message.assert_not_called()
+        messages.show_message.assert_awaited_once()
+        assert stack.last_message_id == "old"
+        assert stack.last_sequence_id == 33
 
     async def test_render_error_gets_state_note(self) -> None:
-        manager = make_manager()
-        registry(manager).find_dialog.return_value = MagicMock(
-            render=AsyncMock(side_effect=RuntimeError("boom")),
-        )
+        manager = make_manager(getter=AsyncMock(side_effect=RuntimeError("boom")))
 
-        with pytest.raises(RuntimeError) as info:
+        with pytest.raises(RuntimeError, match="boom") as info:
             await manager.show()
 
         assert any("maxo.dialogs state" in note for note in info.value.__notes__)
 
 
 class TestLoadCachedMedia:
-    async def test_fills_media_id_from_storage(self) -> None:
-        manager = make_manager()
-        attachment = MediaAttachment(
-            type=AttachmentType.IMAGE,
-            url="http://e.com/a.png",
+    @pytest.mark.parametrize("explicit", [True, False])
+    async def test_loads_media_id_only_when_missing(
+        self,
+        explicit: bool,
+        messages: AsyncMock,
+    ) -> None:
+        url = "https://example.test/a.png"
+        supplied = MediaId(token="explicit")  # noqa: S106
+        cached = MediaId(token="cached")  # noqa: S106
+        media = StaticMedia(
+            url=url,
+            media_params={"media_id": supplied} if explicit else {},
         )
-        new_message = make_new_message()
-        new_message.media = [attachment]
-        # media_id_storage типизирован как Protocol,
-        # в этих тестах используется MagicMock
-        cast(MagicMock, manager.media_id_storage).get_media_id = AsyncMock(
-            return_value=MediaId(token="tok"),  # noqa: S106
+        manager = make_manager(
+            dialog=Dialog(Window(Const("test"), media, state=SG.first)),
+            messages=messages,
+        )
+        await manager.media_id_storage.save_media_id(
+            None,
+            url,
+            AttachmentType.IMAGE,
+            cached,
         )
 
-        await manager._load_cached_media(new_message)
+        await manager.show()
 
-        assert attachment.media_id is not None
-
-    async def test_skips_attachment_with_media_id(self) -> None:
-        manager = make_manager()
-        attachment = MediaAttachment(
-            type=AttachmentType.IMAGE,
-            media_id=MediaId(token="tok"),  # noqa: S106
-        )
-        new_message = make_new_message()
-        new_message.media = [attachment]
-        # media_id_storage типизирован как Protocol,
-        # в этих тестах используется MagicMock
-        storage = cast(MagicMock, manager.media_id_storage)
-        storage.get_media_id = AsyncMock()
-
-        await manager._load_cached_media(new_message)
-
-        storage.get_media_id.assert_not_awaited()
+        (attachment,) = messages.show_message.await_args.args[1].media
+        assert attachment.media_id == (supplied if explicit else cached)
 
 
 class TestGetLastMessage:
-    def test_restores_from_stack_for_callback(self) -> None:
+    async def test_restores_from_stack_for_callback(self, messages: AsyncMock) -> None:
         stack = Stack(_id=DEFAULT_STACK_ID, last_message_id="55", last_sequence_id=55)
-        manager = make_manager(stack=stack, event=make_callback(with_message=False))
+        manager = make_manager(
+            stack=stack,
+            event=make_callback(with_message=False),
+            messages=messages,
+        )
 
-        old_message = manager._get_last_message()
+        await manager.show()
 
-        assert old_message is not None
+        old_message = messages.show_message.await_args.args[2]
         assert old_message.message_id == "55"
 
-    def test_returns_none_without_last_message(self) -> None:
-        manager = make_manager(event=make_callback(with_message=False))
-
-        assert manager._get_last_message() is None
-
-    def test_unwraps_error_event(self) -> None:
-        inner = make_callback(with_message=False)
-        error_event: ErrorEvent[RuntimeError, MessageCallback] = ErrorEvent(
-            exception=RuntimeError("x"),
-            update=MaxoUpdate(update=inner),
+    async def test_returns_none_without_last_message(self, messages: AsyncMock) -> None:
+        manager = make_manager(
+            event=make_callback(with_message=False),
+            messages=messages,
         )
-        manager = make_manager(event=error_event)
 
-        assert manager._get_last_message() is None
+        await manager.show()
+
+        assert messages.show_message.await_args.args[2] is None
+
+    async def test_unwraps_error_event(self, messages: AsyncMock) -> None:
+        error_event = ErrorEvent(
+            exception=RuntimeError("x"),
+            update=MaxoUpdate(update=make_callback()),
+        )
+        manager = make_manager(event=error_event, messages=messages)
+
+        await manager.show()
+
+        assert messages.show_message.await_args.args[2].message_id == "m"
 
 
 class TestClosedManager:

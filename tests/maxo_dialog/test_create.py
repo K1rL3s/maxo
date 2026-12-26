@@ -3,16 +3,21 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from maxo import Dispatcher
-from maxo.dialogs import Dialog, Window, setup_dialogs
+from maxo.dialogs import Dialog, DialogManager, Window, setup_dialogs
 from maxo.dialogs.api.entities import Context
 from maxo.dialogs.api.exceptions import UnregisteredWindowError
 from maxo.dialogs.api.protocols import CancelEventProcessing
-from maxo.dialogs.widgets.text import Format
+from maxo.dialogs.test_tools import BotClient, MockMessageManager
+from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
+from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
+from maxo.dialogs.widgets.input import MessageInput
+from maxo.dialogs.widgets.kbd import Button
+from maxo.dialogs.widgets.text import Const, Format
 from maxo.enums import ChatType
 from maxo.fsm.state import State, StatesGroup
-from maxo.routing.middlewares.update_context import UPDATE_CONTEXT_KEY, UpdateContext
-from maxo.types import Callback, MessageCallback, User
-from tests.constants import NOW
+from maxo.routing.filters import CommandStart
+from maxo.routing.signals import AfterStartup, BeforeStartup
+from maxo.types import MessageCallback, MessageCreated
 
 
 class MainSG(StatesGroup):
@@ -72,14 +77,7 @@ def make_manager(state: State = MainSG.start) -> MagicMock:
     )
     manager = MagicMock()
     manager.current_context = MagicMock(return_value=context)
-    manager.has_context = MagicMock(return_value=True)
     manager.switch_to = AsyncMock()
-    manager.show = AsyncMock()
-    manager.answer_callback = AsyncMock()
-    manager.load_data = AsyncMock(return_value={})
-    manager.middleware_data = {
-        UPDATE_CONTEXT_KEY: UpdateContext(chat_id=1, user_id=1, type=ChatType.DIALOG),
-    }
     return manager
 
 
@@ -113,7 +111,7 @@ async def test_current_window_for_unknown_state() -> None:
     dialog = make_dialog()
 
     with pytest.raises(UnregisteredWindowError, match="No window found"):
-        await dialog._current_window(make_manager(OtherSG.start))
+        await dialog.render(make_manager(OtherSG.start))
 
 
 async def test_process_start_uses_first_state() -> None:
@@ -143,74 +141,72 @@ async def test_process_close_calls_on_close() -> None:
     on_close.assert_awaited_once()
 
 
-async def test_message_handler_swallows_cancel_event() -> None:
-    dialog = make_dialog()
-    manager = make_manager()
-    dialog.windows[MainSG.start].process_message = AsyncMock(  # type: ignore[method-assign]
-        side_effect=CancelEventProcessing,
-    )
+@pytest.mark.parametrize(
+    ("action", "chat_type"),
+    [
+        ("cancel", ChatType.DIALOG),
+        ("cancel", ChatType.CHAT),
+        ("callback", ChatType.DIALOG),
+        ("switch", ChatType.DIALOG),
+        ("close", ChatType.DIALOG),
+    ],
+)
+async def test_refresh_after_input(action: str, chat_type: ChatType) -> None:
+    processed = []
 
-    await dialog._message_handler(MagicMock(), {}, manager)  # type: ignore[arg-type]
+    async def start(update: MessageCreated, dialog_manager: DialogManager) -> None:
+        await dialog_manager.start(MainSG.start)
 
-    manager.show.assert_awaited_once()
+    async def handle(
+        event: MessageCreated | MessageCallback,
+        widget: MessageInput | Button,
+        manager: DialogManager,
+    ) -> None:
+        processed.append(type(event))
+        if action == "switch":
+            await manager.start(OtherSG.start)
+        elif action == "close":
+            await manager.done()
+        else:
+            raise CancelEventProcessing
 
-
-async def test_callback_handler_swallows_cancel_event() -> None:
-    dialog = make_dialog()
-    manager = make_manager()
-    dialog.windows[MainSG.start].process_callback = AsyncMock(  # type: ignore[method-assign]
-        side_effect=CancelEventProcessing,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="c",
-            timestamp=NOW,
-            payload="p",
-            user=User(
-                user_id=1,
-                is_bot=False,
-                first_name="U",
-                last_activity_time=NOW,
+    dp = Dispatcher(storage=JsonMemoryStorage())
+    dp.message_created.handler(start, CommandStart())
+    dp.include(
+        Dialog(
+            Window(
+                Const("stub"),
+                Button(Const("press"), id="press", on_click=handle),
+                MessageInput(handle),
+                state=MainSG.start,
             ),
         ),
+        Dialog(Window(Const("other"), state=OtherSG.start)),
     )
+    messages = MockMessageManager()
+    setup_dialogs(dp, message_manager=messages)
+    client = BotClient(dp, chat_type=chat_type)
+    await dp.feed_signal(BeforeStartup(), client.bot)
+    await dp.feed_signal(AfterStartup(), client.bot)
+    await client.send("/start")
+    first = messages.one_message()
+    messages.reset_history()
 
-    await dialog._callback_handler(callback, {}, manager)  # type: ignore[arg-type]
+    if action == "callback":
+        callback_id = await client.click(first, InlineButtonTextLocator("press"))
+        messages.assert_answered(callback_id)
+        assert processed == [MessageCallback]
+    else:
+        await client.send(action)
+        assert processed == [MessageCreated]
 
-    manager.answer_callback.assert_awaited_once()
-
-
-def test_need_refresh_without_context() -> None:
-    dialog = make_dialog()
-    manager = make_manager()
-    manager.has_context = MagicMock(return_value=False)
-
-    assert dialog._need_refresh(True, manager.current_context(), manager) is False
-
-
-def test_need_refresh_after_dialog_switch() -> None:
-    dialog = make_dialog()
-    manager = make_manager()
-    other = Context(
-        _intent_id="other-intent",
-        _stack_id="s",
-        state=OtherSG.start,
-        start_data={},
-        widget_data={},
-        dialog_data={},
-    )
-
-    assert dialog._need_refresh(True, other, manager) is False
-
-
-def test_need_refresh_in_group_chat_without_processing() -> None:
-    dialog = make_dialog()
-    manager = make_manager()
-    manager.middleware_data[UPDATE_CONTEXT_KEY] = UpdateContext(
-        chat_id=1,
-        user_id=1,
-        type=ChatType.CHAT,
-    )
-
-    assert dialog._need_refresh(False, manager.current_context(), manager) is False
+    if chat_type == ChatType.CHAT:
+        assert messages.sent_messages == []
+    elif action == "close":
+        closed = messages.one_message()
+        assert closed.body.mid == first.body.mid
+        assert not closed.body.reply_markup
+    elif action == "switch":
+        assert messages.one_message().body.text == "other"
+    else:
+        assert messages.one_message().body.text == "stub"

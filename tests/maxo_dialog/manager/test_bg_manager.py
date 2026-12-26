@@ -1,17 +1,15 @@
 import asyncio
-from collections.abc import Callable, Coroutine
-from typing import Any, cast
+from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from maxo import Dispatcher
+from maxo import Bot, Dispatcher
 from maxo.dialogs.api.entities import (
     DEFAULT_STACK_ID,
     DialogAction,
     DialogStartEvent,
     DialogSwitchEvent,
-    DialogUpdateEvent,
     ShowMode,
     StartMode,
 )
@@ -19,11 +17,15 @@ from maxo.dialogs.api.entities.update_event import DialogFgEvent
 from maxo.dialogs.api.exceptions import DialogsError
 from maxo.dialogs.api.internal import FakeUser
 from maxo.dialogs.manager.bg_manager import BgManager, BgManagerFactoryImpl
-from maxo.dialogs.manager.updater import Updater
+from maxo.dialogs.test_tools.bot_client import FakeBot
 from maxo.enums import ChatType
 from maxo.fsm import State, StatesGroup
-from maxo.types import Chat, ChatMembersList, User
+from maxo.routing.observers import UpdateObserver
+from maxo.types import User
+from tests.conftest import only_request, response
 from tests.constants import NOW
+
+from .conftest import DialogEvents
 
 
 class SG(StatesGroup):
@@ -48,269 +50,275 @@ def fake_user(user_id: int = 7) -> FakeUser:
     )
 
 
-def make_bot() -> MagicMock:
-    bot = MagicMock()
-    loaded = real_user()
-    chat = MagicMock(spec=Chat)
-    chat.unsafe_dialog_with_user = loaded
-    bot.get_chat = AsyncMock(return_value=chat)
-    members = MagicMock(spec=ChatMembersList)
-    members.members = [loaded]
-    bot.get_members = AsyncMock(return_value=members)
-    return bot
-
-
 def make_manager(
+    dp: Dispatcher,
     *,
     user: User | None = None,
     chat_id: int | None = 1,
     chat_type: ChatType = ChatType.CHAT,
     load: bool = False,
-    bot: Any = None,
-    stack_id: str | None = "stack",
-    intent_id: str | None = "intent",
+    bot: Bot | None = None,
 ) -> BgManager:
-    manager = BgManager(
+    return BgManager(
         user=user or fake_user(),
         chat_id=chat_id,
-        bot=bot or make_bot(),
-        dp=Dispatcher(),
-        intent_id=intent_id,
-        stack_id=stack_id,
+        bot=bot or FakeBot(),
+        dp=dp,
+        intent_id="intent",
+        stack_id="stack",
         load=load,
         chat_type=chat_type,
     )
-    manager._updater = MagicMock(spec=Updater)
-    manager._updater.notify = AsyncMock()
-    return manager
-
-
-class TestGetFakeUser:
-    def test_returns_current_user_without_id(self) -> None:
-        user = fake_user()
-        manager = make_manager(user=user)
-
-        assert manager._get_fake_user() is user
-
-    def test_returns_current_user_for_same_id(self) -> None:
-        user = fake_user(7)
-        manager = make_manager(user=user)
-
-        assert manager._get_fake_user(7) is user
-
-    def test_builds_fake_user_for_other_id(self) -> None:
-        manager = make_manager(user=fake_user(7))
-
-        other = manager._get_fake_user(99)
-
-        assert isinstance(other, FakeUser)
-        assert other.id == 99
 
 
 class TestBg:
-    def test_keeps_stack_and_intent_for_same_context(self) -> None:
-        child = make_manager().bg()
+    @pytest.mark.parametrize("user_id", [None, 7])
+    async def test_keeps_stack_and_intent_for_same_context(
+        self,
+        events: DialogEvents,
+        user_id: int | None,
+    ) -> None:
+        user = real_user()
+        child = make_manager(events.dispatcher, user=user).bg(user_id=user_id)
 
-        assert isinstance(child, BgManager)
-        assert child.stack_id == "stack"
-        assert child.intent_id == "intent"
-        assert child._event_context.chat_id == 1
+        await child.update()
 
-    def test_resets_stack_for_other_context(self) -> None:
-        child = make_manager().bg(user_id=99, chat_id=2)
+        event = await events.receive()
+        assert event.stack_id == "stack"
+        assert event.intent_id == "intent"
+        assert event.recipient.chat_id == 1
+        assert event.user is user
 
-        assert isinstance(child, BgManager)
-        assert child.stack_id == DEFAULT_STACK_ID
-        assert child.intent_id is None
+    async def test_resets_stack_for_other_context(self, events: DialogEvents) -> None:
+        child = make_manager(events.dispatcher).bg(user_id=99, chat_id=2)
 
-    def test_explicit_stack_id_drops_intent(self) -> None:
-        child = make_manager().bg(stack_id="other")
+        await child.update()
 
-        assert isinstance(child, BgManager)
-        assert child.stack_id == "other"
-        assert child.intent_id is None
+        event = await events.receive()
+        assert event.stack_id == DEFAULT_STACK_ID
+        assert event.intent_id is None
+        assert event.recipient.chat_id == 2
+        assert isinstance(event.user, FakeUser)
+        assert event.user.id == 99
+
+    async def test_explicit_stack_id_drops_intent(self, events: DialogEvents) -> None:
+        child = make_manager(events.dispatcher).bg(stack_id="other")
+
+        await child.update()
+
+        event = await events.receive()
+        assert event.stack_id == "other"
+        assert event.intent_id is None
 
 
 class TestLoad:
-    async def test_does_nothing_when_load_disabled(self) -> None:
-        bot = make_bot()
-        await make_manager(bot=bot, load=False)._load()
+    @pytest.mark.parametrize(
+        ("load", "user", "chat_id"),
+        [(False, fake_user(), 1), (True, real_user(), 1), (True, fake_user(), None)],
+    )
+    async def test_skips_unnecessary_lookup(
+        self,
+        api_bot: Bot,
+        make_request: AsyncMock,
+        events: DialogEvents,
+        load: bool,
+        user: User,
+        chat_id: int | None,
+    ) -> None:
+        manager = make_manager(
+            events.dispatcher,
+            bot=api_bot,
+            load=load,
+            user=user,
+            chat_id=chat_id,
+        )
 
-        bot.get_chat.assert_not_awaited()
-        bot.get_members.assert_not_awaited()
+        await manager.update()
 
-    async def test_does_nothing_for_already_loaded_user(self) -> None:
-        bot = make_bot()
-        await make_manager(bot=bot, load=True, user=real_user())._load()
+        assert (await events.receive()).user is user
+        make_request.assert_not_awaited()
 
-        bot.get_chat.assert_not_awaited()
-        bot.get_members.assert_not_awaited()
+    async def test_loads_user_from_dialog(
+        self,
+        api_bot: Bot,
+        make_request: AsyncMock,
+        events: DialogEvents,
+    ) -> None:
+        make_request.return_value = response(
+            {
+                "chat_id": 1,
+                "type": "dialog",
+                "status": "active",
+                "last_event_time": 1000,
+                "participants_count": 2,
+                "is_public": False,
+                "dialog_with_user": {
+                    "user_id": 7,
+                    "first_name": "Real",
+                    "is_bot": False,
+                },
+            },
+        )
+        manager = make_manager(
+            events.dispatcher,
+            bot=api_bot,
+            load=True,
+            chat_type=ChatType.DIALOG,
+        )
 
-    async def test_skips_when_chat_id_unknown(self) -> None:
-        bot = make_bot()
-        await make_manager(bot=bot, load=True, chat_id=None)._load()
+        await manager.update()
 
-        bot.get_chat.assert_not_awaited()
-        bot.get_members.assert_not_awaited()
+        assert only_request(make_request).url == "chats/1"
+        event = await events.receive()
+        assert event.user is not None
+        assert event.user.first_name == "Real"
 
-    async def test_loads_user_from_dialog(self) -> None:
-        bot = make_bot()
-        manager = make_manager(bot=bot, load=True, chat_type=ChatType.DIALOG)
+    @pytest.mark.parametrize("found", [True, False])
+    async def test_loads_user_from_chat_members(
+        self,
+        api_bot: Bot,
+        make_request: AsyncMock,
+        events: DialogEvents,
+        found: bool,
+    ) -> None:
+        member = {
+            "user_id": 7,
+            "first_name": "Real",
+            "is_bot": False,
+            "is_admin": False,
+            "is_owner": False,
+            "join_time": 0,
+            "last_access_time": 0,
+        }
+        make_request.return_value = response({"members": [member] if found else []})
+        manager = make_manager(events.dispatcher, bot=api_bot, load=True)
 
-        await manager._load()
+        await manager.update()
 
-        bot.get_chat.assert_awaited_once_with(chat_id=1)
-        assert manager._event_context.chat is not None
-        assert manager._event_context.user is not None
-        assert manager._event_context.user.first_name == "Real"
-
-    async def test_loads_user_from_chat_members(self) -> None:
-        bot = make_bot()
-        manager = make_manager(bot=bot, load=True, chat_type=ChatType.CHAT)
-
-        await manager._load()
-
-        bot.get_members.assert_awaited_once_with(chat_id=1, user_ids=[7])
-        assert manager._event_context.user is not None
-        assert manager._event_context.user.first_name == "Real"
-
-    async def test_keeps_fake_user_when_no_members_found(self) -> None:
-        bot = make_bot()
-        bot.get_members.return_value.members = []
-        manager = make_manager(bot=bot, load=True)
-
-        await manager._load()
-
-        assert isinstance(manager._event_context.user, FakeUser)
+        request = only_request(make_request)
+        assert request.url == "chats/1/members"
+        assert request.query == {"user_ids": "7"}
+        user = (await events.receive()).user
+        if found:
+            assert user is not None
+            assert user.first_name == "Real"
+        else:
+            assert isinstance(user, FakeUser)
 
 
 class TestNotifications:
-    def sent_event(self, manager: BgManager) -> Any:
-        updater = cast(MagicMock, manager._updater)
-        updater.notify.assert_awaited_once()
-        return updater.notify.call_args.kwargs["update"]
-
-    async def test_done(self) -> None:
-        manager = make_manager()
+    async def test_done(self, events: DialogEvents) -> None:
+        manager = make_manager(events.dispatcher)
 
         await manager.done(result={"a": 1}, show_mode=ShowMode.EDIT)
 
-        event = self.sent_event(manager)
-        assert isinstance(event, DialogUpdateEvent)
+        event = await events.receive()
         assert event.action is DialogAction.DONE
         assert event.data == {"a": 1}
         assert event.show_mode is ShowMode.EDIT
 
-    async def test_start(self) -> None:
-        manager = make_manager()
+    async def test_start(self, events: DialogEvents) -> None:
+        manager = make_manager(events.dispatcher)
 
         await manager.start(SG.first, data={"x": 1}, mode=StartMode.RESET_STACK)
 
-        event = self.sent_event(manager)
+        event = await events.receive()
         assert isinstance(event, DialogStartEvent)
         assert event.new_state == SG.first
+        assert event.data == {"x": 1}
         assert event.mode is StartMode.RESET_STACK
 
-    async def test_switch_to(self) -> None:
-        manager = make_manager()
+    async def test_switch_to(self, events: DialogEvents) -> None:
+        manager = make_manager(events.dispatcher)
 
         await manager.switch_to(SG.first)
 
-        event = self.sent_event(manager)
+        event = await events.receive()
         assert isinstance(event, DialogSwitchEvent)
         assert event.new_state == SG.first
 
-    async def test_update_without_data(self) -> None:
-        manager = make_manager()
+    @pytest.mark.parametrize("data", [None, {"k": "v"}])
+    async def test_update(
+        self,
+        events: DialogEvents,
+        data: dict[str, str] | None,
+    ) -> None:
+        manager = make_manager(events.dispatcher)
 
-        await manager.update()
+        await manager.update(data)
 
-        event = self.sent_event(manager)
+        event = await events.receive()
         assert event.action is DialogAction.UPDATE
-        assert event.data == {}
-
-    async def test_update_with_data(self) -> None:
-        manager = make_manager()
-
-        await manager.update({"k": "v"})
-
-        assert self.sent_event(manager).data == {"k": "v"}
+        assert event.data == (data or {})
 
 
 class TestForeground:
     async def test_fg_yields_manager_and_completes(self) -> None:
-        manager = make_manager()
         inner = MagicMock()
+        finished = asyncio.Event()
 
-        def notify_task(bot: Any, update: Any) -> Any:
+        async def process(update: DialogFgEvent) -> None:
             update.entered.set_result(inner)
-            return asyncio.create_task(asyncio.sleep(0))
+            await update.exited
+            finished.set()
 
-        manager._updater.notify_task = MagicMock(side_effect=notify_task)  # type: ignore[method-assign]
-
-        async with manager.fg() as fg_manager:
+        manager = foreground_manager(process)
+        async with asyncio.timeout(1), manager.fg() as fg_manager:
             assert fg_manager is inner
+            assert not finished.is_set()
+        assert finished.is_set()
 
     async def test_fg_propagates_exception(self) -> None:
-        manager = make_manager()
-        events: list[Any] = []
+        errors: list[RuntimeError] = []
 
-        def notify_task(bot: Any, update: Any) -> Any:
-            events.append(update)
+        async def process(update: DialogFgEvent) -> None:
             update.entered.set_result(MagicMock())
-            return asyncio.create_task(asyncio.sleep(0))
+            try:
+                await update.exited
+            except RuntimeError as error:
+                errors.append(error)
 
-        manager._updater.notify_task = MagicMock(side_effect=notify_task)  # type: ignore[method-assign]
-
-        with pytest.raises(RuntimeError, match="boom"):
-            async with manager.fg():
+        manager = foreground_manager(process)
+        with pytest.raises(RuntimeError, match="boom") as caught:
+            async with asyncio.timeout(1), manager.fg():
                 raise RuntimeError("boom")
-
-        assert events[0].exited.exception() is not None
+        assert errors == [caught.value]
 
     async def test_fg_raises_error_of_failed_event(self) -> None:
-        manager = make_manager()
-
         async def process(update: DialogFgEvent) -> None:
             raise RuntimeError("boom")
 
-        mock_notify_task(manager, process)
-        task = asyncio.create_task(enter_fg(manager))
-        await wait_done(task)
-
         with pytest.raises(RuntimeError, match="boom"):
-            task.result()
+            await asyncio.wait_for(enter_fg(foreground_manager(process)), timeout=1)
 
     async def test_fg_raises_when_event_is_not_handled(self) -> None:
-        manager = make_manager()
-
         async def process(update: DialogFgEvent) -> None:
             pass
 
-        mock_notify_task(manager, process)
-        task = asyncio.create_task(enter_fg(manager))
-        await wait_done(task)
-
         with pytest.raises(DialogsError):
-            task.result()
+            await asyncio.wait_for(enter_fg(foreground_manager(process)), timeout=1)
 
     async def test_fg_cancelled_before_enter_does_not_wait_event(self) -> None:
-        manager = make_manager()
+        started = asyncio.Event()
+        release = asyncio.Event()
+        finished = asyncio.Event()
 
         async def process(update: DialogFgEvent) -> None:
-            await asyncio.Event().wait()
+            started.set()
+            await release.wait()
+            finished.set()
 
-        notify_tasks = mock_notify_task(manager, process)
-        task = asyncio.create_task(enter_fg(manager))
-        await asyncio.sleep(0)
-        task.cancel()
-        await wait_done(task)
-        notify_tasks[0].cancel()
-
-        assert task.cancelled()
+        task = asyncio.create_task(enter_fg(foreground_manager(process)))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=1)
+            task.cancel()
+            await wait_done(task)
+            assert task.cancelled()
+        finally:
+            release.set()
+        await asyncio.wait_for(finished.wait(), timeout=1)
 
     async def test_fg_cancelled_inside_body_releases_event(self) -> None:
-        manager = make_manager()
         events: list[DialogFgEvent] = []
         inside = asyncio.Event()
 
@@ -320,13 +328,12 @@ class TestForeground:
             await update.exited
 
         async def use_fg() -> None:
-            async with manager.fg():
+            async with foreground_manager(process).fg():
                 inside.set()
                 await asyncio.Event().wait()
 
-        mock_notify_task(manager, process)
         task = asyncio.create_task(use_fg())
-        await inside.wait()
+        await asyncio.wait_for(inside.wait(), timeout=1)
         task.cancel()
         await wait_done(task)
 
@@ -335,41 +342,41 @@ class TestForeground:
 
 
 class TestFactory:
-    def test_builds_bg_manager(self) -> None:
-        factory = BgManagerFactoryImpl(Dispatcher())
-
-        manager = factory.bg(
-            bot=MagicMock(),
+    @pytest.mark.parametrize("stack_id", [None, "s"])
+    async def test_builds_bg_manager(
+        self,
+        events: DialogEvents,
+        stack_id: str | None,
+    ) -> None:
+        manager = BgManagerFactoryImpl(events.dispatcher).bg(
+            bot=FakeBot(),
             user_id=5,
             chat_id=6,
             chat_type=ChatType.DIALOG,
+            stack_id=stack_id,
         )
 
-        assert isinstance(manager, BgManager)
-        assert manager.stack_id == DEFAULT_STACK_ID
-        assert manager._event_context.chat_id == 6
+        await manager.update()
 
-    def test_keeps_explicit_stack_id(self) -> None:
-        factory = BgManagerFactoryImpl(Dispatcher())
-
-        manager = factory.bg(bot=MagicMock(), user_id=5, chat_id=6, stack_id="s")
-
-        assert isinstance(manager, BgManager)
-        assert manager.stack_id == "s"
+        event = await events.receive()
+        assert event.stack_id == (stack_id or DEFAULT_STACK_ID)
+        assert event.recipient.chat_id == 6
+        assert event.recipient.user_id == 5
+        assert event.recipient.chat_type is ChatType.DIALOG
 
 
-def mock_notify_task(
-    manager: BgManager,
-    process: Callable[[DialogFgEvent], Coroutine[Any, Any, None]],
-) -> list[asyncio.Task[None]]:
-    tasks: list[asyncio.Task[None]] = []
+def foreground_manager(
+    process: Callable[[DialogFgEvent], Awaitable[None]],
+) -> BgManager:
+    dp = Dispatcher(disable_fsm=True)
+    observer = UpdateObserver[DialogFgEvent]()
 
-    def notify_task(bot: Any, update: DialogFgEvent) -> asyncio.Task[None]:
-        tasks.append(asyncio.create_task(process(update)))
-        return tasks[-1]
+    async def on_fg(update: DialogFgEvent) -> None:
+        await process(update)
 
-    manager._updater.notify_task = MagicMock(side_effect=notify_task)  # type: ignore[method-assign]
-    return tasks
+    observer.handler(on_fg)
+    dp.observers[DialogFgEvent] = observer
+    return make_manager(dp)
 
 
 async def enter_fg(manager: BgManager) -> None:
@@ -380,3 +387,38 @@ async def enter_fg(manager: BgManager) -> None:
 async def wait_done(task: asyncio.Task[None]) -> None:
     await asyncio.wait([task], timeout=1)
     assert task.done(), "fg() завис"
+
+
+@pytest.mark.parametrize("child", [False, True])
+async def test_bg_keeps_dialog_chat_type(events: DialogEvents, child: bool) -> None:
+    manager = make_manager(events.dispatcher, chat_type=ChatType.DIALOG)
+    if child:
+        await manager.bg(user_id=99, chat_id=2).update()
+    else:
+        await manager.update()
+
+    event = await events.receive()
+    assert event.recipient.chat_type is ChatType.DIALOG
+    assert event.recipient.chat_id == (2 if child else 1)
+
+
+@pytest.mark.parametrize("use_factory", [False, True])
+async def test_background_chat_type_defaults_to_chat(
+    events: DialogEvents,
+    use_factory: bool,
+) -> None:
+    if use_factory:
+        factory = BgManagerFactoryImpl(events.dispatcher)
+        await factory.bg(FakeBot(), user_id=7, chat_id=1).update()
+    else:
+        manager = BgManager(
+            user=real_user(),
+            chat_id=1,
+            bot=FakeBot(),
+            dp=events.dispatcher,
+            intent_id=None,
+            stack_id=None,
+        )
+        await manager.update()
+
+    assert (await events.receive()).recipient.chat_type is ChatType.CHAT
