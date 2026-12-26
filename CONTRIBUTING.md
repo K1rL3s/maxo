@@ -106,6 +106,15 @@ git checkout -b fix/название       # для исправлений
 
 `uv.lock` в репозитории игнорируется - не добавляйте его в коммит.
 
+## Подготовка релиза
+
+1. Обновите `project.version` в `pyproject.toml`, `__version__` в
+   `src/maxo/__meta__.py` и `version` в [`CITATION.cff`](CITATION.cff).
+   Во всех трёх файлах укажите версию из тега без начальной `v`.
+2. В поле `date-released` файла `CITATION.cff` укажите дату публикации
+   релиза на GitHub в формате `ГГГГ-ММ-ДД`.
+3. Из корня репозитория запустите `uv tool run cffconvert --validate`.
+
 ## Кодекс поведения
 
 Участвуя в проекте, вы соглашаетесь с [Кодексом поведения](.github/CODE_OF_CONDUCT.md).
