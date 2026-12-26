@@ -48,9 +48,9 @@
 ``MaxBotServerError`` - для 5xx. У ошибки есть поля ``status_code``,
 ``code``, ``error``, ``message`` и исходные данные ``raw_data``.
 
-Если HTTP-запрос успешен, но JSON содержит ``"success": false`` или
-непустой ``error_code``, maxo вызывает ``MaxBotBadRequestError``.
-В этом случае ``status_code`` равен 400 даже при ответе HTTP 200.
+Если при HTTP 2xx в JSON есть ``"success": false`` или непустой
+``error_code``, maxo выбрасывает ``MaxBotBadRequestError``.
+Поле ``status_code`` сохраняет HTTP-статус ответа, например 200 или 201.
 Устаревший метод ``AddMembers`` допускает частичный успех и возвращает
 результат без этой проверки.
 

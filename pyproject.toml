@@ -98,9 +98,7 @@ maxo-dialog-preview = "maxo.dialogs.tools.web_preview:main"
 [dependency-groups]
 docs = [
     "sphinx>=8.2,<10.0",
-    "sphinx-autodoc-typehints>=3.0.0,<4.0.0",
     "sphinx-iconify>=0.3,<0.4",
-    "sphinx-tabs>=3.4,<4",
     "sphinx-contributors>=0.2,<0.3",
     "sphinx-copybutton>=0.5,<0.6",
     "sphinx-design>=0.6, <0.8",
@@ -109,9 +107,6 @@ docs = [
     "shibuya>=2026.1",
     "sphinx-sitemap>=2.6,<3",
     "sphinxext-opengraph>=0.9,<1",
-    # TODO: remove when `sphinx-tabs` is fixed:
-    # https://github.com/executablebooks/sphinx-tabs/issues/212
-    "docutils==0.21.2",
 ]
 tests = [
     "pytest==9.0.3",
@@ -133,7 +128,7 @@ lint = [
     "slotscheck==0.19.1",
     "black==26.5.1",
 ]
-butcher = ["unihttp-openapi-generator==0.3.1"]
+butcher = ["unihttp-openapi-generator==0.3.2"]
 dev = [
     { include-group = "docs" },
     { include-group = "tests" },
@@ -153,7 +148,7 @@ Source = "https://github.com/K1rL3s/maxo"
 Chat = "https://t.me/maxo_py"
 
 [tool.mypy]
-files = ["src/maxo", "tests", "examples"]
+files = ["src/maxo", "tests", "examples", "butcher", "noxfile.py"]
 namespace_packages = false
 exclude = "(^|/)docs/_build/"
 strict = true
@@ -307,6 +302,9 @@ target-version = ["py312"]
 extend-exclude = 'docs/conf\.py'
 
 [tool.pytest.ini_options]
+addopts = "-ra"
+strict_markers = true
+strict_config = true
 # log_cli печатал DEBUG-лог на каждый тест и раздувал вывод в несколько раз.
 # Для отладки включай точечно: `uv run pytest --log-cli-level=DEBUG`.
 asyncio_mode = "auto"

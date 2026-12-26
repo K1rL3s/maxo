@@ -23,6 +23,12 @@ uv sync --all-groups --all-extras
 
 Это установит все зависимости: линтеры, тесты, документацию, кодогенерацию и опциональные расширения (`magic_filter`, `dishka`, `redis`, `fastapi`, `preview`).
 
+[Dependabot](.github/dependabot.yml) раз в неделю проверяет зависимости Python.
+Пакет `uv_build` исключён из автоматических обновлений. Если меняете версию
+`uv`, обновите `required-version` и `uv_build` в `pyproject.toml`, параметр
+`version` в каждом шаге `astral-sh/setup-uv` и команду установки `uv`
+в `.readthedocs.yml`.
+
 ## Проверка кода
 
 Перед отправкой PR убедитесь, что код проходит все проверки.
@@ -56,11 +62,19 @@ uv run --group butcher pytest butcher/tests
 поэтому для проверки нужен `--no-fix`. Bandit читает настройки проекта
 с флагом `-c pyproject.toml`.
 
+Если pytest встречает неизвестный маркер или неизвестную настройку в
+`[tool.pytest.ini_options]`, он завершает работу с ошибкой. Проверки
+`strict_markers` и `strict_config` из `pyproject.toml` действуют и при
+запуске `uv run pytest`. В итоговой сводке (`-ra`) видны причины
+пропуска тестов.
+
 ## Стиль кода
 
 - Форматирование: **ruff format** + **black**, 88 символов на строку, двойные кавычки
 - Линтер: **ruff** с включённым набором правил `ALL` (подробности в `pyproject.toml`)
-- Типизация: **mypy** в строгом режиме (`strict = true`)
+- Типы проверяет **mypy** в строгом режиме (`strict = true`). Локально
+  `just mypy` использует текущую версию Python. В CI mypy запускается
+  на Python 3.12, 3.13 и 3.14.
 - Все публичные API должны иметь аннотации типов
 
 ## Кодогенерация
@@ -109,6 +123,15 @@ git switch -c feature/название
 3. Создайте Pull Request в ветку `master`. Заполните шаблон PR: тип изменения, описание, тестовая конфигурация.
 
 `uv.lock` в репозитории игнорируется - не добавляйте его в коммит.
+
+## Подготовка релиза
+
+1. Обновите `project.version` в `pyproject.toml`, `__version__` в
+   `src/maxo/__meta__.py` и `version` в [`CITATION.cff`](CITATION.cff).
+   Во всех трёх файлах укажите версию из тега без начальной `v`.
+2. В поле `date-released` файла `CITATION.cff` укажите дату публикации
+   релиза на GitHub в формате `ГГГГ-ММ-ДД`.
+3. Из корня репозитория запустите `uv tool run cffconvert --validate`.
 
 ## Кодекс поведения
 

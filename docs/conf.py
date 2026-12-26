@@ -32,9 +32,6 @@ release = version
 extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.autodoc",
-    "sphinx.ext.doctest",
-    "sphinx.ext.todo",
-    "sphinx.ext.coverage",
     "sphinx.ext.viewcode",
     "sphinx.ext.githubpages",
     "sphinx.ext.intersphinx",
@@ -42,7 +39,6 @@ extensions = [
     "sphinx_design",
     "sphinx_copybutton",
     "sphinx_contributors",
-    "sphinx_tabs.tabs",
     "sphinx_iconify",
     "sphinxcontrib.mermaid",
     "sphinx_sitemap",
@@ -188,8 +184,6 @@ myst_enable_extensions = [
     "deflist",
 ]
 myst_heading_anchors = 3
-
-set_type_checking_flag = True
 
 language = "ru"
 
