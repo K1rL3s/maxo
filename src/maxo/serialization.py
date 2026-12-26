@@ -1,4 +1,3 @@
-import dataclasses
 import typing
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -20,7 +19,6 @@ from maxo.enums import (
     MarkupElementType,
     UpdateType,
 )
-from maxo.omit import is_omitted
 from maxo.types import (
     Attachments,
     AttachmentsRequests,
