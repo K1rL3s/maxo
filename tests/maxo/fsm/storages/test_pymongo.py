@@ -1,4 +1,6 @@
+import sys
 from dataclasses import replace
+from importlib import import_module
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -121,3 +123,24 @@ async def test_pymongo_from_url_without_server() -> None:
             await storage.get_state(replace(make_key(), destiny="another"))
     finally:
         await storage.close()
+
+
+def test_pymongo_missing_driver_shows_install_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = "maxo.fsm.storages.pymongo"
+    monkeypatch.delitem(sys.modules, module)
+    monkeypatch.setitem(sys.modules, "pymongo", None)
+
+    with pytest.raises(ModuleNotFoundError, match=r"maxo\[pymongo\]"):
+        import_module(module)
+
+
+async def test_pymongo_fails_when_update_returns_no_record() -> None:
+    client = MagicMock(spec=AsyncMongoClient)
+    collection = client["maxo_fsm"]["states_and_data"]
+    collection.find_one_and_update = AsyncMock(return_value=None)
+    state = FSMContext(PyMongoStorage(client), make_key())
+
+    with pytest.raises(RuntimeError, match="updated FSM record"):
+        await state.update_data(city="Москва")
