@@ -2,7 +2,8 @@
 =============
 
 .. meta::
-   :description: Установка maxo через uv, poetry или pip и быстрый старт: эхо-бот, обработка команд и клавиатуры. Async-фреймворк для ботов MAX (max.ru) на Python 3.12+.
+   :description: Как установить maxo через uv, Poetry или pip и запустить бота MAX
+      на Python 3.12-3.14. Эхо-бот, обработка команд и клавиатура с кнопкой.
    :keywords: maxo установка, max.ru бот python, эхо-бот max, быстрый старт maxo, pip install maxo, uv add maxo
 
 Установка
@@ -10,8 +11,8 @@
 
 Требования:
 
-- Python: >=3.12,<3.15
-- Токен бота, его необходимо получить на `платформе для партнеров <https://business.max.ru/self>`_
+- Python 3.12, 3.13 или 3.14
+- Токен бота с `платформы для партнёров <https://business.max.ru/self>`_
 
 .. tab-set::
 
@@ -21,7 +22,7 @@
 
             uv add maxo
 
-    .. tab-item:: :iconify:`devicon:poetry` poetry
+    .. tab-item:: :iconify:`devicon:poetry` Poetry
 
         .. code-block:: bash
 
@@ -38,16 +39,27 @@
 - ``'maxo[dishka]'`` - для поддержки DI через ``dishka``
 - ``'maxo[redis]'`` - для использования ``RedisStorage`` в качестве FSM-хранилища
 - ``'maxo[magic_filter]'`` - для использования ``MagicFilter`` для условий срабатывания обработчиков
-- ``'maxo[fastapi]'`` - для вебхуков на ``FastAPI`` (для ``aiohttp`` ничего доставлять не нужно)
-- ``'maxo[preview]'`` - для PNG-диаграммы переходов диалогов; дополнительно нужен системный ``graphviz``
+- ``'maxo[fastapi]'`` - для вебхуков на ``FastAPI``. Поддержка ``aiohttp`` уже входит в maxo.
+- ``'maxo[preview]'`` - для PNG-диаграммы переходов диалогов. Дополнительно нужен системный Graphviz.
 
 .. note::
 
-  Если вы используете FSM, мы рекомендуем использовать ``redis`` как хранилище состояний в production-среде.
+  Для нескольких процессов настройте :doc:`хранилище и изоляцию FSM <event-handling/fsm>`
+  в Redis. Подключение Dishka описано в :doc:`event-handling/dependency_injection`.
 
 
 Быстрый старт
 -------------
+
+Задайте токен бота в переменной окружения ``TOKEN`` и сохраните код одной
+вкладки в ``bot.py``. Запустите файл в том же окружении, где установили maxo.
+
+- С uv выполните ``uv run python bot.py``.
+- С Poetry выполните ``poetry run python bot.py``.
+- Если устанавливали через pip, выполните ``python bot.py``.
+
+Отправьте эхо-боту любой текст. В примерах с командой и клавиатурой отправьте
+``/start``.
 
 Больше примеров в `examples <https://github.com/K1rL3s/maxo/tree/master/examples>`_ на GitHub.
 
@@ -64,16 +76,15 @@
           from maxo import Bot, Dispatcher
           from maxo.types import MessageCreated
 
-          bot = Bot(os.environ["TOKEN"])
           dispatcher = Dispatcher()
 
           @dispatcher.message_created()
           async def echo_handler(update: MessageCreated) -> None:
-              text = update.message.body.text or "Текста нет"
-              await update.answer_text(text)
+              await update.answer_text(update.text or "Текста нет")
 
-          logging.basicConfig(level=logging.INFO)
-          dispatcher.run_polling(bot)
+          if __name__ == "__main__":
+              logging.basicConfig(level=logging.INFO)
+              dispatcher.run_polling(Bot(os.environ["TOKEN"]))
 
     .. tab-item:: Команды
 
@@ -87,24 +98,26 @@
           from maxo.routing.filters import CommandStart
           from maxo.types import MessageCreated
 
-          bot = Bot(os.environ["TOKEN"])
           router = Router()
 
           @router.message_created(CommandStart())
-          # или @router.message_created(Command("start"))
           async def start_handler(update: MessageCreated) -> None:
               await update.answer_text("Привет! Я бот")
 
-          def main():
+          def main() -> None:
               logging.basicConfig(level=logging.INFO)
               dispatcher = Dispatcher()
               dispatcher.include(router)
-              dispatcher.run_polling(bot)
+              dispatcher.run_polling(Bot(os.environ["TOKEN"]))
 
           if __name__ == "__main__":
               main()
 
     .. tab-item:: Клавиатура
+
+       Для фильтра по данным кнопки установите расширение в окружении бота.
+       Используйте ``uv add "maxo[magic_filter]"``, ``poetry add "maxo[magic_filter]"``
+       или ``pip install "maxo[magic_filter]"``.
 
        .. code-block:: python
           :linenos:
@@ -120,7 +133,6 @@
           from maxo.types import MessageCallback, MessageCreated
           from maxo.utils.builders import KeyboardBuilder
 
-          bot = Bot(os.environ["TOKEN"])
           router = Router()
 
           @router.message_created(CommandStart())
@@ -139,21 +151,18 @@
               )
 
           @router.message_callback(MagicFilter(F.payload == "my_callback"))
-          async def button_handler(
-              callback: MessageCallback,
-              bot: Bot,
-          ) -> None:
+          async def button_handler(callback: MessageCallback) -> None:
               await callback.callback_answer("Вы нажали на кнопку!")
-              await bot.send_message(
-                  user_id=callback.user.user_id,
-                  text="Вы нажали на кнопку!",
-              )
 
-          def main():
+          def main() -> None:
               logging.basicConfig(level=logging.INFO)
               dispatcher = Dispatcher()
               dispatcher.include(router)
-              dispatcher.run_polling(bot)
+              dispatcher.run_polling(Bot(os.environ["TOKEN"]))
 
           if __name__ == "__main__":
               main()
+
+В разделе :doc:`event-handling/facades` разобраны ответы на сообщения и
+нажатия кнопок. Примеры с несколькими рядами кнопок есть в
+:doc:`utils/builders`.
