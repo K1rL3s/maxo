@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypeAlias
 from unihttp.http import UploadFile
 
 from maxo import loggers
+from maxo._internal.limits import validate_attachments, validate_upload
 from maxo.enums import UploadType
 from maxo.errors.api import RetvalReturnedError
 from maxo.omit import is_defined
@@ -62,6 +63,7 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
                 ),
             )
 
+        validate_attachments([*attachments, *(files or ())])
         if files:
             attachments.extend(await self._build_media(files))
 
@@ -118,6 +120,9 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
         if sizes is None:
             sizes = await asyncio.gather(*(file.size() for file in files))
 
+        for file, size in zip(files, sizes, strict=True):
+            validate_upload(file, size)
+
         result = await asyncio.gather(
             *(
                 self.upload_media(file, size)
@@ -142,9 +147,7 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
     ) -> tuple[UploadType, str]:
         if size is None:
             size = await file.size()
-        if size <= 0:
-            msg = "Нельзя загрузить пустой файл"
-            raise ValueError(msg)
+        validate_upload(file, size)
 
         result: UploadEndpoint = await self.bot.get_upload_url(type=file.type)
 

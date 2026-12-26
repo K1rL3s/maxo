@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from maxo import loggers
+from maxo._internal.limits import validate_text
 from maxo.enums import MessageLinkType, TextFormat
 from maxo.omit import Omittable, Omitted, is_defined
 from maxo.types.attachments import AttachmentsRequests
@@ -41,6 +42,7 @@ class CommentMethodsFacade(MessageMethodsFacade):
         media: Sequence[MediaInput] | None = None,
         attachments: Sequence[AttachmentsRequests] | None = None,
     ) -> "CommentMessage":
+        validate_text(text)
         link = self._ignore_unsupported_parameters(
             link=link,
             notify=notify,
@@ -82,6 +84,7 @@ class CommentMethodsFacade(MessageMethodsFacade):
 
         if text is None:
             text = comment.body.text
+        validate_text(text)
 
         return await self.bot.edit_comment(
             message_id=comment.recipient.unsafe_post_id,

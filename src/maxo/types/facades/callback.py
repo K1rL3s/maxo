@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from maxo._internal.limits import validate_attachments, validate_text
 from maxo.omit import Omittable, Omitted, is_not_defined, is_omitted
 from maxo.types.facades.subscription import SubscriptionMethodsFacade
 from maxo.types.new_message_body import NewMessageBody
@@ -39,6 +40,9 @@ class CallbackMethodsFacade(SubscriptionMethodsFacade):
                 превью для ссылок в тексте сообщения или поста
 
         """
+        if message is not None:
+            validate_text(message.text)
+            validate_attachments(message.attachments or ())
         if is_omitted(notification):
             notification = text
         if message is None and is_not_defined(notification):
