@@ -297,7 +297,6 @@ async def publish_update(
     async def publish(name: str, delivery: Awaitable[None]) -> Exception | None:
         try:
             await delivery
-        # Каналы используют разные клиенты с разными иерархиями ошибок
         except Exception as error:
             logger.exception(
                 "Не удалось отправить уведомление в %s",
