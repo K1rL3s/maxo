@@ -30,16 +30,17 @@ class AttachmentNotReadyRetryMiddleware(AsyncMiddleware):
         request: HTTPRequest,
         next_handler: AsyncHandler,
     ) -> HTTPResponse[Any]:
-        backoff = Backoff(self._backoff_config)
+        backoff: Backoff | None = None
 
         while True:
             try:
                 return await next_handler(request)
             except MaxBotBadRequestError as error:
-                if (
-                    not is_attachment_not_ready(error)
-                    or backoff.counter >= self._max_retries
-                ):
+                if not is_attachment_not_ready(error):
+                    raise
+                if backoff is None:
+                    backoff = Backoff(self._backoff_config)
+                if backoff.counter >= self._max_retries:
                     raise
                 backoff.next()
                 await backoff.sleep()
