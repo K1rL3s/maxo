@@ -279,6 +279,7 @@ class EnumExtras:
 
 
 _AIOGRAM = "Подражание aiogram"
+_UNKNOWN = (EnumMember(name="UNKNOWN", value="unknown"),)
 
 ENUM_EXTRAS: dict[str, EnumExtras] = {
     "AttachmentType": EnumExtras(
@@ -294,6 +295,7 @@ ENUM_EXTRAS: dict[str, EnumExtras] = {
         type_aliases=(("ContentType", _AIOGRAM),),
     ),
     "ChatType": EnumExtras(
+        trailing=_UNKNOWN,
         aliases=(
             EnumMember(name="PRIVATE", value="dialog", alias_of="DIALOG"),
             EnumMember(name="GROUP", value="chat", alias_of="CHAT"),
@@ -301,7 +303,9 @@ ENUM_EXTRAS: dict[str, EnumExtras] = {
         ),
         aliases_comment=_AIOGRAM,
     ),
+    "MessageLinkType": EnumExtras(trailing=_UNKNOWN),
     "TextFormat": EnumExtras(type_aliases=(("ParseMode", _AIOGRAM),)),
+    "VideoType": EnumExtras(trailing=_UNKNOWN),
 }
 
 

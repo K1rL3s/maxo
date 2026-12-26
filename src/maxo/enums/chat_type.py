@@ -5,6 +5,7 @@ class ChatType(StrEnum):
     CHANNEL = "channel"
     CHAT = "chat"
     DIALOG = "dialog"
+    UNKNOWN = "unknown"
 
     # Подражание aiogram
     PRIVATE = DIALOG

@@ -141,9 +141,15 @@ Docstring'и (`render/docs.py`) печатаются как в спеке, кр�
   (`CommentMessage` -> `Message`).
 - `UNION_FILES` + `BASE_TO_UNION` - состав `attachments.py`, `buttons.py`,
   `markup_elements.py`, `updates.py` и замена ссылки на базу в аннотациях.
+  Новое вложение, кнопку или элемент разметки проверь на входящем сообщении
+  рядом с неизвестным типом. Без записи в таблице тегов в
+  `src/maxo/serialization.py` загрузчик пропустит оба элемента с предупреждением.
+  Пример теста в `tests/maxo/test_unknown_update_parts.py`.
 - `ENUM_EXTRAS` - самодельные члены enum и aiogram-алиасы
   (`AttachmentType.TEXT`, `ChatType.PRIVATE`, `ParseMode`, `ContentType`).
   Член, который есть хотя бы в одной публикации, сюда не пиши: будет дубль.
+  Если в спецификации появится `unknown` для `ChatType`, `VideoType` или
+  `MessageLinkType`, убери `trailing=_UNKNOWN` у этого перечисления.
 - `TYPE_ALIASES` - алиасы уровня модуля (`CallbackQuery = MessageCallback`).
 - `CLASS_MIXINS` - фасады в базах классов; `FACADE_MODULES` - модуль каждого
   фасада, из которого butcher генерирует импорт.
