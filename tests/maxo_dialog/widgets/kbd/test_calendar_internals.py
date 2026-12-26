@@ -1,6 +1,6 @@
-from datetime import UTC, date, timedelta, timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta, timezone as dt_timezone
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -20,8 +20,6 @@ from maxo.dialogs.widgets.kbd.calendar_kbd import (
     CalendarConfig,
     CalendarUserConfig,
     ManagedCalendar,
-    _coalesce,
-    _local_timezone,
     date_from_raw,
     empty_button,
     get_today,
@@ -31,6 +29,7 @@ from maxo.dialogs.widgets.kbd.calendar_kbd import (
     raw_from_date,
 )
 from maxo.types import CallbackButton
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 BOUNDED = CalendarConfig(
     min_date=date(2024, 2, 1),
@@ -74,12 +73,8 @@ class TestHelpers:
 
         assert button.text == button.payload
 
-    def test_coalesce(self) -> None:
-        assert _coalesce(None, 5) == 5
-        assert _coalesce(1, 5) == 1
-
     def test_local_timezone_is_fixed_offset(self) -> None:
-        assert isinstance(_local_timezone(), dt_timezone)
+        assert isinstance(CalendarConfig().timezone, dt_timezone)
 
 
 class TestCalendarConfig:
@@ -139,13 +134,19 @@ class TestScopeAndOffset:
 
         assert calendar.get_offset(mock_manager) == date(2024, 5, 1)
 
-    def test_require_offset_defaults_to_today(
+    async def test_unset_offset_shows_current_month(
         self,
         mock_manager: DialogManager,
     ) -> None:
         calendar = Calendar(id="cal", config=CalendarConfig(timezone=UTC))
 
-        assert calendar._require_offset(mock_manager) == get_today(UTC)
+        before = datetime.now(UTC).date()
+        payloads = await render_payloads(calendar, mock_manager)
+
+        offset = calendar.get_offset(mock_manager)
+        assert offset is not None
+        assert before <= offset <= datetime.now(UTC).date()
+        assert f"cal:{raw_from_date(offset)}" in payloads
 
 
 class TestCallbackHandlers:
@@ -162,10 +163,9 @@ class TestCallbackHandlers:
         manager: DialogManager,
     ) -> None:
         assert (
-            await calendar._process_item_callback(
-                MagicMock(),
-                data,
-                MagicMock(),
+            await calendar.process_callback(
+                make_callback(f"cal:{data}"),
+                manager.dialog(),
                 manager,
             )
             is True
@@ -305,6 +305,20 @@ class TestCallbackHandlers:
 
         assert calendar.get_offset(mock_manager) == expected
 
+    async def test_next_month_before_first_render(
+        self,
+        mock_manager: DialogManager,
+    ) -> None:
+        calendar = Calendar(id="cal", config=CalendarConfig(timezone=UTC))
+        before = datetime.now(UTC).date()
+
+        await self.process(calendar, CALLBACK_NEXT_MONTH, mock_manager)
+
+        assert calendar.get_offset(mock_manager) in {
+            next_month_begin(before),
+            next_month_begin(datetime.now(UTC).date()),
+        }
+
 
 class TestRenderingBounds:
     async def test_render_all_scopes(self, mock_manager: DialogManager) -> None:
@@ -324,9 +338,8 @@ class TestRenderingBounds:
 
         payloads = await render_payloads(calendar, mock_manager)
 
-        # min_date и max_date внутри одного месяца - стрелки листания не рисуются
-        assert calendar._item_payload(CALLBACK_PREV_MONTH) not in payloads
-        assert calendar._item_payload(CALLBACK_NEXT_MONTH) not in payloads
+        assert f"cal:{CALLBACK_PREV_MONTH}" not in payloads
+        assert f"cal:{CALLBACK_NEXT_MONTH}" not in payloads
 
     async def test_days_header_replaces_unavailable_arrow_with_stub(
         self,
@@ -342,8 +355,8 @@ class TestRenderingBounds:
 
         payloads = await render_payloads(calendar, mock_manager)
 
-        assert empty_button().payload in payloads  # назад нельзя
-        assert calendar._item_payload(CALLBACK_NEXT_MONTH) in payloads
+        assert empty_button().payload in payloads
+        assert f"cal:{CALLBACK_NEXT_MONTH}" in payloads
 
     async def test_years_scope_outside_range(
         self,
@@ -355,8 +368,8 @@ class TestRenderingBounds:
 
         payloads = await render_payloads(calendar, mock_manager)
 
-        assert calendar._item_payload(CALLBACK_PREV_YEARS_PAGE) not in payloads
-        assert calendar._item_payload(CALLBACK_NEXT_YEARS_PAGE) not in payloads
+        assert f"cal:{CALLBACK_PREV_YEARS_PAGE}" not in payloads
+        assert f"cal:{CALLBACK_NEXT_YEARS_PAGE}" not in payloads
 
 
 class TestManagedCalendar:

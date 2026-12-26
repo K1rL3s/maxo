@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -20,13 +20,13 @@ from maxo.dialogs.tools.preview import (
     render_reply_keyboard,
 )
 from maxo.dialogs.utils import join_reply_callback
-from maxo.dialogs.widgets.input import TextInput
+from maxo.dialogs.widgets.input import MessageInput, TextInput
 from maxo.dialogs.widgets.kbd import Back, Button, Cancel, ListGroup, Next, Row
 from maxo.dialogs.widgets.media import StaticMedia
 from maxo.dialogs.widgets.text import Const
 from maxo.enums import AttachmentType
 from maxo.fsm import State, StatesGroup
-from maxo.types import CallbackButton
+from maxo.types import CallbackButton, MessageCreated
 
 
 class SG(StatesGroup):
@@ -96,7 +96,6 @@ async def test_render_preview_content_with_simulation() -> None:
 
 
 async def test_render_preview_escapes_text_without_parse_mode() -> None:
-    # html.escape применяется, только когда parse_mode явно None
     class EscSG(StatesGroup):
         only = State()
 
@@ -198,6 +197,10 @@ async def test_fake_manager_back_before_first_state() -> None:
 
 async def test_fake_manager_context_lifecycle() -> None:
     manager = FakeManager()
+    assert not manager.has_context()
+    with pytest.raises(NoContextError):
+        manager.current_context()
+
     manager.set_dialog(make_dialog())
 
     assert manager.is_preview() is True
@@ -208,13 +211,8 @@ async def test_fake_manager_context_lifecycle() -> None:
     assert manager.current_stack() is not None
     assert manager.show_mode is ShowMode.AUTO
 
-    manager.show_mode = ShowMode.EDIT  # сеттер - no-op
+    manager.show_mode = ShowMode.EDIT
     assert manager.show_mode is ShowMode.AUTO
-
-    manager._context = None
-    assert manager.has_context() is False
-    with pytest.raises(NoContextError):
-        manager.current_context()
 
 
 async def test_fake_manager_no_op_methods() -> None:
@@ -240,7 +238,7 @@ async def test_fake_manager_start_done_and_reset() -> None:
     assert manager.current_context().state == SG.second
 
     await manager.done()
-    assert manager.current_context().state._state == "-"
+    assert manager.current_context().state == State("-")
 
     await manager.reset_stack()
     assert manager.current_context().dialog_data == {}
@@ -289,10 +287,15 @@ def test_create_photo_without_any_source() -> None:
 
 async def test_create_button_swallows_handler_error() -> None:
     manager = FakeManager()
-    manager.set_dialog(make_dialog())
-
-    dialog = MagicMock()
-    dialog._callback_handler = AsyncMock(side_effect=RuntimeError("boom"))
+    on_click = AsyncMock(side_effect=RuntimeError("boom"))
+    dialog = Dialog(
+        Window(
+            Const("Window"),
+            Button(Const("Кнопка"), id="btn", on_click=on_click),
+            state=SG.first,
+        ),
+    )
+    manager.set_dialog(dialog)
 
     button = await create_button(
         title="Кнопка",
@@ -303,6 +306,7 @@ async def test_create_button_swallows_handler_error() -> None:
         simulate_events=True,
     )
 
+    on_click.assert_awaited_once()
     assert button.title == "Кнопка"
     assert button.state == SG.first.state
 
@@ -324,13 +328,10 @@ async def test_render_input_returns_none_without_simulation() -> None:
 
 async def test_render_input_swallows_handler_error() -> None:
     manager = FakeManager()
-    manager.set_dialog(make_dialog())
-    manager.set_state(SG.first)
+    on_input = AsyncMock(side_effect=RuntimeError("boom"))
+    dialog = Dialog(Window(Const("Window"), MessageInput(on_input), state=SG.first))
+    manager.set_dialog(dialog)
 
-    dialog = MagicMock()
-    dialog._message_handler = AsyncMock(side_effect=RuntimeError("boom"))
-
-    # состояние не поменялось - инпут не отрисовывается
     assert (
         await render_input(
             manager=manager,
@@ -342,16 +343,23 @@ async def test_render_input_swallows_handler_error() -> None:
         is None
     )
 
+    on_input.assert_awaited_once()
+
 
 async def test_render_input_when_state_changed() -> None:
+    async def switch(
+        message: MessageCreated,
+        widget: MessageInput,
+        manager: DialogManager,
+    ) -> None:
+        await manager.switch_to(SG.second)
+
     manager = FakeManager()
-    manager.set_dialog(make_dialog())
-
-    async def switch(*_args: Any, **_kwargs: Any) -> None:
-        manager.set_state(SG.second)
-
-    dialog = MagicMock()
-    dialog._message_handler = AsyncMock(side_effect=switch)
+    dialog = Dialog(
+        Window(Const("Window"), MessageInput(switch), state=SG.first),
+        Window(Const("Second"), state=SG.second),
+    )
+    manager.set_dialog(dialog)
 
     result = await render_input(
         manager=manager,

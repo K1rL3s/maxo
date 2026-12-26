@@ -21,14 +21,12 @@ from maxo.fsm.state import State, StatesGroup
 from maxo.routing.filters import CommandStart
 from maxo.routing.signals import AfterStartup, BeforeStartup
 from maxo.types import (
-    Callback,
     CallbackButton,
     LinkButton,
     MessageCallback,
     MessageCreated,
-    User,
 )
-from tests.constants import NOW
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 
 async def test_render_list_group_with_url_button(mock_manager: DialogManager) -> None:
@@ -171,31 +169,16 @@ async def test_process_item_callback(mock_manager: DialogManager) -> None:
         item_id_getter=lambda item: item,
     )
 
-    fake_user = User(
-        user_id=1,
-        is_bot=False,
-        first_name="Test",
-        last_activity_time=NOW,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="1",
-            user=fake_user,
-            timestamp=NOW,
-            payload="list:a:button",
-        ),
-    )
+    callback = make_callback("list:a:button")
 
-    result = await list_group._process_item_callback(
+    result = await list_group.process_callback(
         callback,
-        "a:button",
-        Mock(),
+        mock_manager.dialog(),
         mock_manager,
     )
 
     assert result is True
-    on_click.assert_called_once()
+    on_click.assert_awaited_once()
 
 
 async def test_get_and_set_page(mock_manager: DialogManager) -> None:

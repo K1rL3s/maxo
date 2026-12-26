@@ -4,8 +4,7 @@ from maxo.dialogs import DialogManager
 from maxo.dialogs.widgets.kbd import ScrollingGroup
 from maxo.dialogs.widgets.kbd.button import Button
 from maxo.dialogs.widgets.text import Const
-from maxo.types import Callback, MessageCallback, User
-from tests.constants import NOW
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 
 async def test_scrolling_group_basic(mock_manager: DialogManager) -> None:
@@ -19,11 +18,9 @@ async def test_scrolling_group_basic(mock_manager: DialogManager) -> None:
 
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Should have 2 buttons (height=2) + pager row
     assert len(keyboard) == 3
     assert keyboard[0][0].text == "Button 1"
     assert keyboard[1][0].text == "Button 2"
-    # Pager row
     assert len(keyboard[2]) == 5
 
 
@@ -40,7 +37,6 @@ async def test_scrolling_group_pagination(mock_manager: DialogManager) -> None:
     await scrolling.set_page(Mock(), 1, mock_manager)
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Should show buttons 3 and 4 on page 1
     assert len(keyboard) == 3
     assert keyboard[0][0].text == "Button 3"
     assert keyboard[1][0].text == "Button 4"
@@ -58,7 +54,6 @@ async def test_scrolling_group_hide_pager(mock_manager: DialogManager) -> None:
 
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Should have only 2 buttons, no pager
     assert len(keyboard) == 2
     assert keyboard[0][0].text == "Button 1"
     assert keyboard[1][0].text == "Button 2"
@@ -75,7 +70,6 @@ async def test_scrolling_group_hide_on_single_page(mock_manager: DialogManager) 
 
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Should have only buttons, no pager because it's single page
     assert len(keyboard) == 2
     assert keyboard[0][0].text == "Button 1"
     assert keyboard[1][0].text == "Button 2"
@@ -94,14 +88,13 @@ async def test_scrolling_group_pager_buttons(mock_manager: DialogManager) -> Non
     await scrolling.set_page(Mock(), 1, mock_manager)
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Check pager buttons
     pager_row = keyboard[2]
     assert len(pager_row) == 5
-    assert pager_row[0].text == "1"  # First page
-    assert pager_row[1].text == "<"  # Previous
-    assert pager_row[2].text == "2"  # Current page
-    assert pager_row[3].text == ">"  # Next
-    assert pager_row[4].text == "2"  # Last page
+    assert pager_row[0].text == "1"
+    assert pager_row[1].text == "<"
+    assert pager_row[2].text == "2"
+    assert pager_row[3].text == ">"
+    assert pager_row[4].text == "2"
 
 
 async def test_scrolling_group_process_item_callback(
@@ -116,26 +109,11 @@ async def test_scrolling_group_process_item_callback(
         height=2,
     )
 
-    fake_user = User(
-        user_id=1,
-        is_bot=False,
-        first_name="Test",
-        last_activity_time=NOW,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="1",
-            user=fake_user,
-            timestamp=NOW,
-            payload="scroll:1",
-        ),
-    )
+    callback = make_callback("scroll:1")
 
-    result = await scrolling._process_item_callback(
+    result = await scrolling.process_callback(
         callback,
-        "1",
-        Mock(),
+        mock_manager.dialog(),
         mock_manager,
     )
 
@@ -156,7 +134,7 @@ async def test_scrolling_group_get_page_count(mock_manager: DialogManager) -> No
 
     page_count = await scrolling.get_page_count({}, mock_manager)
 
-    assert page_count == 3  # 5 buttons / 2 height = 3 pages
+    assert page_count == 3
 
 
 async def test_scrolling_group_on_page_changed(mock_manager: DialogManager) -> None:
@@ -183,7 +161,6 @@ async def test_scrolling_group_no_buttons(mock_manager: DialogManager) -> None:
 
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Empty group should return empty keyboard
     assert len(keyboard) == 0
 
 
@@ -196,10 +173,8 @@ async def test_scrolling_group_last_page_boundary(mock_manager: DialogManager) -
         height=2,
     )
 
-    # Try to set page beyond last page
     await scrolling.set_page(Mock(), 10, mock_manager)
     keyboard = await scrolling.render_keyboard({}, mock_manager)
 
-    # Should clamp to last page (page 1, buttons 3)
-    assert len(keyboard) == 2  # 1 button + pager
+    assert len(keyboard) == 2
     assert keyboard[0][0].text == "Button 3"

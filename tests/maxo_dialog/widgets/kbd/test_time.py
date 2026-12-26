@@ -1,10 +1,11 @@
 import datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
 from maxo.dialogs import DialogManager
 from maxo.dialogs.widgets.kbd import TimeSelect
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 
 async def test_render_time_select(mock_manager: DialogManager) -> None:
@@ -88,10 +89,9 @@ class TestCallbacks:
         data: str,
         manager: DialogManager,
     ) -> None:
-        await select._process_item_callback(
-            MagicMock(),
-            data,
-            MagicMock(),
+        await select.process_callback(
+            make_callback(f"x:{data}"),
+            manager.dialog(),
             manager,
         )
 

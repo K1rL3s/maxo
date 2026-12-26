@@ -1,8 +1,6 @@
-from typing import cast
 from unittest.mock import MagicMock, Mock
 
 from maxo.dialogs import DialogManager
-from maxo.dialogs.api.protocols import DialogProtocol
 from maxo.dialogs.widgets.kbd import ListGroup
 from maxo.dialogs.widgets.kbd.button import Button
 from maxo.dialogs.widgets.kbd.pager import (
@@ -16,8 +14,8 @@ from maxo.dialogs.widgets.kbd.pager import (
     SwitchPage,
 )
 from maxo.dialogs.widgets.text import Const, Format
-from maxo.types import Callback, MessageCallback, User
-from tests.constants import NOW
+from maxo.types import CallbackButton
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 
 async def test_switch_page_first(mock_manager: DialogManager) -> None:
@@ -244,36 +242,17 @@ async def test_process_item_callback(mock_manager: DialogManager) -> None:
         item_id_getter=lambda item: item,
         page_size=1,
     )
-    pager = FirstPage(list_group)
+    pager = NumberedPager(list_group, id="pager")
 
-    fake_user = User(
-        user_id=1,
-        is_bot=False,
-        first_name="Test",
-        last_activity_time=NOW,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="1",
-            user=fake_user,
-            timestamp=NOW,
-            payload="pager:1",
-        ),
-    )
+    callback = make_callback("pager:1")
 
     await list_group.set_page(Mock(), 2, mock_manager)
-    await pager._process_item_callback(
-        callback,
-        "1",
-        cast(DialogProtocol, Mock()),
-        mock_manager,
-    )
+    await pager.process_callback(callback, mock_manager.dialog(), mock_manager)
 
     assert await list_group.get_page(mock_manager) == 1
 
 
-async def test_find_scroll_by_id(mock_manager: DialogManager) -> None:
+async def test_find_scroll_by_id(mock_manager: MagicMock) -> None:
     list_group = ListGroup(
         Button(Const("Button"), "button"),
         id="list",
@@ -282,13 +261,22 @@ async def test_find_scroll_by_id(mock_manager: DialogManager) -> None:
         page_size=1,
     )
 
-    cast(MagicMock, mock_manager.find).return_value = list_group.managed(mock_manager)
+    mock_manager.find.return_value = list_group.managed(mock_manager)
 
-    pager = FirstPage("list")
-    scroll = pager._find_scroll(mock_manager)
+    pager = FirstPage("list", id="pager")
+    await list_group.set_page(mock_manager.event, 2, mock_manager)
 
-    assert scroll is not None
-    cast(MagicMock, mock_manager.find).assert_called_once_with("list")
+    keyboard = await pager.render_keyboard({}, mock_manager)
+    button = keyboard[0][0]
+    assert isinstance(button, CallbackButton)
+    await pager.process_callback(
+        make_callback(button.payload),
+        mock_manager.dialog(),
+        mock_manager,
+    )
+
+    assert await list_group.get_page(mock_manager) == 0
+    mock_manager.find.assert_called_with("list")
 
 
 async def test_numbered_pager_custom_text(mock_manager: DialogManager) -> None:
