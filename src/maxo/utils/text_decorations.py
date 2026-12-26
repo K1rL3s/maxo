@@ -33,6 +33,7 @@ from re import Pattern
 from typing import cast
 
 from maxo.enums import MarkupElementType
+from maxo.omit import is_defined
 from maxo.types.link_markup import LinkMarkup
 from maxo.types.markup_elements import MarkupElements
 from maxo.types.user_mention_markup import UserMentionMarkup
@@ -73,9 +74,9 @@ class TextDecoration(ABC):
             return self.blockquote(value=text)
 
         if entity.type == MarkupElementType.USER_MENTION:
-            # Когда у юзеров появятся юзернеймы, поддерживать их
-            # Сейчас есть только user_id
             mention_entity = cast(UserMentionMarkup, entity)
+            if not is_defined(mention_entity.user_id):
+                return text
             return self.link(value=text, link=f"max://user/{mention_entity.user_id}")
 
         if entity.type == MarkupElementType.LINK:
@@ -90,7 +91,7 @@ class TextDecoration(ABC):
         return "".join(
             self._unparse_entities(
                 add_surrogates(text),
-                sorted(entities, key=lambda item: item.offset) if entities else [],
+                _sorted_unique_entities(entities),
             ),
         )
 
@@ -251,3 +252,14 @@ class MarkdownDecoration(TextDecoration):
 
 html_decoration = HtmlDecoration()
 markdown_decoration = MarkdownDecoration()
+
+
+def _sorted_unique_entities(
+    entities: list[MarkupElements] | None,
+) -> list[MarkupElements]:
+    by_span: dict[tuple[int, int], list[MarkupElements]] = {}
+    for entity in entities or ():
+        group = by_span.setdefault((entity.offset, -entity.length), [])
+        if entity not in group:
+            group.append(entity)
+    return [entity for span in sorted(by_span) for entity in by_span[span]]

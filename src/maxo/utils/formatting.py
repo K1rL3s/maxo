@@ -44,6 +44,7 @@ from maxo.types.strong_markup import StrongMarkup
 from maxo.types.underline_markup import UnderlineMarkup
 from maxo.types.user_mention_markup import UserMentionMarkup
 from maxo.utils.text_decorations import (
+    _sorted_unique_entities,
     add_surrogates,
     html_decoration,
     markdown_decoration,
@@ -88,14 +89,7 @@ class Text(Iterable[NodeType]):
         return cls(
             *_unparse_entities(
                 text=add_surrogates(text),
-                entities=(
-                    sorted(
-                        entities,
-                        key=lambda item: (item.offset, -item.length),
-                    )
-                    if entities
-                    else []
-                ),
+                entities=_sorted_unique_entities(entities),
             ),
         )
 
