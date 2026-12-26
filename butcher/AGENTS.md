@@ -300,7 +300,7 @@ Butcher собирает union из `discriminator.mapping`. Для сериал
 
 - Ошибку генератора исправляй в upstream, не костылём в butcher; подъём
   закреплённой версии - отдельным изменением.
-- Butcher вне `mypy`, но под `ruff` с конфигом проекта.
+- `just mypy` и Ruff проверяют генератор вместе с его тестами.
 - Тесты butcher вне автосбора `pytest` (`testpaths = ["tests"]`), запуск -
   `just butcher-test`. Трансформация профиля закрывается тестом в
   `tests/test_profile.py`, форма вывода - в `tests/test_render.py`. Фикстура в

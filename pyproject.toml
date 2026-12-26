@@ -128,7 +128,7 @@ lint = [
     "slotscheck==0.19.1",
     "black==26.5.1",
 ]
-butcher = ["unihttp-openapi-generator==0.3.1"]
+butcher = ["unihttp-openapi-generator==0.3.2"]
 dev = [
     { include-group = "docs" },
     { include-group = "tests" },
@@ -148,7 +148,7 @@ Source = "https://github.com/K1rL3s/maxo"
 Chat = "https://t.me/maxo_py"
 
 [tool.mypy]
-files = ["src/maxo", "tests", "examples"]
+files = ["src/maxo", "tests", "examples", "butcher", "noxfile.py"]
 namespace_packages = false
 exclude = "(^|/)docs/_build/"
 strict = true
