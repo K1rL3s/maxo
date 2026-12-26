@@ -277,8 +277,6 @@ Union-алиас собирается из `discriminator.mapping` сам, ре�
 - Ошибку генератора исправляй в upstream, не костылём в butcher; подъём
   закреплённой версии - отдельным изменением.
 - `just mypy` и Ruff проверяют генератор вместе с его тестами.
-  У `unihttp-openapi-generator` есть аннотации, но нет `py.typed`. Поэтому
-  `follow_untyped_imports` включён только для `unihttp_openapi_generator.*`.
 - Тесты butcher вне автосбора `pytest` (`testpaths = ["tests"]`), запуск -
   `just butcher-test`. Трансформация профиля закрывается тестом в
   `tests/test_profile.py`, форма вывода - в `tests/test_render.py`. Фикстура в

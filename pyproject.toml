@@ -133,7 +133,7 @@ lint = [
     "slotscheck==0.19.1",
     "black==26.5.1",
 ]
-butcher = ["unihttp-openapi-generator==0.3.1"]
+butcher = ["unihttp-openapi-generator==0.3.2"]
 dev = [
     { include-group = "docs" },
     { include-group = "tests" },
@@ -178,10 +178,6 @@ enable_error_code = [
 module = ["examples.tg_max_one_fsm.tg.*"]
 disallow_subclassing_any = false
 disallow_untyped_decorators = false
-
-[[tool.mypy.overrides]]
-module = ["unihttp_openapi_generator.*"]
-follow_untyped_imports = true
 
 [tool.codespell]
 skip = "examples/mega/bot_dialogs/scrolls.py,**/graphify-out/**"
