@@ -20,7 +20,7 @@ from maxo.enums import (
     MarkupElementType,
     UpdateType,
 )
-from maxo.omit import Omitted
+from maxo.omit import is_omitted
 from maxo.types import (
     Attachments,
     AttachmentsRequests,
@@ -192,7 +192,7 @@ def create_retort() -> Retort:
             dumper(
                 is_subclass(MaxoMethod),
                 _omit_none_query_values,
-                chain=Chain.FIRST,
+                chain=Chain.LAST,
             ),
             dumper(
                 for_marker(QueryMarker, P[bool]),
@@ -225,18 +225,8 @@ def get_retort() -> Retort:
     return create_retort()
 
 
-def _omit_none_query_values(method: MaxoMethod[object]) -> MaxoMethod[object]:
-    replacements = {
-        field.name: Omitted()
-        for field in dataclasses.fields(method)
-        if any(
-            isinstance(argument, QueryMarker)
-            for argument in typing.get_args(field.type)
-        )
-        and getattr(method, field.name) is None
-    }
-
-    if not replacements:
-        return method
-
-    return dataclasses.replace(method, **replacements)
+def _omit_none_query_values(data: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    query = data.get("query")
+    if query:
+        data["query"] = {k: v for k, v in query.items() if v is not None}
+    return data
