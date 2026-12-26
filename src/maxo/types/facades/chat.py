@@ -1,11 +1,10 @@
-from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 from maxo.enums import TextFormat
 from maxo.omit import Omittable, Omitted
-from maxo.types.attachments import Attachments, AttachmentsRequests
+from maxo.types.attachments import AttachmentsRequests
 from maxo.types.buttons import InlineButtons
 from maxo.types.chat_members_list import ChatMembersList
 from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
@@ -13,6 +12,7 @@ from maxo.types.new_message_link import NewMessageLink
 from maxo.types.simple_query_result import SimpleQueryResult
 
 if TYPE_CHECKING:
+    from maxo.types.attachments import Attachments
     from maxo.types.chat import Chat
     from maxo.types.message import Message
     from maxo.types.message_list import MessageList
@@ -21,10 +21,10 @@ if TYPE_CHECKING:
 class ChatMethodsFacade(AttachmentsFacade):
     __slots__ = ()
 
-    @property
-    @abstractmethod
-    def chat_id(self) -> int:
-        raise NotImplementedError
+    if TYPE_CHECKING:
+        # Type-only, see `BotMethodsFacade`.
+        @property
+        def chat_id(self) -> int: ...
 
     async def send_message(
         self,
@@ -47,7 +47,7 @@ class ChatMethodsFacade(AttachmentsFacade):
             chat_id=self.chat_id,
             text=text,
             attachments=cast(
-                list[AttachmentsRequests | Attachments],
+                "list[AttachmentsRequests | Attachments]",
                 prepared_attachments,
             ),
             link=link,
