@@ -7,8 +7,10 @@ import pytest
 from maxo import Dispatcher
 from maxo.bot import UploadConfig
 from maxo.dialogs import Dialog, DialogManager, Window, setup_dialogs
-from maxo.dialogs.api.entities import MediaAttachment, MediaId
+from maxo.dialogs.api.entities import MediaAttachment, MediaId, NewMessage
+from maxo.dialogs.api.protocols import MediaIdStorageProtocol
 from maxo.dialogs.context.media_storage import MediaIdStorage
+from maxo.dialogs.manager.message_manager import MessageManager
 from maxo.dialogs.test_tools import BotClient
 from maxo.dialogs.test_tools.bot_client import FakeBot
 from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
@@ -247,3 +249,27 @@ async def test_file_replaced_during_send_is_uploaded_on_refresh(
 
     uploads = [call.kwargs["file"].file for call in bot.upload_media.await_args_list]
     assert uploads == [b"old", b"new"]
+
+
+async def test_url_cleared_during_send_keeps_next_album_token(bot: AsyncMock) -> None:
+    storage = AsyncMock(spec=MediaIdStorageProtocol)
+    first = MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1")
+    second_url = "https://a.test/2"
+    second = MediaAttachment(AttachmentType.IMAGE, url=second_url)
+    second_id = "second"
+    sent = sent_message(1, "first", second_id)
+    message = NewMessage(recipient=sent.recipient, media=[first, second])
+
+    async def clear_first_url(**kwargs: object) -> SendMessageResult:
+        first.url = None
+        return SendMessageResult(message=sent)
+
+    bot.send_message.side_effect = clear_first_url
+    await MessageManager(storage).show_message(bot, message, old_message=None)
+
+    storage.save_media_id.assert_awaited_once_with(
+        path=None,
+        url=second_url,
+        type=AttachmentType.IMAGE,
+        media_id=MediaId(token=second_id),
+    )
