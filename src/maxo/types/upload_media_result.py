@@ -4,15 +4,9 @@ from maxo.types.base import MaxoType
 from maxo.types.photo_token import PhotoToken
 
 
+# Самодельный объект для UploadMedia
+# https://dev.max.ru/docs-api/methods/POST/uploads
 class UploadMediaResult(MaxoType):
-    """
-    Результат вызова bot.upload_media().
-
-    Свойства unsafe_file_id, unsafe_photos и unsafe_token возвращают значение
-    соответствующего поля. Если поля нет, свойство выбрасывает
-    `AttributeIsEmptyError`. Пустой словарь `photos` допустим
-    """
-
     token: Omittable[str] = Omitted()
     photos: Omittable[dict[str, PhotoToken]] = Omitted()
     file_id: Omittable[int] = Omitted()
@@ -20,13 +14,6 @@ class UploadMediaResult(MaxoType):
 
     @property
     def last_token(self) -> str:
-        """
-        Возвращает `token`, если это поле есть в ответе.
-
-        Иначе берёт токен последней записи в словаре `photos` в порядке вставки.
-        Если нет ни `token`, ни записей в `photos`, выбрасывает
-        `AttributeIsEmptyError`
-        """
         if is_defined(self.token):
             return self.token
         if is_defined(self.photos) and self.photos:
