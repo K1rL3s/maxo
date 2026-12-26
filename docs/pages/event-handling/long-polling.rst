@@ -57,6 +57,46 @@ Long Polling (длинный опрос) - простой способ полу�
         ),
     )
 
+Паузы между попытками
+---------------------
+
+Для поллинга достаточно передать ``backoff_config``. Если вы повторяете
+запрос самостоятельно, создайте ``Backoff`` для этой операции и ограничьте
+число повторов. В примере бот повторяет запрос после сетевой ошибки
+не больше трёх раз. Паузы составляют 1, 2 и 4 секунды.
+
+.. code-block:: python
+
+    from maxo import Bot
+    from maxo.backoff import Backoff, BackoffConfig
+    from maxo.errors import MaxBotNetworkError
+    from maxo.types import BotInfo
+
+    async def load_bot_info(bot: Bot) -> BotInfo:
+        config = BackoffConfig(min_delay=1, max_delay=4, factor=2, jitter=0)
+        backoff = Backoff(config)
+        while True:
+            try:
+                return await bot.get_my_info()
+            except MaxBotNetworkError:
+                if backoff.counter >= 3:
+                    raise
+                backoff.next()
+                await backoff.sleep()
+
+Перед каждой паузой вызывайте ``next()``. Он увеличивает ``counter``, переносит
+значение ``next_delay`` в ``current_delay`` и рассчитывает следующую паузу.
+Первая пауза равна ``min_delay``. Метод ``sleep()`` ждёт ``current_delay`` секунд
+и не меняет счётчик. Вызов ``reset()`` обнуляет счётчик и текущую паузу,
+а следующую возвращает к ``min_delay``.
+
+В ``BackoffConfig`` значение ``max_delay`` должно быть больше ``min_delay``,
+а ``factor`` больше единицы. Для следующей паузы ``Backoff`` умножает текущую
+на ``factor`` и ограничивает результат сверху значением ``max_delay``.
+Параметр ``jitter`` задаёт стандартное отклонение в секундах для случайного
+разброса вокруг этого значения. Итоговая пауза остаётся в пределах
+от ``min_delay`` до ``max_delay``.
+
 Параметры запуска
 -----------------
 
