@@ -331,7 +331,8 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
 
 ## CI
 
-- `lint.yml` (Python 3.14): `ruff check --no-fix`, `black --check`, `mypy`,
+- В `lint.yml` mypy проверяет типы отдельно на Python 3.12, 3.13 и 3.14.
+  На Python 3.14 также запускаются `ruff check --no-fix`, `black --check`,
   `codespell src examples`, `slotscheck -m maxo`, `bandit -c pyproject.toml src
   -r`. `test.yml`: Python 3.12-3.14 x резолвинг `lowest-direct`/`highest`,
   `just test --cov-report=xml` и `just butcher-test`. Команда `just test-all`
