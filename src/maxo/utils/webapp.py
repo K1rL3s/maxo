@@ -32,7 +32,9 @@ import hmac
 import json
 from collections.abc import Callable
 from dataclasses import fields
+from datetime import timedelta
 from operator import itemgetter
+from time import time
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -64,16 +66,22 @@ class WebAppInitData(MaxoType):
     start_param: str | None = None
 
 
-def check_webapp_signature(token: str, init_data: str) -> bool:
+def check_webapp_signature(
+    token: str,
+    init_data: str,
+    *,
+    max_age: timedelta | None = None,
+) -> bool:
     try:
-        parsed_data = dict(
-            parse_qsl(init_data, keep_blank_values=True, strict_parsing=True),
-        )
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
     except ValueError:
-        # Init data is not a valid query string
         return False
+    parsed_data: dict[str, str] = {}
+    for key, value in pairs:
+        if key in parsed_data:
+            return False
+        parsed_data[key] = value
     if "hash" not in parsed_data:
-        # Hash is not present in init data
         return False
     hash_ = parsed_data.pop("hash")
 
@@ -90,10 +98,22 @@ def check_webapp_signature(token: str, init_data: str) -> bool:
         msg=data_check_string.encode(errors="surrogatepass"),
         digestmod=hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(
+    if not hmac.compare_digest(
         calculated_hash.encode(),
-        hash_.encode(errors="surrogatepass"),
-    )
+        hash_.encode(errors="surrogatepass").lower(),
+    ):
+        return False
+    if max_age is None:
+        return True
+
+    auth_date = parsed_data.get("auth_date", "")
+    if not auth_date.isascii() or not auth_date.isdecimal():
+        return False
+    try:
+        timestamp = int(auth_date)
+    except ValueError:
+        return False
+    return 0 <= int(time()) - timestamp <= max_age.total_seconds()
 
 
 def parse_webapp_init_data(
@@ -122,8 +142,9 @@ def safe_parse_webapp_init_data(
     init_data: str,
     *,
     loads: Callable[..., Any] = json.loads,
+    max_age: timedelta | None = None,
 ) -> WebAppInitData:
-    if check_webapp_signature(token, init_data):
+    if check_webapp_signature(token, init_data, max_age=max_age):
         return parse_webapp_init_data(init_data, loads=loads)
     raise InvalidWebAppInitDataError("Invalid init data signature")
 
