@@ -97,6 +97,18 @@
     profile = UserProfile(user_id=1, name="Alice").as_(bot)
     await profile.notify("Привет!")
 
+Чтобы найти вложенные объекты, ``as_()`` и ``bind_bot()`` читают аннотации
+полей. При этом maxo не выполняет блоки ``if TYPE_CHECKING:`` вашего модуля.
+В строковых аннотациях вроде ``"list[Message]"`` можно использовать ``Bot``
+и публичные имена из ``maxo.types``, даже если вы импортировали их только
+в таком блоке. Вместо ``Message`` можно написать ``types.Message`` или
+``maxo.types.Message``.
+
+Собственные типы и псевдонимы импортируйте вне ``if TYPE_CHECKING:``.
+Например, для аннотации ``"list[Msg]"`` нужен импорт
+``from maxo.types import Message as Msg``. Если при привязке имя ``Msg``
+недоступно, возникнет ``NameError``.
+
 API
 ---
 
