@@ -10,7 +10,9 @@ def render(method: Method) -> str:
     lines = [imports.render(method.imports), "", ""]
     if method.deprecated is not None:
         message = json.dumps(method.deprecated, ensure_ascii=False)
-        lines.append(f"@deprecated({message}, stacklevel=2)")
+        lines.append(
+            f"@deprecated({message}, category=MaxoDeprecationWarning, stacklevel=2)",
+        )
     lines.append(f"class {method.name}(MaxoMethod[{method.returns}]):")
 
     lines.extend(

@@ -598,6 +598,7 @@ class _Profile:
         deprecated = overrides.DEPRECATED_METHODS.get(operation.class_name)
         if deprecated is not None:
             imports.add(Import("typing_extensions", "deprecated"))
+            imports.add(Import("maxo.warnings", "MaxoDeprecationWarning"))
         return Method(
             name=operation.class_name,
             tag=operation.tag,

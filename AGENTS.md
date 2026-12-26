@@ -137,10 +137,11 @@ Long polling / webhook -> Dispatcher -> Router tree
   десериализации.
 - `Bot` привязывает методы через `unihttp.bind_method`; ручные
   passthrough-методы не пиши.
-- Убранный или неподдерживаемый MAX метод помечается `@deprecated(...,
-  stacklevel=2)` из `typing_extensions` на классе. `bind_method` создаёт
-  экземпляр метода при каждом вызове, поэтому `DeprecationWarning` срабатывает и
-  на `bot.<метод>()`, а `stacklevel=2` указывает на строку пользователя. mypy и
+- Если MAX удалил метод или перестал его поддерживать, пометь класс
+  декоратором `@deprecated(..., category=MaxoDeprecationWarning, stacklevel=2)`.
+  Импортируй `deprecated` из `typing_extensions`, а `MaxoDeprecationWarning`
+  из `maxo.warnings`. `bind_method` создаёт экземпляр при каждом вызове,
+  поэтому предупреждение укажет на строку с `bot.<метод>()`. mypy и
   IDE подсвечивают только импорт класса, не вызов через `Bot`. Сгенерированному
   методу пометку ставит butcher (`DEPRECATED_METHODS`). Импорты устаревших
   символов внутри maxo и в тестах - с `# type: ignore[deprecated]` (в mypy

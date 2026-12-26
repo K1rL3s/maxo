@@ -6,9 +6,14 @@ from unihttp.http import HTTPResponse
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import Body, Path
 from maxo.types.modify_members_result import ModifyMembersResult
+from maxo.warnings import MaxoDeprecationWarning
 
 
-@deprecated("MAX удалил POST /chats/{chatId}/members 30 сентября 2026", stacklevel=2)
+@deprecated(
+    "MAX удалил POST /chats/{chatId}/members 30 сентября 2026",
+    category=MaxoDeprecationWarning,
+    stacklevel=2,
+)
 class AddMembers(MaxoMethod[ModifyMembersResult]):
     """
     Добавление участников в групповой чат

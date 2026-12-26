@@ -33,6 +33,7 @@ from maxo.types import (
 from maxo.types.base import FacadeMaxoType
 from maxo.types.facades.attachments import AttachmentsFacade, MediaInput
 from maxo.utils.upload_media import FSInputFile
+from maxo.warnings import MaxoRuntimeWarning
 
 SEND_METHODS = {
     AttachmentType.AUDIO: "send_audio",
@@ -387,7 +388,7 @@ class MessageManager(MessageManagerProtocol):
 
         warnings.warn(
             f"Unknown media attachment type: {media.type}",
-            category=RuntimeWarning,
+            category=MaxoRuntimeWarning,
             stacklevel=2,
         )
         return None

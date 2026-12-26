@@ -271,7 +271,11 @@ def test_deprecated_method_renders_decorator(
     source = methods.render(_method(build_profile(load(str(path))), "GetChat"))
 
     assert "from typing_extensions import deprecated" in source
-    assert '@deprecated("Метод удалён", stacklevel=2)\nclass GetChat(' in source
+    assert "from maxo.warnings import MaxoDeprecationWarning" in source
+    assert (
+        '@deprecated("Метод удалён", category=MaxoDeprecationWarning, stacklevel=2)'
+        "\nclass GetChat(" in source
+    )
 
 
 def test_methods_init_marks_deprecated_extra_export(document: MaxoDocument) -> None:
