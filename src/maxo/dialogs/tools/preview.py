@@ -21,6 +21,7 @@ from maxo.dialogs.api.entities import (
     DialogAction,
     DialogUpdateEvent,
     EventContext,
+    MarkupVariant,
     MediaAttachment,
     NewMessage,
     ShowMode,
@@ -39,6 +40,7 @@ from maxo.dialogs.utils import split_reply_callback
 from maxo.enums import AttachmentType
 from maxo.enums.chat_type import ChatType
 from maxo.fsm import State, StatesGroup
+from maxo.omit import is_defined
 from maxo.routing.ctx import Ctx
 from maxo.routing.interfaces import BaseRouter
 from maxo.routing.middlewares.update_context import (
@@ -387,20 +389,27 @@ async def render_input(
 
 async def render_inline_keyboard(
     state: State,
-    reply_markup: list[list[CallbackButton]],
+    reply_markup: MarkupVariant,
     manager: FakeManager,
     dialog: "Dialog",
     simulate_events: bool,
 ) -> list[list[RenderButton]]:
     return [
         [
-            await create_button(
-                title=button.text,
-                callback=button.payload,
-                manager=manager,
-                dialog=dialog,
-                state=state,
-                simulate_events=simulate_events,
+            (
+                await create_button(
+                    title=button.text,
+                    callback=button.payload,
+                    manager=manager,
+                    dialog=dialog,
+                    state=state,
+                    simulate_events=simulate_events,
+                )
+                if isinstance(button, CallbackButton)
+                else RenderButton(
+                    title=button.text if is_defined(button.text) else "",
+                    state=state.state or "",
+                )
             )
             for button in row
         ]
@@ -448,7 +457,7 @@ async def create_window(
     if message.keyboard is not None:
         keyboard = await render_inline_keyboard(
             state,
-            message.keyboard,  # type: ignore[arg-type]
+            message.keyboard,
             manager,
             dialog,
             simulate_events,
@@ -491,7 +500,7 @@ async def render_dialog(
 ) -> RenderDialog:
     manager.set_dialog(dialog)
     windows = []
-    for state in group.__states__:
+    for state in dialog.states():
         manager.set_state(state)
         new_message = await manager.show_raw()
         windows.append(
@@ -526,7 +535,8 @@ async def render_preview_content(
         autoescape=select_autoescape(),
     )
     template = env.get_template("message.html")
-    return template.render(dialogs=dialogs)
+    states = {window.state for dialog in dialogs for window in dialog.windows}
+    return template.render(dialogs=dialogs, states=states)
 
 
 async def render_preview(
