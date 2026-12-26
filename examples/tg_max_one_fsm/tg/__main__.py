@@ -25,6 +25,13 @@ class MyStates(StatesGroup):
     state2 = State()
 
 
+STATES = {
+    "to_state_1": MyStates.state1,
+    "to_state_2": MyStates.state2,
+    "clear_state": None,
+}
+
+
 def get_keyboard() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="Перейти в состояние 1", callback_data="to_state_1")
@@ -40,15 +47,12 @@ async def start_handler(
     current_user: DbUser,
     state: FSMContext,
 ) -> None:
-    current_state = await state.get_state()
+    current_state = await state.get_state() or "не задано"
 
     await message.answer(
-        (
-            f"Ваш общий ID: {current_user.shared_id}\n\n"
-            f"Отправьте эту команду боту Max: /link {current_user.shared_id}\n\n"
-            "Или отправьте эту команду этому боту из другого аккаунта, "
-            "чтобы связать их: /link <shared_id>"
-        ),
+        "Для связи аккаунтов отправьте своему боту в MAX команду\n"
+        f"/link {current_user.shared_id}\n"
+        "Никому не передавайте этот ID.",
     )
     await message.answer(
         f"Ваше текущее состояние: {current_state}",
@@ -58,90 +62,76 @@ async def start_handler(
 
 @router.message(Command("state"))
 async def get_state_handler(message: Message, state: FSMContext) -> None:
-    current_state = await state.get_state()
+    current_state = await state.get_state() or "не задано"
     await message.answer(f"Ваше текущее состояние: {current_state}")
 
 
 @router.message(Command("link"))
-async def handle_deeplink(
+async def link_handler(
     message: Message,
     command: CommandObject,
     user_repo: UserRepo,
     current_user: DbUser,
 ) -> None:
     try:
-        shared_id_to_link = SharedId(int(command.args))
-        await user_repo.link_accounts(
-            current_user=current_user,
-            shared_id_to_link=shared_id_to_link,
-        )
-        await message.answer("Аккаунты успешно связаны!")
-    except (IndexError, ValueError, TypeError):
+        target = SharedId(int(command.args or ""))
+    except ValueError:
         await message.answer("Использование: /link <shared_id>")
+        return
+
+    if await user_repo.link_accounts(current_user, target):
+        await message.answer("Аккаунты успешно связаны!")
+    else:
+        await message.answer("Общий ID не найден. Проверьте команду /link.")
 
 
-@router.callback_query(F.data == "to_state_1")
-async def to_state_1(callback: CallbackQuery, state: FSMContext) -> None:
-    await state.set_state(MyStates.state1)
-    current_state = await state.get_state()
-    await callback.message.edit_text(
-        f"Ваше текущее состояние: {current_state}",
-        reply_markup=get_keyboard(),
-    )
+@router.callback_query(F.data.in_(STATES))
+async def change_state(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
+    if not isinstance(callback.message, Message) or callback.data is None:
+        return
 
+    target = STATES[callback.data]
+    if target is None:
+        await state.clear()
+    else:
+        await state.set_state(target)
 
-@router.callback_query(F.data == "to_state_2")
-async def to_state_2(callback: CallbackQuery, state: FSMContext) -> None:
-    await state.set_state(MyStates.state2)
-    current_state = await state.get_state()
-    await callback.message.edit_text(
-        f"Ваше текущее состояние: {current_state}",
-        reply_markup=get_keyboard(),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "clear_state")
-async def clear_state(callback: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
-    current_state = await state.get_state()
-    await callback.message.edit_text(
-        f"Состояние очищено. Ваше текущее состояние: {current_state}",
-        reply_markup=get_keyboard(),
-    )
-    await callback.answer()
+    current_state = await state.get_state() or "не задано"
+    text = f"Ваше текущее состояние: {current_state}"
+    if callback.message.text != text:
+        await callback.message.edit_text(text, reply_markup=get_keyboard())
 
 
 async def main() -> None:
     token = os.environ["TG_TOKEN"]
     redis_url = os.environ["REDIS_URL"]
 
-    db_path = (Path(__file__).parent.parent / "db.sqlite").resolve()
-    user_repo = UserRepo(str(db_path))
+    user_repo = UserRepo(Path(__file__).parent.parent / "db.sqlite")
     await user_repo.create_table()
 
     key_builder = DefaultKeyBuilder(prefix="fsm", separator=":", with_bot_id=False)
     storage = RedisStorage.from_url(url=redis_url, key_builder=key_builder)
     event_isolation = storage.create_isolation()
-    dp = Dispatcher(
-        key_builder=None,  # because use custom FSM
-        storage=None,  # because use custom FSM
-        events_isolation=None,  # because use custom FSM
-        disable_fsm=True,  # because use custom FSM
-        user_repo=user_repo,
-    )
-    dp.update.outer_middleware(CurrentUserMiddleware())
-    dp.update.outer_middleware(
-        SharedFSMContextMiddleware(storage=storage, events_isolation=event_isolation),
-    )
-    dp.include_router(router)
+    try:
+        dp = Dispatcher(
+            disable_fsm=True,
+            user_repo=user_repo,
+        )
+        dp.update.outer_middleware(CurrentUserMiddleware())
+        dp.update.outer_middleware(
+            SharedFSMContextMiddleware(storage, event_isolation),
+        )
+        dp.include_router(router)
 
-    bot = Bot(token=token)
+        bot = Bot(token=token)
 
-    await dp.start_polling(bot)
+        await dp.start_polling(bot)
+    finally:
+        await event_isolation.close()
+        await storage.close()
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
+    logging.basicConfig(level=logging.INFO)
     asyncio.run(main())

@@ -3,12 +3,7 @@ from typing import Any
 
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.storage.base import (
-    DEFAULT_DESTINY,
-    BaseEventIsolation,
-    BaseStorage,
-    StorageKey,
-)
+from aiogram.fsm.storage.base import BaseEventIsolation, BaseStorage, StorageKey
 from aiogram.types import TelegramObject
 
 from ..user_repo import DbUser
@@ -46,16 +41,5 @@ class SharedFSMContextMiddleware(BaseMiddleware):
     ) -> FSMContext:
         return FSMContext(
             storage=self.storage,
-            key=StorageKey(
-                user_id=user.shared_id,
-                chat_id=user.shared_id,
-                bot_id=None,
-                thread_id=None,
-                business_connection_id=None,
-                destiny=DEFAULT_DESTINY,
-            ),
+            key=StorageKey(bot_id=0, chat_id=user.shared_id, user_id=user.shared_id),
         )
-
-    async def close(self) -> None:
-        await self.storage.close()
-        await self.events_isolation.close()
