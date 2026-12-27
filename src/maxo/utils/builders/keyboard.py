@@ -92,7 +92,8 @@ class KeyboardBuilder:
         yield from chain.from_iterable(deepcopy(self._keyboard))
 
     def build(self) -> MutableSequence[MutableSequence[InlineButtons]]:
-        self._validator.validate_keyboard(self._keyboard)
+        if self._keyboard:
+            self._validator.validate_keyboard(self._keyboard)
         return deepcopy(self._keyboard)
 
     def add(self, *buttons: InlineButtons) -> Self:

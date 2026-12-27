@@ -207,3 +207,15 @@ async def test_audio_must_be_sent_alone_before_upload() -> None:
     assert builder.build() == [audio.to_request()]
     with pytest.raises(ValueError, match="audio"):
         builder.add_video("video").build()
+
+
+async def test_empty_keyboard_attachment_is_rejected_before_upload() -> None:
+    bot = AsyncMock()
+    bot.get_upload_url.side_effect = AssertionError
+    message = make_message().as_(bot)
+    photo = BufferedInputFile.image(b"photo", "p.jpg")
+    with pytest.raises(ValueError, match="ряд"):
+        await message.send_media(photo, keyboard=[])
+    with pytest.raises(ValueError, match="ряд"):
+        AttachmentRequestBuilder().add_inline_keyboard([])
+    assert not bot.mock_calls

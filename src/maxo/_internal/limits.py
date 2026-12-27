@@ -56,8 +56,8 @@ class KeyboardValidator:
             raise ValueError(
                 f"Too much buttons detected Max allowed count - {self.max_buttons}",
             )
-        if len(markup) > self.max_rows:
-            raise ValueError(f"В клавиатуре может быть не более {self.max_rows} рядов")
+        if not 1 <= len(markup) <= self.max_rows:
+            raise ValueError(f"В клавиатуре должно быть от 1 до {self.max_rows} рядов")
         for row in markup:
             self.validate_row(row)
         return True
