@@ -54,7 +54,7 @@ CHUNK_RE = re.compile(
 )
 logger = logging.getLogger(__name__)
 
-type JsonValue = None | bool | int | float | str | list[JsonValue] | JsonObject
+type JsonValue = bool | int | float | str | list[JsonValue] | JsonObject | None
 type JsonObject = dict[str, JsonValue]
 type Recipient = tuple[str, int]
 
