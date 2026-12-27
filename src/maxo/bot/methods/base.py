@@ -3,8 +3,11 @@ from typing import Any
 from unihttp.http import HTTPResponse
 from unihttp.method import BaseMethod
 
-from maxo.errors import MaxBotTooManyRequestsError
-from maxo.errors.api import raise_api_error
+from maxo.errors.api import (
+    MaxBotBadRequestError,
+    MaxBotTooManyRequestsError,
+    raise_api_error,
+)
 from maxo.types.base import MaxoType
 
 
@@ -21,7 +24,11 @@ class MaxoMethod[MethodResultT](BaseMethod[MethodResultT], MaxoType):
             and isinstance(data, dict)
             and (data.get("error_code") or data.get("success") is False)
         ):
-            raise_api_error(400, data)
+            raise_api_error(
+                response.status_code,
+                data,
+                error_type=MaxBotBadRequestError,
+            )
 
     def on_error(self, response: HTTPResponse[Any]) -> None:
         try:
