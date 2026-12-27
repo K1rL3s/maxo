@@ -1,46 +1,46 @@
 # Ручной слой поверх генерации
 
-Перечень собран сравнением чистой генерации с закоммиченным `src/maxo`
-(`just butcher --output-dir <tmp>` + `diff -ru`). Всё перечисленное butcher
-**стирает** при генерации поверх `src/maxo` - и не восстанавливает.
+Выполни `just butcher --output-dir <tmp>`, где `<tmp>` - пустой каталог.
+Сравни результат с `src/maxo` через `diff -ru`. При генерации поверх дерева
+butcher целиком перезаписывает сгенерированные файлы. Ручные правки в них
+теряются, а отдельные файлы из списка ниже остаются на месте.
 
-Держи список в актуальном состоянии: если ручной кусок переехал в
-`butcher/overrides.py`, вычёркивай его отсюда.
+Если перенёс ручную правку в `butcher/overrides.py`, убери её из списка
+расхождений.
 
-## Файлы, которые butcher не пишет вообще
+## Файлы, которые butcher не создаёт
 
-Лежат в тех же каталогах и от генерации не страдают, но про них легко забыть
-при чистке:
-
-- `src/maxo/types/base.py` - `MaxoType`, `BaseMaxoType`, `MaxUpdate`,
-  `BaseUpdate`.
-- `src/maxo/types/facades/base.py` - `BaseMethodsFacade`.
-- `src/maxo/types/error_event.py`, `update_context.py`, `upload_media_result.py`,
-  `clear_subscriptions_result.py`.
+- `src/maxo/types/base.py` - `MaxoType`, `FacadeMaxoType`, `BaseUpdate`,
+  `MaxUpdate`.
+- `src/maxo/types/binding.py` - `bind_bot`.
+- Весь пакет `src/maxo/types/facades/`, включая `BotMethodsFacade` в `bot.py`.
+- `src/maxo/types/upload_media_result.py`, `clear_subscriptions_result.py`.
 - `src/maxo/bot/methods/base.py`, `markers.py`.
-- Методы вне свагера: `bots/edit_bot_info.py`, `chats/delete_chat.py`,
+- Ручные методы - `bots/edit_bot_info.py`, `chats/delete_chat.py`,
   `chats/get_chat_by_link.py`, `chats/get_chats.py`, `chats/set_admins.py`,
   `upload/upload_media.py`.
 - `chats/delete_admin.py` - алиас `DeleteAdmin = DeleteAdmins`.
 
-Их реэкспорт в сгенерированные `__init__.py` держат `TYPES_EXTRA_EXPORTS` и
-`METHODS_EXTRA_EXPORTS` в `butcher/overrides.py`. `EditBotInfo`, `DeleteChat`,
-`GetChats` и `GetChatByLink` помечены `@deprecated` прямо в файле, а в
-`METHODS_EXTRA_EXPORTS` - флагом `deprecated=True`: их нет в документации
-dev.max.ru, `GET /chats` там объявлен неподдерживаемым.
+Экспорт ручных типов, `bind_bot` и методов из сгенерированных `__init__.py`
+задают `TYPES_EXTRA_EXPORTS` и `METHODS_EXTRA_EXPORTS` в `butcher/overrides.py`.
+Фасады экспортируй из `maxo.types.facades`. Для `EditBotInfo`, `DeleteChat`,
+`GetChats` и `GetChatByLink` сохрани и декоратор `@deprecated` на классе,
+и флаг `deprecated=True` в `METHODS_EXTRA_EXPORTS`. На dev.max.ru метод
+`GET /chats` помечен как неподдерживаемый, остальные отсутствуют.
 
 ## `factory()` - фабричные конструкторы
 
-Есть у: `AudioAttachment`, `ContactAttachment`, `FileAttachment`,
+Фабрики есть у `AudioAttachment`, `ContactAttachment`, `FileAttachment`,
 `InlineKeyboardAttachment`, `PhotoAttachment`, `ShareAttachment`,
 `StickerAttachment`, `VideoAttachment` и у всех парных `*Request`:
 `AudioAttachmentRequest`, `ContactAttachmentRequest`, `FileAttachmentRequest`,
 `InlineKeyboardAttachmentRequest`, `PhotoAttachmentRequest`,
 `ShareAttachmentRequest`, `StickerAttachmentRequest`, `VideoAttachmentRequest`.
 
-На них завязаны `maxo/types/facades/attachments.py`,
-`maxo/utils/builders/attachment_request.py`, `maxo/utils/hide_link.py` - без
-`factory` падает уже `import maxo`.
+Фабрики вызываются в `maxo/types/facades/attachments.py`,
+`maxo/utils/builders/attachment_request.py` и `maxo/utils/hide_link.py`.
+При `import maxo` таблица `MEDIA_ATTACHMENT_FACTORIES` обращается к
+фабрикам файлов, аудио и видео. Без них импорт завершится ошибкой.
 
 ## `to_request()` - вложение в форму запроса
 
@@ -50,7 +50,7 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
   `InlineKeyboardAttachment`, `LocationAttachment`, `PhotoAttachment`,
   `ShareAttachment`, `StickerAttachment`, `VideoAttachment`.
 
-## Алиасы и хелперы «подражание aiogram»
+## Алиасы и свойства для совместимости с aiogram
 
 | Тип                | Ручное                                                                                   |
 |--------------------|-------------------------------------------------------------------------------------------|
@@ -59,7 +59,7 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 | `Chat`             | `id`                                                                                       |
 | `FileAttachmentPayload` | `id` (алиас `file_id`, как `MediaAttachmentPayload.id`)                               |
 | `MarkupElement`    | `offset` (алиас `from_`) - на нём держатся `utils/formatting.py`, `utils/text_decorations.py` |
-| `Message`          | `message` (нужен `MessageMethodsFacade`, без него класс абстрактный)                        |
+| `Message`          | `message` возвращает `self` для `MessageMethodsFacade`                                        |
 | `MessageBody`      | `id`, `keyboard`, `reply_markup`, `photo`, `video`, `audio`, `file`, `sticker`, `contact`, `share`, `location`, `_unparse_entities`, `html_text`, `md_text`, `attachment_type`, `content_type` |
 | `MessageCallback`  | `callback_id`, `id`, `payload`, `data`, `user`, `from_user`                                |
 | `MessageCreated`   | `text`, `user_id`                                                                          |
@@ -78,9 +78,10 @@ dev.max.ru, `GET /chats` там объявлен неподдерживаемы�
 - `Chat.chat_message_id: Omittable[str | None]` + `unsafe_chat_message_id`.
 - `ShareAttachment.payload` - `field(default_factory=ShareAttachmentPayload)`
   вместо обязательного поля.
-- `MessageCallback` - `# type: ignore[misc]` на классе. Импорты фасадов (`maxo.types.facades.callback`,
-  `maxo.types.facades.message`) генерирует сам butcher по `FACADE_MODULES` в
-  `overrides.py` - руками их поправлять больше не нужно.
+- `MessageCallback` - `# type: ignore[misc]` на классе и импорт `User` для
+  свойства `user`. Импорт `CallbackMethodsFacade` и `MessageMethodsFacade`
+  из `maxo.types.facades` генерирует butcher по `CLASS_MIXINS` и
+  `FACADES_MODULE` в `overrides.py`.
 
 `MessageButton.text` и `PhotoAttachmentRequestPayload.photos` руками уже **не**
 правятся - они генерируются через `MODEL_FIELD_OVERRIDES`.
@@ -103,22 +104,23 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 загружается. Поэтому `FieldOverride(ref="VideoThumbnail")` - тот же тип, что у
 `VideoAttachment.thumbnail`.
 
-## Хвосты методов
+## Ручные изменения методов
 
-- `GetUpdates` - объявление класса с `slots=False` и метод `make_response`
-  (терпимость к незагружаемым апдейтам).
+- У `GetUpdates` сохрани `slots=False` и метод `make_response`. При
+  `LoadError` он разбирает апдейты по одному, пропускает повреждённые
+  и сохраняет `marker`.
 - `UploadMedia.validate_response` - в ручном файле, генерацией не затирается.
-- `AddMembers.validate_response` - пустой метод (с импортом
-  `HTTPResponse`): MAX отвечает на этот метод частичным результатом при
-  `success: false`, а `MaxoMethod.validate_response` иначе поднял бы ошибку.
+- Сохрани пустой метод `AddMembers.validate_response` и импорт `HTTPResponse`.
+  Так устаревший `AddMembers` возвращает частичный результат при
+  `success: false`, а `MaxoMethod.validate_response` выбросил бы исключение.
 
-## Докстринги, испорченные спекой
+## Ручные правки в `max-swagger.json`
 
-Исходный чанк содержит незакрытые или неправильные markdown-заборы в
-описаниях: `editMyCommands`, `getAdmins` (два бэктика), `sendMessage` (четыре
-бэктика), `getVideoAttachmentDetails`. Также сломаны curl-примеры
-`getComments`, `sendComment` и `editComment`. В `max-swagger.json` они
-исправлены, чтобы генерация сразу давала корректные docstring.
+На сайте в описаниях `editMyCommands` и `getVideoAttachmentDetails`
+нарушена разметка блоков кода. У `getAdmins` стоят две обратные кавычки,
+у `sendMessage` - четыре. В `max-swagger.json` исправлены эти блоки
+и примеры curl для `getComments`, `sendComment`, `editComment`.
+Сохрани исправления при обновлении, иначе ошибки попадут в docstring.
 
 Параметр `disable_link_preview` у `sendComment` из официальной спеки убран, но
 в `max-swagger.json` оставлен, чтобы не ломать публичный `SendComment`.
@@ -126,7 +128,7 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 `notification` у `CallbackAnswer`, `stat` у `CommentMessage` и параметры
 `before`/`after` у `GET /messages` есть только в `max-swagger.yaml`. В
 `max-swagger.json` они дописаны с русскими описаниями: слияние двух публикаций
-берёт описания из json, а типы и флаги - из yaml.
+сохраняет описания и типы из JSON, а недостающие флаги берёт из YAML.
 
 У `NewMessageBody.text` на сайте нет описания: оно дописано в
 `max-swagger.json`. Смысл `null` и пустой строки при редактировании задаёт
@@ -152,36 +154,39 @@ payload входящих и отправленных видео и аудио, �
 `name_mapping(FileAttachmentPayload, map={"file_id": "fileId"})` в
 `serialization.py`, как у `UploadMediaResult`.
 
-## Реестры и compat-слои, о которых легко не узнать
+## Ручные регистрации и тесты
 
-Генерация их не трогает, но по ним расходится ручная регистрация новых
-апдейтов и фасадов. Полный порядок действий - в `butcher/AGENTS.md`.
+При добавлении метода, апдейта или фасада проверь связанные модули.
+Порядок обновления контракта описан в `butcher/AGENTS.md`.
 
-- `src/maxo/serialization.py` - `TAG_PROVIDERS`, регистрация полиморфных типов
-  в retort. Union-алиасы генерируются, а эта таблица - нет.
-- `src/maxo/bot/warming_up.py` - кортеж методов `_METHOD_ROOTS`, полноту
-  проверяет `tests/maxo/bot/test_warming_up.py`.
-- `src/maxo/serialization.py` - `TypesWithFormat` и `TypesWithLinkPreview`,
-  методы, которым подставляются `BotDefaults`.
+- `src/maxo/serialization.py` - таблицы тегов для `_TAG_GROUPS`, из которых
+  собирается `TAG_PROVIDERS`. Список таблиц есть в `butcher/AGENTS.md`.
+- `src/maxo/bot/warming_up.py` находит методы по экспортам `maxo.bot.methods`.
+  При добавлении метода проверь привязку на `Bot` и реэкспорт из `maxo.methods`.
+  Прогрев проверяют `tests/maxo/test_binding.py` и
+  `tests/maxo/routing/test_dispatcher_warm_up.py`.
+- `src/maxo/bot/defaults.py` - `METHODS_WITH_DEFAULTS` для подстановки
+  `BotDefaults`. Список проверяет
+  `tests/maxo/test_serialization.py::test_types_with_defaults_match_declared_fields`.
 - `src/maxo/types/facades/attachments.py` - `MEDIA_ATTACHMENT_FACTORIES`,
-  карта `UploadType` -> `factory` для заливаемых медиа.
+  соответствие между `UploadType` и `factory` для загрузки медиа.
+- `src/maxo/routing/events.py` - `MaxoUpdate` и `ErrorEvent`. Оба типа
+  экспортируются из `maxo.routing`.
 - `src/maxo/routing/middlewares/update_context.py` - ветки `isinstance`,
   которые заполняют `chat_id`/`user`/`user_id` в `UpdateContext`.
-- `tests/maxo/types/facades/test_<name>.py` - по файлу на фасад, каждый со
-  своими `parametrize`.
-- `tests/maxo/types/test_accessors.py` - ручные списки полей для `unsafe_*`.
+- `tests/maxo/types/facades/` - тесты фасадов чата, комментариев, сообщений
+  и подписок. Колбэки и вложения проверяют
+  `tests/maxo/types/test_message_callback.py` и
+  `tests/maxo/utils/test_attachments_facade.py`.
+- `tests/maxo/types/test_accessors.py` - проверки свойств `unsafe_*`.
 
-## Известный дрейф: генератор впереди дерева
+## Известное расхождение в `Chat.participants`
 
-Обратный случай - расхождение не в пользу `src/maxo`: генератор даёт более
-точный тип, а в дереве лежит старый. Это **не поломка** и не твоя ошибка.
+В спецификации указано `additionalProperties: integer`. Генератор выводит
+`dict[str, int]`, а в `src/maxo` остаётся `dict[str, Any]`. Сохрани это
+расхождение при сверке с `.butcher/check`.
 
-- `Chat.participants` - в спеке `additionalProperties: integer`, генератор даёт
-  `dict[str, int]`, в дереве остался `dict[str, Any]`.
-
-**Вердикт: в рамках обновления контракта такой дрейф не чинится.** Если файл не
-попал в дельту двух генераций - не трогай его, даже если видишь расхождение.
-Это отдельная задача и отдельный коммит: смена типа публичного поля ломает
-пользовательский код и требует своего решения мейнтейнера. При сверке с
-`.butcher/check` такие файлы обязаны остаться в списке расходящихся - это
-норма.
+При обновлении контракта не правь файлы, которые не попали в разницу
+двух снимков. Изменение типа публичного поля может нарушить совместимость
+с пользовательским кодом. Для него нужны отдельное решение мейнтейнера,
+задача и коммит.
