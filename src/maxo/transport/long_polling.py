@@ -136,7 +136,7 @@ class LongPolling:
                 with contextlib.suppress(KeyboardInterrupt):
                     async with asyncio.TaskGroup() as tg:
                         async for update in updates_poller:
-                            tg.create_task(  # type: ignore[unused-awaitable]
+                            tg.create_task(
                                 dispatcher.feed_max_update(update, bot),
                             )
 
