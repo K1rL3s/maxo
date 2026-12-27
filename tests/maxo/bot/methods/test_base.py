@@ -1,12 +1,12 @@
 from http.cookies import SimpleCookie
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from multidict import CIMultiDict
 from unihttp.http import HTTPResponse
 
-from maxo.bot.methods import AddMembers  # type: ignore[deprecated]
+from maxo.bot import default_client
 from maxo.bot.methods.base import MaxoMethod
 from maxo.errors import (
     MaxBotApiError,
@@ -20,8 +20,8 @@ from maxo.errors import (
     MaxBotUnknownServerError,
     MaxBotUnsupportedMediaTypeError,
 )
-from maxo.serialization import get_retort
 from maxo.types import FailedUserDetails, ModifyMembersResult
+from tests.factories import make_bot
 
 
 @pytest.mark.parametrize(
@@ -129,7 +129,7 @@ def test_validate_response_error(
     assert response.status_code == status_code
 
 
-def test_validate_response_preserves_add_members_result() -> None:
+async def test_add_members_returns_partial_result() -> None:
     response = HTTPResponse(
         status_code=200,
         data={
@@ -145,12 +145,16 @@ def test_validate_response_preserves_add_members_result() -> None:
         raw_response=None,
     )
 
-    with pytest.warns(DeprecationWarning, match="MAX"):
-        method = AddMembers(chat_id=1, user_ids=[2, 3])
-    method.validate_response(response)
+    async with default_client() as client:
+        bot = make_bot(client=client)
+        with (
+            patch.object(client, "make_request", return_value=response),
+            pytest.warns(DeprecationWarning, match="MAX"),
+        ):
+            result = await bot.add_members(chat_id=1, user_ids=[2, 3])
 
     assert response.status_code == 200
-    assert method.make_response(response, get_retort()) == ModifyMembersResult(
+    assert result == ModifyMembersResult(
         success=False,
         failed_user_ids=[3],
         failed_user_details=[
