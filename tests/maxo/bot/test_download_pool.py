@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
@@ -48,7 +49,10 @@ async def test_download_reuses_connection_until_bot_close() -> None:
             await bot.close()
 
 
-async def test_download_keeps_cookies_only_within_one_redirect_chain() -> None:
+@pytest.mark.parametrize("cancel_first", [False, True])
+async def test_download_keeps_cookies_only_within_one_redirect_chain(
+    cancel_first: bool,
+) -> None:
     redirected = asyncio.Event()
     release = asyncio.Event()
 
@@ -76,16 +80,18 @@ async def test_download_keeps_cookies_only_within_one_redirect_chain() -> None:
                 first = group.create_task(bot.download(url + "first"))
                 await redirected.wait()
                 second = await bot.download(url + "second")
+                if cancel_first:
+                    first.cancel()
                 release.set()
             third = await bot.download(url + "third")
         finally:
             release.set()
             await bot.close()
 
-    for result, name in (
-        (first.result(), b"first"),
-        (second, b"second"),
-        (third, b"third"),
-    ):
+    assert first.cancelled() is cancel_first
+    results = [(second, b"second"), (third, b"third")]
+    if not cancel_first:
+        results.append((first.result(), b"first"))
+    for result, name in results:
         assert result is not None
         assert result.read() == name
