@@ -4,6 +4,7 @@ import pytest
 
 from maxo import Bot
 from maxo.enums import ChatType
+from maxo.omit import Omittable, Omitted
 from maxo.types import (
     CallbackButton,
     Message,
@@ -14,15 +15,17 @@ from maxo.types import (
     User,
 )
 from tests.conftest import message_data, only_request, response
-from tests.constants import NOW
+from tests.constants import BOT_ID, NOW
+
+SENDER = User(user_id=5, is_bot=False, first_name="U", last_activity_time=NOW)
 
 
 @pytest.fixture
 def event(api_bot: Bot) -> MessageCreated:
     message = Message(
         timestamp=NOW,
-        sender=User(user_id=5, is_bot=False, first_name="U", last_activity_time=NOW),
-        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=5),
+        sender=SENDER,
+        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=BOT_ID),
         body=MessageBody(mid="m1", seq=1, text="hi"),
     )
     return MessageCreated(timestamp=NOW, message=message).as_(api_bot)
@@ -56,24 +59,24 @@ async def test_get_message_by_id(
 
 
 @pytest.mark.parametrize(
-    ("chat_type", "with_sender", "query"),
+    ("chat_type", "sender", "query"),
     [
-        (ChatType.DIALOG, True, {"chat_id": 10, "user_id": 5}),
-        (ChatType.CHAT, True, {"chat_id": 10}),
-        (ChatType.DIALOG, False, {"chat_id": 10}),
+        (ChatType.DIALOG, SENDER, {"chat_id": 10, "user_id": 5}),
+        (ChatType.CHAT, SENDER, {"chat_id": 10}),
+        (ChatType.DIALOG, None, {"chat_id": 10}),
+        (ChatType.DIALOG, Omitted(), {"chat_id": 10}),
     ],
 )
 async def test_send_message_targets_recipient(
     event: MessageCreated,
     make_request: AsyncMock,
     chat_type: ChatType,
-    with_sender: bool,
+    sender: Omittable[User | None],
     query: dict[str, int],
 ) -> None:
     make_request.return_value = response({"message": message_data("sent")})
     event.message.recipient.chat_type = chat_type
-    if not with_sender:
-        event.message.sender = None
+    event.message.sender = sender
 
     result = await event.send_message("hello")
 
