@@ -193,7 +193,8 @@ async def _gather_or_cancel[T](
             await completed
     except BaseException as error:
         for task in tasks:
-            task.cancel()
+            if not task.cancelling():
+                task.cancel()
         cleanup = asyncio.gather(*tasks, return_exceptions=True)
         cancelled = None
         while not cleanup.done():

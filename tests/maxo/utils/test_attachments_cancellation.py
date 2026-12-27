@@ -20,7 +20,8 @@ async def message() -> AsyncIterator[Message]:
         if request.url == "uploads":
             data = {"url": "https://upload.invalid"}
         else:
-            data = {"token": request.file["file"][0]}
+            (uploaded_file,) = request.file.values()
+            data = {"token": uploaded_file[0]}
         return HTTPResponse(
             status_code=200,
             headers={},
@@ -204,3 +205,35 @@ async def test_eager_size_failure_skips_later_files(message: Message) -> None:
         loop.set_task_factory(original)
     assert caught.value is error
     assert attempted == ["broken.mp4"]
+
+
+async def test_failure_does_not_interrupt_timeout_cleanup(message: Message) -> None:
+    closing = asyncio.Event()
+    release = asyncio.Event()
+    closed = asyncio.Event()
+
+    class Video(BufferedInputFile):
+        async def size(self) -> int:
+            if self.file_name == "timeout":
+                async with asyncio.timeout(0):
+                    try:
+                        await asyncio.sleep(0)
+                    finally:
+                        closing.set()
+                        await release.wait()
+                        closed.set()
+            elif self.file_name == "failed":
+                await closing.wait()
+                raise OSError("failed")
+            else:
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    release.set()
+            return 1
+
+    files = [Video.video(b"x", name) for name in ("timeout", "failed", "pending")]
+    async with asyncio.timeout(2):
+        with pytest.raises(OSError, match="failed"):
+            await message.build_media_attachments(files)
+    assert closed.is_set()
