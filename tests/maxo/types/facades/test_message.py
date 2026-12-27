@@ -1,198 +1,165 @@
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from maxo.enums import ChatType, MessageLinkType
-from maxo.omit import Omitted
+from maxo import Bot
+from maxo.enums import ChatType
+from maxo.omit import Omittable, Omitted
 from maxo.types import (
     CallbackButton,
     Message,
     MessageBody,
+    MessageCreated,
     PhotoAttachmentRequest,
     Recipient,
-    SendMessageResult,
-    SimpleQueryResult,
     User,
 )
-from maxo.types.base import FacadeMaxoType
-from maxo.types.facades.message import MessageMethodsFacade
-from tests.constants import NOW
+from tests.conftest import message_data, only_request, response
+from tests.constants import BOT_ID, NOW
 
-
-class MockMessageFacade(FacadeMaxoType, MessageMethodsFacade, slots=False):
-    message: Message
-
-
-def make_message(
-    chat_type: ChatType = ChatType.DIALOG,
-    with_sender: bool = True,
-    text: str | None = "hi",
-) -> Message:
-    kwargs: dict[str, Any] = {}
-    if with_sender:
-        kwargs["sender"] = User(
-            user_id=5,
-            is_bot=False,
-            first_name="U",
-            last_activity_time=NOW,
-        )
-    return Message(
-        timestamp=NOW,
-        recipient=Recipient(chat_type=chat_type, chat_id=10, user_id=5),
-        body=MessageBody(mid="m1", seq=1, text=text),
-        **kwargs,
-    )
+SENDER = User(user_id=5, is_bot=False, first_name="U", last_activity_time=NOW)
 
 
 @pytest.fixture
-def bot() -> MagicMock:
-    sent = Message(
+def event(api_bot: Bot) -> MessageCreated:
+    message = Message(
         timestamp=NOW,
-        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=5),
-        body=MessageBody(mid="m2", seq=2, text="sent"),
+        sender=SENDER,
+        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=10, user_id=BOT_ID),
+        body=MessageBody(mid="m1", seq=1, text="hi"),
     )
-    bot = MagicMock()
-    bot.send_message = AsyncMock(return_value=SendMessageResult(message=sent))
-    bot.edit_message = AsyncMock(return_value=SimpleQueryResult(success=True))
-    bot.delete_message = AsyncMock(return_value=SimpleQueryResult(success=True))
-    bot.get_message_by_id = AsyncMock(return_value=sent)
-    return bot
+    return MessageCreated(timestamp=NOW, message=message).as_(api_bot)
 
 
-@pytest.fixture
-def facade(bot: MagicMock) -> MockMessageFacade:
-    return MockMessageFacade(_bot=bot, message=make_message())
+def test_chat_id_comes_from_recipient(event: MessageCreated) -> None:
+    assert event.chat_id == 10
 
 
-def test_chat_id_comes_from_recipient(facade: MockMessageFacade) -> None:
-    assert facade.chat_id == 10
+async def test_delete_message(event: MessageCreated, make_request: AsyncMock) -> None:
+    make_request.return_value = response({"success": True})
+
+    result = await event.delete_message()
+
+    request = only_request(make_request)
+    assert request.method == "delete"
+    assert request.query == {"message_id": "m1"}
+    assert result.success
 
 
-async def test_delete_message(facade: MockMessageFacade, bot: MagicMock) -> None:
-    await facade.delete_message()
+async def test_get_message_by_id(
+    event: MessageCreated,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response(message_data("sent"))
 
-    bot.delete_message.assert_awaited_once_with(message_id="m1")
+    result = await event.get_message_by_id("m2")
 
-
-async def test_get_message_by_id(facade: MockMessageFacade, bot: MagicMock) -> None:
-    await facade.get_message_by_id("m2")
-
-    bot.get_message_by_id.assert_awaited_once_with(message_id="m2")
-
-
-class TestSendMessage:
-    async def test_dialog_passes_chat_and_user(
-        self,
-        facade: MockMessageFacade,
-        bot: MagicMock,
-    ) -> None:
-        result = await facade.send_message("hello")
-
-        kwargs = bot.send_message.await_args.kwargs
-        assert kwargs["chat_id"] == 10
-        assert kwargs["user_id"] == 5
-        assert result.body.text == "sent"
-
-    async def test_chat_omits_user_id(self, bot: MagicMock) -> None:
-        facade = MockMessageFacade(
-            _bot=bot,
-            message=make_message(chat_type=ChatType.CHAT),
-        )
-
-        await facade.send_message("hello")
-
-        assert bot.send_message.await_args.kwargs["user_id"] == Omitted()
-
-    async def test_without_sender(self, bot: MagicMock) -> None:
-        facade = MockMessageFacade(_bot=bot, message=make_message(with_sender=False))
-
-        await facade.send_message("hello")
-
-        assert bot.send_message.await_args.kwargs["user_id"] == Omitted()
-
-    async def test_answer_is_alias(self, facade: MockMessageFacade) -> None:
-        assert facade.answer.__func__ is facade.send_message.__func__  # type: ignore[attr-defined]
+    assert only_request(make_request).url == "messages/m2"
+    assert result.body.text == "sent"
 
 
-class TestReply:
-    async def test_reply_adds_link(
-        self,
-        facade: MockMessageFacade,
-        bot: MagicMock,
-    ) -> None:
-        await facade.reply("hello")
+@pytest.mark.parametrize(
+    ("chat_type", "sender", "query"),
+    [
+        (ChatType.DIALOG, SENDER, {"chat_id": 10, "user_id": 5}),
+        (ChatType.CHAT, SENDER, {"chat_id": 10}),
+        (ChatType.DIALOG, None, {"chat_id": 10}),
+        (ChatType.DIALOG, Omitted(), {"chat_id": 10}),
+    ],
+)
+async def test_send_message_targets_recipient(
+    event: MessageCreated,
+    make_request: AsyncMock,
+    chat_type: ChatType,
+    sender: Omittable[User | None],
+    query: dict[str, int],
+) -> None:
+    make_request.return_value = response({"message": message_data("sent")})
+    event.message.recipient.chat_type = chat_type
+    event.message.sender = sender
 
-        link = bot.send_message.await_args.kwargs["link"]
-        assert link.type is MessageLinkType.REPLY
-        assert link.mid == "m1"
+    result = await event.send_message("hello")
 
-    async def test_reply_text(self, facade: MockMessageFacade, bot: MagicMock) -> None:
-        await facade.reply_text("hello")
-
-        assert bot.send_message.await_args.kwargs["link"] is not None
-
-    async def test_answer_text(self, facade: MockMessageFacade, bot: MagicMock) -> None:
-        await facade.answer_text("hello")
-
-        assert bot.send_message.await_args.kwargs["text"] == "hello"
-
-
-class TestSendMedia:
-    async def test_send_media_builds_attachments(
-        self,
-        facade: MockMessageFacade,
-        bot: MagicMock,
-    ) -> None:
-        await facade.send_media(media=[], text="caption")
-
-        assert bot.send_message.await_args.kwargs["text"] == "caption"
+    assert only_request(make_request).query == query
+    assert result.body.text == "sent"
+    assert result.bot is event.bot
 
 
-class TestEditMessage:
-    async def test_keeps_text_when_not_given(
-        self,
-        facade: MockMessageFacade,
-        bot: MagicMock,
-    ) -> None:
-        await facade.edit_message()
+@pytest.mark.parametrize("method", ["answer", "answer_text", "reply", "reply_text"])
+async def test_answer_and_reply(
+    event: MessageCreated,
+    make_request: AsyncMock,
+    method: str,
+) -> None:
+    make_request.return_value = response({"message": message_data("sent")})
 
-        kwargs = bot.edit_message.await_args.kwargs
-        assert kwargs["text"] == "hi"
-        assert kwargs["attachments"] is None
+    result = await getattr(event, method)("hello")
 
-    async def test_builds_attachments_for_keyboard(
-        self,
-        facade: MockMessageFacade,
-        bot: MagicMock,
-    ) -> None:
-        await facade.edit_message(
-            text="new",
-            keyboard=[[CallbackButton(text="b", payload="p")]],
-        )
+    request = only_request(make_request)
+    assert request.query == {"chat_id": 10, "user_id": 5}
+    assert request.body["text"] == "hello"
+    if method in {"reply", "reply_text"}:
+        assert request.body["link"] == {"type": "reply", "mid": "m1"}
+    else:
+        assert request.body["link"] is None
+    assert result.body.text == "sent"
 
-        kwargs = bot.edit_message.await_args.kwargs
-        assert kwargs["text"] == "new"
-        assert kwargs["attachments"]
 
-    async def test_make_new_message_link(self, facade: MockMessageFacade) -> None:
-        link = facade._make_new_message_link(MessageLinkType.FORWARD)
+async def test_send_media_with_empty_list(
+    event: MessageCreated,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"message": message_data("sent")})
 
-        assert link.type is MessageLinkType.FORWARD
-        assert link.mid == "m1"
+    await event.send_media(media=[], text="caption")
+
+    body = only_request(make_request).body
+    assert body["text"] == "caption"
+    assert body["attachments"] == []
+
+
+async def test_edit_message_keeps_text_when_not_given(
+    event: MessageCreated,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"success": True})
+
+    result = await event.edit_message()
+
+    request = only_request(make_request)
+    assert request.query == {"message_id": "m1"}
+    assert request.body["text"] == "hi"
+    assert request.body["attachments"] is None
+    assert result.success
+
+
+async def test_edit_message_builds_attachments_for_keyboard(
+    event: MessageCreated,
+    make_request: AsyncMock,
+) -> None:
+    make_request.return_value = response({"success": True})
+
+    await event.edit_message(
+        text="new",
+        keyboard=[[CallbackButton(text="b", payload="p")]],
+    )
+
+    body = only_request(make_request).body
+    assert body["text"] == "new"
+    (keyboard,) = body["attachments"]
+    assert keyboard["payload"]["buttons"][0][0]["payload"] == "p"
 
 
 async def test_send_media_single_media_attachments_request(
-    facade: MockMessageFacade,
+    event: MessageCreated,
+    make_request: AsyncMock,
 ) -> None:
-    request = PhotoAttachmentRequest.factory(token="photo_token")  # noqa: S106
+    make_request.return_value = response({"message": message_data("sent")})
+    photo = PhotoAttachmentRequest.factory(token="photo_token")  # noqa: S106
 
-    with patch.object(
-        facade,
-        "send_message",
-        new_callable=AsyncMock,
-    ) as send_message_mock:
-        await facade.send_media(media=request)
+    result = await event.send_media(media=photo)
 
-        send_message_mock.assert_called_once()
-        assert send_message_mock.call_args[1]["media"] == (request,)
+    assert only_request(make_request).body["attachments"] == [
+        {"type": "image", "payload": {"token": "photo_token"}},
+    ]
+    assert result.body.text == "sent"

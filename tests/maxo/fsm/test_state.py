@@ -7,9 +7,6 @@ class TestState:
     def test_empty_state(self) -> None:
         state = State()
 
-        assert state._state is None
-        assert state._group_name is None
-        assert state._group is None
         assert state.state is None
         assert str(state) == "<State ''>"
 

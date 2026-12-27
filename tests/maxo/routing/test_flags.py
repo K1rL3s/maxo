@@ -40,12 +40,13 @@ class TestExports:
 
 class TestFlagDecorator:
     def test_with_value(self, flag_decorator: FlagDecorator) -> None:
-        new_decorator = flag_decorator._with_value("value")
+        new_decorator = flag_decorator("value")
 
         assert new_decorator is not flag_decorator
         assert new_decorator.flag is not flag_decorator.flag
         assert new_decorator.flag.name == "test"
         assert new_decorator.flag.value == "value"
+        assert flag_decorator.flag.value is True
 
     @pytest.mark.parametrize("value", [True, False, 0])
     def test_value_and_kwargs_together_is_error(
