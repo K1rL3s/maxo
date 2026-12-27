@@ -39,8 +39,8 @@ body:
   - type: input
     attributes:
       label: Версия maxo
-      description: (`pip show maxo` внутри виртуального окружения)
-      placeholder: Например, 0.8.0 или 2.0.1b2
+      description: В окружении бота выполните `uv pip show maxo` или `pip show maxo`
+      placeholder: Скопируйте значение из строки Version
     validations:
       required: true
 

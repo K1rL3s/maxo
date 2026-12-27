@@ -1,8 +1,7 @@
-from inspect import isclass
 from typing import Any
 
 from maxo import Ctx
-from maxo.fsm.state import State, StatesGroup, any_state
+from maxo.fsm.state import State, StatesGroup, StatesGroupMeta, any_state
 from maxo.routing.filters import BaseFilter
 from maxo.routing.middlewares.fsm_context import RAW_STATE_KEY
 
@@ -27,7 +26,7 @@ class StateFilter(BaseFilter[Any]):
                 return True
             if isinstance(state, State) and raw_state == state:
                 return True
-            if isclass(state) and issubclass(state, StatesGroup) and raw_state in state:
+            if isinstance(state, StatesGroupMeta) and raw_state in state:
                 return True
 
         return False
