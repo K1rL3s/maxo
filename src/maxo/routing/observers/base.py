@@ -13,10 +13,10 @@ from typing import Any, TypeVar, cast
 from maxo.routing.ctx import Ctx
 from maxo.routing.filters.logic import combine_filters
 from maxo.routing.flags import HANDLER_KEY
-from maxo.routing.interfaces import Filter, Handler, Observer
+from maxo.routing.interfaces import Filter, Handler, NextMiddleware, Observer
 from maxo.routing.interfaces.observer import ObserverState
 from maxo.routing.middlewares.manager import MiddlewareManager, MiddlewareManagerFacade
-from maxo.routing.observers.state import EmptyObserverState
+from maxo.routing.observers.state import EmptyObserverState, StartedObserverState
 from maxo.routing.sentinels import UNHANDLED, SkipHandler
 from maxo.types.base import BaseUpdate
 
@@ -36,9 +36,8 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
     __slots__ = (
         "_filter",
         "_handlers",
-        "_inner_middleware",
+        "_inner_chains",
         "_middleware",
-        "_outer_middleware",
         "_state",
     )
 
@@ -47,6 +46,7 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
         self._filter = combine_filters()
         self._middleware = MiddlewareManagerFacade()
         self._state = EmptyObserverState()
+        self._inner_chains: dict[int, NextMiddleware[_UpdateT]] | None = None
 
     @property
     def state(self) -> ObserverState:
@@ -55,6 +55,18 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
     @state.setter
     def state(self, value: ObserverState) -> None:
         self._state = value
+        inner = self.middleware.inner
+        if (
+            self._handlers
+            and inner.middlewares
+            and isinstance(value, StartedObserverState)
+        ):
+            self._inner_chains = {
+                id(handler): inner.wrap_middlewares(handler)
+                for handler in self._handlers
+            }
+        else:
+            self._inner_chains = None
 
     @property
     def handlers(self) -> Sequence[_HandlerT]:
@@ -105,8 +117,11 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
         ctx: Ctx,
         handler: _HandlerT,
     ) -> _ReturnT_co:
-        chain_middlewares = self.middleware.inner.wrap_middlewares(handler)
-        return cast(_ReturnT_co, await chain_middlewares(ctx))
+        chain = self._inner_chains.get(id(handler)) if self._inner_chains else None
+        if chain is None:
+            inner = self.middleware.inner
+            chain = inner.wrap_middlewares(handler) if inner.middlewares else handler
+        return cast(_ReturnT_co, await chain(ctx))
 
 
 @contextmanager
