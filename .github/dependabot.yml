@@ -5,3 +5,21 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: master
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      lint-tools:
+        patterns: ["black", "mypy", "ruff", "codespell", "bandit", "slotscheck"]
+      test-tools:
+        patterns: ["pytest*", "nox*", "httpx*"]
+      docs:
+        patterns: ["sphinx*", "myst-parser", "shibuya", "docutils"]
+    ignore:
+      - dependency-name: "uv-build"
+    commit-message:
+      prefix: "chore(deps)"
