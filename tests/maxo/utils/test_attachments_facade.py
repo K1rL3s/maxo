@@ -19,7 +19,7 @@ from maxo.types import (
     VideoAttachmentRequest,
 )
 from maxo.utils.upload_media import BufferedInputFile
-from tests.conftest import message_data, response
+from tests.conftest import message_data, response, sent_requests
 
 UPLOAD_URL = "https://upload.example/file"
 
@@ -140,7 +140,7 @@ async def test_send_media_uploads_file_before_sending(
 
     sent = await message.send_media(BufferedInputFile.image(b"photo", "photo.jpg"))
 
-    endpoint, upload, send = [call.args[0] for call in make_request.await_args_list]
+    endpoint, upload, send = sent_requests(make_request)
     assert endpoint.url == "uploads"
     assert endpoint.query == {"type": "image"}
     assert upload.url == UPLOAD_URL
