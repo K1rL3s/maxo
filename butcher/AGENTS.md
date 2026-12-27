@@ -167,11 +167,12 @@ IR строится с двумя обязательными флагами (`sp
   тип, признак `omittable` и при необходимости директиву `type: ignore`.
   Для ссылки на другую схему используй `ref=...`, чтобы сохранить `nullable`
   поля. Параметр `annotation` заменяет тип целиком.
-- `DEPRECATED_METHODS` - сгенерированный метод, который MAX убрал, и текст
-  предупреждения: класс получает `@deprecated(..., stacklevel=2)`. Сайт
-  сообщает об удалении только прозой и вендорским полем `disable-notification`,
-  флага `deprecated` у операций нет ни в одной публикации. Ручной устаревший
-  метод помечается `ExtraExport(..., deprecated=True)`. Импорт устаревших
+- `DEPRECATED_METHODS` задаёт текст предупреждения для устаревших методов.
+  Класс получает `@deprecated(..., stacklevel=2)`. В обеих публикациях
+  у операций нет флага `deprecated`. Сверяй текст с описанием метода на сайте
+  и полем `disable-notification` в `max-swagger.json`. Например, MAX ограничил
+  работу `AddMembers`. Ручной устаревший метод помечай
+  `ExtraExport(..., deprecated=True)`. Импорт устаревших
   методов в `maxo/bot/methods/__init__.py` butcher пишет с
   `# type: ignore[deprecated]`.
 

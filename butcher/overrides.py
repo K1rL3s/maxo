@@ -113,7 +113,10 @@ METHOD_FIELD_DESCRIPTIONS: dict[tuple[str, str], str] = {
 }
 
 DEPRECATED_METHODS: dict[str, str] = {
-    "AddMembers": "MAX удалил POST /chats/{chatId}/members 30 сентября 2026",
+    "AddMembers": (
+        "С 9 сентября 2026 года MAX ограничил работу метода "
+        "POST /chats/{chatId}/members"
+    ),
 }
 
 

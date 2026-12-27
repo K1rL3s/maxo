@@ -41,7 +41,7 @@ class GetChats(MaxoMethod[ChatList]):
 
     Пример запроса:
     ```bash
-    curl -X GET "https://platform-api.max.ru/chats" \
+    curl -X GET "https://platform-api2.max.ru/chats" \
       -H "Authorization: {access_token}"
     ```
 

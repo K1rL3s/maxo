@@ -14,7 +14,7 @@ class DeleteChat(MaxoMethod[SimpleQueryResult]):
 
     #### Пример запроса:
     ```bash
-    curl -X DELETE "https://platform-api.max.ru/chats/{chatId}" \
+    curl -X DELETE "https://platform-api2.max.ru/chats/{chatId}" \
       -H "Authorization: {access_token}"
     ```
 
