@@ -193,7 +193,7 @@ fix = true
 line-length = 88
 indent-width = 4
 target-version = "py312"
-exclude = ["docs/conf.py"]
+namespace-packages = ["docs"]
 
 [tool.ruff.lint]
 select = [
