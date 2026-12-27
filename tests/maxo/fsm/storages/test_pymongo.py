@@ -1,4 +1,5 @@
 import sys
+from collections import UserDict
 from dataclasses import replace
 from importlib import import_module
 from unittest.mock import AsyncMock, MagicMock
@@ -50,7 +51,7 @@ async def test_pymongo_context_keeps_state_and_data_separate() -> None:
     assert await state.get_value("unknown", "fallback") == "fallback"
 
     await state.set_state(State("name", group_name="Form"))
-    data = {"_id": "dialog", "answers": ["A"]}
+    data = UserDict[str, object]({"_id": "dialog", "answers": ["A"]})
     await state.set_data(data)
     data.clear()
     saved = await state.get_data()
@@ -58,7 +59,8 @@ async def test_pymongo_context_keeps_state_and_data_separate() -> None:
     saved.clear()
     assert await state.get_value("_id") == "dialog"
     await state.set_data({"age": 20})
-    assert await state.get_data() == {"age": 20}
+    assert await state.update_data() == {"age": 20}
+    assert await state.get_state() == "Form:name"
 
     await state.set_state(None)
     assert await state.get_state() is None
@@ -67,6 +69,7 @@ async def test_pymongo_context_keeps_state_and_data_separate() -> None:
     await state.set_data({})
     assert await state.get_state() == "Form:age"
     assert await state.get_data() == {}
+    await state.set_data({"age": 20})
     await state.clear()
     assert collection.documents == {}
     await storage.close()

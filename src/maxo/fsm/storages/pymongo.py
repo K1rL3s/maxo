@@ -32,16 +32,8 @@ class PyMongoStorage(BaseStorage):
         self.key_builder = DefaultKeyBuilder() if key_builder is None else key_builder
 
     async def set_state(self, key: StorageKey, state: State | None = None) -> None:
-        query = {"_id": self.key_builder.build(key, StorageKeyType.STATE)}
         value = state.state if state is not None else None
-        if value is None:
-            await self.collection.delete_one(query)
-        else:
-            await self.collection.update_one(
-                query,
-                {"$set": {"state": value}},
-                upsert=True,
-            )
+        await self._write(key, StorageKeyType.STATE, value)
 
     async def get_state(self, key: StorageKey) -> str | None:
         query = {"_id": self.key_builder.build(key, StorageKeyType.STATE)}
@@ -49,15 +41,7 @@ class PyMongoStorage(BaseStorage):
         return None if document is None else document["state"]
 
     async def set_data(self, key: StorageKey, data: MutableMapping[str, Any]) -> None:
-        query = {"_id": self.key_builder.build(key, StorageKeyType.DATA)}
-        if not data:
-            await self.collection.delete_one(query)
-        else:
-            await self.collection.update_one(
-                query,
-                {"$set": {"data": dict(data)}},
-                upsert=True,
-            )
+        await self._write(key, StorageKeyType.DATA, dict(data) if data else None)
 
     async def get_data(self, key: StorageKey) -> MutableMapping[str, Any]:
         query = {"_id": self.key_builder.build(key, StorageKeyType.DATA)}
@@ -99,3 +83,16 @@ class PyMongoStorage(BaseStorage):
             **(connection_kwargs or {}),
         )
         return cls(client=client, **kwargs)
+
+    async def _write(
+        self,
+        key: StorageKey,
+        field: StorageKeyType,
+        value: str | dict[str, object] | None,
+    ) -> None:
+        query = {"_id": self.key_builder.build(key, field)}
+        if value is None:
+            await self.collection.delete_one(query)
+            return
+        update = {"$set": {field.value: value}}
+        await self.collection.update_one(query, update, upsert=True)
