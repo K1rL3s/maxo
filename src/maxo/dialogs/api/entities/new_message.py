@@ -26,7 +26,7 @@ class OldMessage(MaxoType):
     recipient: Recipient
     message_id: str
     sequence_id: int
-    text: str | None | UnknownText
+    text: str | UnknownText | None
     attachments: list[Attachments]
 
     @property
