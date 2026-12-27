@@ -38,7 +38,6 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
         "_handlers",
         "_inner_chains",
         "_middleware",
-        "_outer_middleware",
         "_state",
     )
 
@@ -57,7 +56,11 @@ class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):
     def state(self, value: ObserverState) -> None:
         self._state = value
         inner = self.middleware.inner
-        if isinstance(value, StartedObserverState) and inner.middlewares:
+        if (
+            self._handlers
+            and inner.middlewares
+            and isinstance(value, StartedObserverState)
+        ):
             self._inner_chains = {
                 id(handler): inner.wrap_middlewares(handler)
                 for handler in self._handlers

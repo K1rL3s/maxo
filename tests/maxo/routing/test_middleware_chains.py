@@ -1,13 +1,15 @@
 import asyncio
 from collections import defaultdict
+from unittest.mock import patch
 
 from maxo import BaseMiddleware, Ctx, Dispatcher, Router
 from maxo.routing.filters import AlwaysFalseFilter
 from maxo.routing.interfaces import NextMiddleware
+from maxo.routing.middlewares.manager import MiddlewareManager
 from maxo.routing.observers import UpdateObserver
 from maxo.routing.sentinels import SkipHandler
 from maxo.routing.signals import AfterStartup, BeforeShutdown, BeforeStartup
-from maxo.types import MessageRemoved
+from maxo.types import MessageEdited, MessageRemoved
 from tests.constants import NOW
 
 
@@ -71,11 +73,7 @@ async def test_frozen_chains_share_callbacks_between_concurrent_requests() -> No
 async def test_shutdown_allows_middleware_changes_before_restart() -> None:
     dp = Dispatcher(disable_fsm=True)
     observer = dp.message_removed
-
-    @observer()
-    async def handle(event: MessageRemoved) -> str:
-        return event.message_id
-
+    observer.handler(message_id)
     observer.middleware.outer(prefix("outer"))
     observer.middleware.inner(prefix("inner"))
     event = removed("handler")
@@ -156,3 +154,30 @@ def prefix(name: str) -> BaseMiddleware[MessageRemoved]:
         return f"{name} {await next(ctx)}"
 
     return middleware
+
+
+async def test_shared_observer_builds_each_chain_once() -> None:
+    dp = Dispatcher(disable_fsm=True)
+    observer = dp.message_removed
+    dp.observers[MessageEdited] = observer
+    observer.middleware.outer(prefix("outer"))
+    observer.middleware.inner(prefix("inner"))
+    observer.handler(message_id)
+
+    with patch.object(
+        MiddlewareManager,
+        "wrap_middlewares",
+        autospec=True,
+        side_effect=MiddlewareManager.wrap_middlewares,
+    ) as wrap:
+        await dp.feed_signal(BeforeStartup())
+        managers = [call.args[0] for call in wrap.call_args_list]
+        assert managers.count(observer.middleware.outer) == 1
+        assert managers.count(observer.middleware.inner) == 1
+        wrap.reset_mock()
+        assert await dp.feed_update(removed("a")) == "outer inner a"
+        wrap.assert_not_called()
+
+
+async def message_id(event: MessageRemoved) -> str:
+    return event.message_id

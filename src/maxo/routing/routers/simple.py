@@ -195,7 +195,8 @@ class Router(BaseRouter):
     ) -> None:
         self.state = StartedRouterState()
 
-        for observer in self.observers.values():
+        observers = {id(observer): observer for observer in self.observers.values()}
+        for observer in observers.values():
             observer.state = StartedObserverState()
 
             observer.middleware.inner.state = StartedMiddlewareManagerState()
