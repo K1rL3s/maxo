@@ -20,7 +20,8 @@ from sphinx.util.docutils import SphinxDirective
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT / "src"))
 
-pkg_meta = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"]
+with (_ROOT / "pyproject.toml").open("rb") as _pyproject:
+    pkg_meta = tomllib.load(_pyproject)["project"]
 project = str(pkg_meta["name"])
 
 copyright = "2026, Kirill Lesovoy"
@@ -86,14 +87,20 @@ ogp_enable_meta_description = True
 ogp_social_cards = {"enable": False}
 ogp_custom_meta_tags = [
     '<meta name="twitter:card" content="summary_large_image" />',
-    '<meta name="twitter:title" content="maxo - асинхронный Python-фреймворк '
-    'для ботов MAX (max.ru)" />',
-    '<meta name="twitter:description" content="Асинхронный Python-фреймворк для '
-    "ботов мессенджера MAX (max.ru): long-polling, вебхуки, FSM, диалоги, "
-    'фильтры, DI." />',
+    (
+        '<meta name="twitter:title" content="maxo - асинхронный Python-фреймворк '
+        'для ботов MAX (max.ru)" />'
+    ),
+    (
+        '<meta name="twitter:description" content="Асинхронный Python-фреймворк для '
+        "ботов мессенджера MAX (max.ru): long-polling, вебхуки, FSM, диалоги, "
+        'фильтры, DI." />'
+    ),
     f'<meta name="twitter:image" content="{ogp_image}" />',
-    '<meta name="google-site-verification" '
-    'content="gPFGk4DRJfpg-2xVsJl4y56gTzpLHRWQWBz6MtRRkkA" />',
+    (
+        '<meta name="google-site-verification" '
+        'content="gPFGk4DRJfpg-2xVsJl4y56gTzpLHRWQWBz6MtRRkkA" />'
+    ),
     '<meta name="yandex-verification" content="7b5f951cc2512f1f" />',
 ]
 
@@ -245,9 +252,11 @@ def _refresh_changelog_from_github(app: Sphinx | None = None) -> None:
 
     parts = [
         "# Changelog\n",
-        "История релизов автоматически собирается из "
-        "[GitHub Releases](https://github.com/K1rL3s/maxo/releases) "
-        "при каждой сборке документации.\n",
+        (
+            "История релизов автоматически собирается из "
+            "[GitHub Releases](https://github.com/K1rL3s/maxo/releases) "
+            "при каждой сборке документации.\n"
+        ),
     ]
     for r in releases:
         if not isinstance(r, dict) or r.get("draft"):
