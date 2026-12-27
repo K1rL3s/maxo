@@ -7,7 +7,7 @@ Methods
 
 .. warning::
 
-   ``AddMembers``, ``DeleteChat``, ``GetChatByLink``, ``GetChats`` и ``EditBotInfo``
+   ``DeleteChat``, ``GetChatByLink``, ``GetChats`` и ``EditBotInfo``
    оставлены для совместимости. MAX больше не поддерживает эти вызовы.
    Для установки команд используйте ``EditMyCommands`` (``bot.edit_my_commands``).
 
