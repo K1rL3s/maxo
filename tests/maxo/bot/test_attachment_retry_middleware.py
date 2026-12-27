@@ -1,28 +1,33 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+import asyncio
+from collections.abc import AsyncIterator
+from time import monotonic
+from unittest.mock import AsyncMock
 
 import pytest
+from unihttp.http import HTTPRequest, HTTPResponse
 
-from maxo.backoff import BackoffConfig
-from maxo.bot.middlewares import (
-    AttachmentNotReadyRetryMiddleware,
-    is_attachment_not_ready,
-)
-from maxo.bot.middlewares.attachment_retry import NOT_READY_CODE
+from maxo import Bot
+from maxo.bot import UploadConfig
+from maxo.bot.middlewares import is_attachment_not_ready
 from maxo.errors.api import (
+    MaxBotApiError,
     MaxBotBadRequestError,
     MaxBotForbiddenError,
     MaxBotTooManyRequestsError,
     raise_api_error,
 )
+from tests.conftest import message_data, response
+from tests.factories import make_bot
+from tests.maxo.conftest import RETRY_BACKOFF, assert_retry_delays
 
-FAST_BACKOFF = BackoffConfig(min_delay=0.0, max_delay=0.01, factor=2.0, jitter=0.0)
+NOT_READY_CODE = "attachment.not.ready"
 
 
 def not_ready_error() -> MaxBotBadRequestError:
     return MaxBotBadRequestError(
         NOT_READY_CODE,
         "",
-        "Key: errors.process.attachment.file.not.processed",
+        "cannot process attachment",
     )
 
 
@@ -59,98 +64,76 @@ def test_is_attachment_not_ready_false_for_other() -> None:
     assert is_attachment_not_ready(other_bad_request()) is False
 
 
-async def test_returns_result_without_retry_on_success() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=10,
-        backoff_config=FAST_BACKOFF,
+@pytest.fixture
+async def retry_bot(make_request: AsyncMock) -> AsyncIterator[Bot]:
+    bot = make_bot(
+        upload_config=UploadConfig(
+            not_ready_max_retries=3,
+            not_ready_backoff=RETRY_BACKOFF,
+        ),
     )
-    sentinel = MagicMock()
-    next_handler = AsyncMock(return_value=sentinel)
-
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        result = await middleware.handle(MagicMock(), next_handler)
-
-    assert result is sentinel
-    next_handler.assert_awaited_once()
-    sleep_mock.assert_not_awaited()
+    try:
+        yield bot
+    finally:
+        await bot.close()
 
 
-async def test_retries_until_ready() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=10,
-        backoff_config=FAST_BACKOFF,
-    )
-    sentinel = MagicMock()
-    next_handler = AsyncMock(
-        side_effect=[not_ready_error(), not_ready_error(), sentinel],
-    )
+@pytest.mark.parametrize("failures", [0, 2])
+async def test_sends_until_ready(
+    retry_bot: Bot,
+    make_request: AsyncMock,
+    failures: int,
+) -> None:
+    attempts: list[float] = []
 
-    with patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock:
-        result = await middleware.handle(MagicMock(), next_handler)
+    async def send(request: HTTPRequest) -> HTTPResponse[object]:
+        attempts.append(monotonic())
+        assert request.url == "messages"
+        assert request.body["text"] == "hello"
+        if len(attempts) <= failures:
+            return response({"error_code": NOT_READY_CODE}, 400)
+        return response({"message": message_data("sent")})
 
-    assert result is sentinel
-    assert next_handler.await_count == 3
-    assert sleep_mock.await_count == 2
+    make_request.side_effect = send
+    async with asyncio.timeout(2):
+        result = await retry_bot.send_message(chat_id=100, text="hello")
 
-
-async def test_reraises_non_not_ready_bad_request_without_retry() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=10,
-        backoff_config=FAST_BACKOFF,
-    )
-    next_handler = AsyncMock(side_effect=other_bad_request())
-
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock,
-        pytest.raises(MaxBotBadRequestError, match=r"proto\.payload"),
-    ):
-        await middleware.handle(MagicMock(), next_handler)
-
-    next_handler.assert_awaited_once()
-    sleep_mock.assert_not_awaited()
+    assert result.message.body.text == "sent"
+    assert len(attempts) == failures + 1
+    if failures:
+        assert_retry_delays(attempts)
 
 
-async def test_reraises_other_api_errors_without_retry() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=10,
-        backoff_config=FAST_BACKOFF,
-    )
-    next_handler = AsyncMock(side_effect=MaxBotForbiddenError("", "", ""))
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (400, MaxBotBadRequestError),
+        (403, MaxBotForbiddenError),
+        (429, MaxBotTooManyRequestsError),
+    ],
+)
+async def test_does_not_retry_other_errors(
+    retry_bot: Bot,
+    make_request: AsyncMock,
+    status: int,
+    error: type[MaxBotApiError],
+) -> None:
+    make_request.return_value = response({"error_code": "proto.payload"}, status)
 
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock),
-        pytest.raises(MaxBotForbiddenError),
-    ):
-        await middleware.handle(MagicMock(), next_handler)
+    with pytest.raises(error, match=r"proto\.payload"):
+        await retry_bot.send_message(chat_id=100, text="hello")
 
-    next_handler.assert_awaited_once()
-
-
-async def test_does_not_retry_too_many_requests() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=10,
-        backoff_config=FAST_BACKOFF,
-    )
-    next_handler = AsyncMock(side_effect=MaxBotTooManyRequestsError("", "", ""))
-
-    with pytest.raises(MaxBotTooManyRequestsError):
-        await middleware.handle(MagicMock(), next_handler)
-
-    next_handler.assert_awaited_once()
+    make_request.assert_awaited_once()
 
 
-async def test_raises_after_exhausting_retries() -> None:
-    middleware = AttachmentNotReadyRetryMiddleware(
-        max_retries=3,
-        backoff_config=FAST_BACKOFF,
-    )
-    next_handler = AsyncMock(side_effect=not_ready_error())
+async def test_raises_after_exhausting_retries(
+    retry_bot: Bot,
+    make_request: AsyncMock,
+) -> None:
+    make_request.side_effect = [response({"error_code": NOT_READY_CODE}, 400)] * 4
 
-    with (
-        patch("asyncio.sleep", new_callable=AsyncMock) as sleep_mock,
-        pytest.raises(MaxBotBadRequestError, match=NOT_READY_CODE),
-    ):
-        await middleware.handle(MagicMock(), next_handler)
+    async with asyncio.timeout(2):
+        with pytest.raises(MaxBotBadRequestError, match=NOT_READY_CODE):
+            await retry_bot.send_message(chat_id=100, text="hello")
 
-    assert next_handler.await_count == 4
-    assert sleep_mock.await_count == 3
+    assert make_request.await_count == 4

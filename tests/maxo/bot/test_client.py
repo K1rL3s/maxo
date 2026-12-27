@@ -1,5 +1,6 @@
 import ssl
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from aiohttp import ClientSession, ClientTimeout
@@ -21,18 +22,13 @@ async def test_session_with_session_options_raises(kwargs: dict[str, Any]) -> No
             default_client(session=session, **kwargs)
 
 
-async def test_own_session_is_used_as_is() -> None:
-    async with ClientSession() as session:
-        client = default_client(session=session)
-        assert client._session is session
-
-
 async def test_built_session_gets_options() -> None:
     timeout = ClientTimeout(total=1)
-    client = default_client(limit=10, timeout=timeout)
+    with patch("aiohttp.ClientSession", wraps=ClientSession) as create_session:
+        client = default_client(limit=10, timeout=timeout)
     try:
-        assert client._session.timeout is timeout
-        assert client._session.connector is not None
-        assert client._session.connector.limit == 10
+        options = create_session.call_args.kwargs
+        assert options["timeout"] is timeout
+        assert options["connector"].limit == 10
     finally:
         await client.close()

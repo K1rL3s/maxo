@@ -4,44 +4,44 @@ from unittest.mock import AsyncMock
 import pytest
 
 from maxo import Bot
+from tests.conftest import bot_info_response
 
 
 async def test_aenter_closes_client_when_me_fails(
-    monkeypatch: pytest.MonkeyPatch,
+    api_bot: Bot,
+    make_request: AsyncMock,
 ) -> None:
-    client = AsyncMock()
-    monkeypatch.setattr("maxo.bot.bot.default_client", lambda: client)
-    bot = Bot("token")
-    client.call_method.side_effect = RuntimeError("bad token")
+    client = api_bot.client
+    make_request.side_effect = RuntimeError("bad token")
 
     with pytest.raises(RuntimeError, match="bad token"):
-        await bot.__aenter__()
+        async with api_bot:
+            pytest.fail("The body must not run when initialization fails")
 
-    client.close.assert_awaited_once()
+    assert api_bot.client is not client
 
 
 @pytest.mark.parametrize("auto_close", [True, False])
 @pytest.mark.parametrize("fail_in", [None, "me", "body"])
 async def test_context_closes_when_requested(
-    monkeypatch: pytest.MonkeyPatch,
+    api_bot: Bot,
+    make_request: AsyncMock,
     auto_close: bool,
     fail_in: str | None,
 ) -> None:
-    client = AsyncMock()
-    monkeypatch.setattr("maxo.bot.bot.default_client", lambda: client)
-    bot = Bot("token")
+    client = api_bot.client
     if fail_in == "me":
-        client.call_method.side_effect = RuntimeError("me")
+        make_request.side_effect = RuntimeError("me")
     else:
-        monkeypatch.setattr(bot, "me", AsyncMock())
+        make_request.return_value = bot_info_response()
 
     expected = pytest.raises(RuntimeError, match=fail_in) if fail_in else nullcontext()
     with expected:
-        async with bot.context(auto_close=auto_close) as entered:
-            assert entered is bot
-            assert bot.client is client
-            client.close.assert_not_awaited()
+        async with api_bot.context(auto_close=auto_close) as entered:
+            assert entered is api_bot
+            assert api_bot.client is client
+            make_request.assert_awaited_once()
             if fail_in == "body":
                 raise RuntimeError("body")
 
-    assert client.close.await_count == int(auto_close)
+    assert (api_bot.client is not client) == auto_close

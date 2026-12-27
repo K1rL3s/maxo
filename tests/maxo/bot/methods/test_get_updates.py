@@ -1,59 +1,28 @@
-from unittest.mock import MagicMock, patch
-
-from adaptix.load_error import LoadError
-from unihttp.http import HTTPResponse
+import pytest
 
 from maxo.bot.methods import GetUpdates
-from maxo.types import Message, MessageCreated
-from maxo.types.update_list import UpdateList
-from tests.constants import NOW
+from maxo.serialization import get_retort
+from maxo.types import MessageCreated
+from tests.conftest import response
+from tests.maxo.conftest import update_data
 
 
-def test_make_response_skips_malformed_update() -> None:
-    get_updates = GetUpdates()
-
-    raw_response = {
-        "marker": 123,
-        "updates": [
-            {
-                "update_type": "message_created",
-                "update": {"message": {"body": {"mid": "1"}}, "timestamp": 123},
-            },  # Valid
-            {"update_type": "invalid_update", "update": {}},  # Malformed
-        ],
-    }
-    mock_response = MagicMock(spec=HTTPResponse)
-    mock_response.data = raw_response
-    mock_response.status = 200
-
-    mock_loader = MagicMock()
-    mock_message = MagicMock(spec=Message)
-    valid_update = MessageCreated(message=mock_message, timestamp=NOW)
-    mock_loader.load.side_effect = [
-        valid_update,
-        LoadError("Item level error"),
+def test_make_response_skips_malformed_update(caplog: pytest.LogCaptureFixture) -> None:
+    updates = [
+        update_data("first"),
+        {"update_type": "invalid_update"},
+        update_data("last"),
     ]
 
-    with (
-        patch(
-            "maxo.bot.methods.base.MaxoMethod.make_response",
-            side_effect=LoadError("Top level error"),
-        ),
-        patch(
-            "maxo.bot.methods.subscriptions.get_updates.loggers.methods",
-        ) as mock_logger,
-    ):
-        result = get_updates.make_response(mock_response, mock_loader)
+    result = GetUpdates().make_response(
+        response({"marker": 123, "updates": updates}),
+        get_retort(),
+    )
 
-        assert isinstance(result, UpdateList)
-        assert result.marker == 123
-        assert len(result.updates) == 1
-        assert result.updates[0] == valid_update
-
-        mock_logger.warning.assert_called_once_with(
-            "Пропуск незагружаемого апдейта. Сообщите об этой ошибке в "
-            "https://github.com/K1rL3s/maxo/issues. Тело апдейта: %s",
-            {"update_type": "invalid_update", "update": {}},
-            exc_info=True,
-        )
-        assert mock_loader.load.call_count == 2
+    assert result.marker == 123
+    first, last = result.updates
+    assert isinstance(first, MessageCreated)
+    assert isinstance(last, MessageCreated)
+    assert [first.message.body.text, last.message.body.text] == ["first", "last"]
+    assert "Пропуск" in caplog.text
+    assert "invalid_update" in caplog.text

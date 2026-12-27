@@ -1,694 +1,434 @@
 import asyncio
-from asyncio import CancelledError
-from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Any, cast
-from unittest.mock import ANY, DEFAULT, AsyncMock, MagicMock, call, patch
+import logging
+from time import monotonic, time
+from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
 
 import pytest
 from adaptix.load_error import LoadError
+from unihttp.http import HTTPRequest, HTTPResponse
 
-from maxo.backoff import BackoffConfig
-from maxo.bot.bot import Bot
-from maxo.bot.methods import GetMyInfo, GetUpdates
+from maxo import Bot, Dispatcher
 from maxo.errors import UnsubscribeError
-from maxo.omit import Omitted
-from maxo.routing.dispatcher import Dispatcher
-from maxo.routing.events import MaxoUpdate
+from maxo.omit import Omittable, Omitted
+from maxo.routing import MaxoUpdate
 from maxo.transport.long_polling import LongPolling
-from maxo.types import (
-    BotInfo,
-    ClearSubscriptionsResult,
-    GetSubscriptionsResult,
-    MaxoType,
-    Subscription,
-    UpdateList,
+from maxo.types import MessageCreated
+from tests.conftest import FAST_BACKOFF, bot_info_response, response
+from tests.factories import make_bot
+from tests.maxo.conftest import (
+    RETRY_BACKOFF,
+    assert_retry_delays,
+    subscriptions_response,
+    update_data,
 )
-from maxo.types.updates import Updates
-from tests.factories import make_bot, make_bot_info
+
+if TYPE_CHECKING:
+    from unihttp.clients.base import BaseAsyncClient
+
+URL = "https://example.test/webhook"
 
 
-@dataclass
-class MockUpdate(MaxoType):
-    timestamp: int = field(default=0)
+def serve(
+    make_request: AsyncMock,
+    *responses: HTTPResponse[object] | Exception,
+    delivered: asyncio.Event | None = None,
+    attempts: list[float] | None = None,
+) -> list[HTTPRequest]:
+    requests: list[HTTPRequest] = []
+    remaining = iter(responses)
 
+    async def send(request: HTTPRequest) -> HTTPResponse[object]:
+        requests.append(request)
+        if attempts is not None and request.url == "updates":
+            attempts.append(monotonic())
+        item = next(remaining, None)
+        if item is None:
+            if request.url != "updates":
+                pytest.fail(f"Unexpected request to {request.url}")
+            if delivered is not None:
+                await delivered.wait()
+            raise KeyboardInterrupt
+        if isinstance(item, Exception):
+            raise item
+        return item
 
-@pytest.fixture
-def mock_client() -> AsyncMock:
-    client = AsyncMock()
-    # `bot.me()` may fetch the info: answer it with a real `BotInfo`
-    client.call_method.side_effect = lambda method, **_: (
-        make_bot_info() if isinstance(method, GetMyInfo) else DEFAULT
-    )
-    return client
-
-
-@pytest.fixture
-def mock_bot(mock_client: AsyncMock) -> Bot:
-    bot = make_bot(client=mock_client)
-    bot._info = make_bot_info()
-    return bot
-
-
-@pytest.fixture
-def mock_feed_max_update() -> AsyncMock:
-    return AsyncMock()
-
-
-@pytest.fixture
-def mock_dispatcher(mock_feed_max_update: AsyncMock) -> Dispatcher:
-    dispatcher = Dispatcher()
-    dispatcher.feed_max_update = mock_feed_max_update  # type: ignore[method-assign]
-
-    @dispatcher.message_created()
-    async def _handler(update: Any) -> None: ...
-
-    return dispatcher
+    make_request.side_effect = send
+    return requests
 
 
 @pytest.fixture
-def long_polling(mock_dispatcher: Dispatcher) -> LongPolling:
-    return LongPolling(dispatcher=mock_dispatcher)
+def dispatcher() -> Dispatcher:
+    dp = Dispatcher()
 
+    @dp.message_created()
+    async def handler(update: MessageCreated) -> None: ...
 
-async def anext_coro(generator: AsyncIterator[Any]) -> Any:
-    return await anext(generator)
-
-
-async def run_generator_once(generator: AsyncIterator[Any]) -> None:
-    task = asyncio.create_task(anext_coro(generator))
-    await asyncio.sleep(0.1)
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-
-
-async def test_handles_load_error_and_skips_update(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-) -> None:
-    initial_marker = 10
-    mock_client.call_method.side_effect = [
-        LoadError("Test LoadError"),
-        UpdateList(
-            updates=cast(list[Updates], [MockUpdate(timestamp=100)]),
-            marker=initial_marker + 2,
-        ),
-        CancelledError,
-    ]
-
-    with (
-        patch("maxo.transport.long_polling.loggers.dispatcher") as mock_logger,
-        patch("maxo.backoff.Backoff.next") as mock_backoff_next,
-        patch(
-            "maxo.backoff.Backoff.sleep",
-            new_callable=AsyncMock,
-        ) as mock_backoff_sleep,
-    ):
-        updates_generator = long_polling._get_updates(
-            bot=mock_bot,
-            marker=initial_marker,
-        )
-
-        first_yielded_update = await updates_generator.__anext__()
-
-        mock_logger.exception.assert_called_once_with(
-            "Ошибка загрузки апдейта в модель. "
-            "Сообщите об этой ошибке в https://github.com/K1rL3s/maxo/issues",
-        )
-        assert mock_client.call_method.call_count == 2
-        mock_client.call_method.assert_has_calls(
-            [
-                call(
-                    GetUpdates(
-                        limit=100,
-                        marker=initial_marker,
-                        timeout=30,
-                        types=Omitted(),
-                    ),
-                    middleware=ANY,
-                ),
-                call(
-                    GetUpdates(
-                        limit=100,
-                        marker=initial_marker + 1,
-                        timeout=30,
-                        types=Omitted(),
-                    ),
-                    middleware=ANY,
-                ),
-            ],
-        )
-
-        assert isinstance(first_yielded_update, MaxoUpdate)
-        assert isinstance(first_yielded_update.update, MockUpdate)
-        assert first_yielded_update.update.timestamp == 100
-        assert first_yielded_update.marker == initial_marker + 2
-
-        mock_backoff_next.assert_not_called()
-        mock_backoff_sleep.assert_not_called()
-
-        with pytest.raises(CancelledError):
-            await updates_generator.__anext__()
-
-
-async def test_handles_load_error_with_no_marker(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-) -> None:
-    mock_client.call_method.side_effect = [
-        LoadError("Test LoadError"),
-        CancelledError,
-    ]
-
-    with (
-        patch("maxo.transport.long_polling.loggers.dispatcher") as mock_logger,
-        patch("maxo.backoff.Backoff.next") as mock_backoff_next,
-        patch(
-            "maxo.backoff.Backoff.sleep",
-            new_callable=AsyncMock,
-        ) as mock_backoff_sleep,
-    ):
-        updates_generator = long_polling._get_updates(bot=mock_bot, marker=None)
-
-        with pytest.raises(CancelledError):
-            await updates_generator.__anext__()
-
-        mock_logger.exception.assert_called_once_with(
-            "Ошибка загрузки апдейта в модель. "
-            "Сообщите об этой ошибке в https://github.com/K1rL3s/maxo/issues",
-        )
-        assert mock_client.call_method.call_count == 2
-        mock_backoff_next.assert_called_once()
-        mock_backoff_sleep.assert_called_once()
-
-
-async def test_handles_general_exception(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-    mock_client: AsyncMock,
-    mock_feed_max_update: AsyncMock,
-) -> None:
-    mock_client.call_method.side_effect = ValueError(
-        "Test ValueError",
-    )
-
-    with patch("maxo.transport.long_polling.loggers.dispatcher") as mock_logger:
-        updates_generator = long_polling._get_updates(bot=mock_bot)
-
-        await run_generator_once(updates_generator)
-
-        mock_logger.exception.assert_called_once_with(
-            "Failed to fetch updates - %s: %s",
-            "ValueError",
-            ANY,
-        )
-        mock_client.call_method.assert_called_once()
-        mock_feed_max_update.assert_not_called()
-
-
-async def empty_updates(**_kwargs: Any) -> AsyncIterator[Any]:
-    nothing: tuple[Any, ...] = ()
-    for update in nothing:
-        yield update
+    return dp
 
 
 @pytest.mark.parametrize(
-    "types",
-    [Omitted(), []],
-    ids=["omitted", "empty-list"],
+    ("error", "markers", "logged"),
+    [
+        (LoadError("bad update"), [10, 11, 12], "Ошибка загрузки"),
+        (LoadError("bad update"), [None, None, None], "Ошибка загрузки"),
+        (ValueError("temporary"), [10, 10, 10], "Failed to fetch updates - ValueError"),
+    ],
 )
-async def test_start_collects_used_updates_when_types_not_given(
-    mock_bot: Bot,
-    types: Any,
+async def test_polling_recovers_after_failure(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    markers: list[int | None],
+    logged: str,
 ) -> None:
-    # Пустой список, как и Omitted(), означает "посчитать по роутерам",
-    # иначе бот молча перестаёт получать апдейты
-    dispatcher = Dispatcher()
+    caplog.set_level(logging.INFO)
+    dp = Dispatcher()
+    delivered = asyncio.Event()
+    messages: list[MaxoUpdate[MessageCreated]] = []
+    attempts: list[float] = []
 
-    @dispatcher.message_created()
-    async def _handler(update: Any) -> None: ...
+    @dp.update()
+    async def handler(update: MaxoUpdate[MessageCreated]) -> None:
+        messages.append(update)
+        delivered.set()
 
-    long_polling = LongPolling(dispatcher=dispatcher)
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(),
+        error,
+        error,
+        response({"marker": 42, "updates": [update_data("recovered")]}),
+        delivered=delivered,
+        attempts=attempts,
+    )
 
-    with patch.object(long_polling, "_get_updates", side_effect=empty_updates) as spy:
-        await long_polling.start(mock_bot, types=types, auto_close_bot=False)
-
-    assert spy.call_args.kwargs["types"] == ["message_created"]
-
-
-async def test_start_respects_explicit_types(mock_bot: Bot) -> None:
-    dispatcher = Dispatcher()
-
-    @dispatcher.message_created()
-    async def _handler(update: Any) -> None: ...
-
-    long_polling = LongPolling(dispatcher=dispatcher)
-
-    with patch.object(long_polling, "_get_updates", side_effect=empty_updates) as spy:
-        await long_polling.start(
-            mock_bot,
-            types=["bot_started"],
-            auto_close_bot=False,
+    async with asyncio.timeout(2):
+        await dp.start_polling(
+            api_bot,
+            backoff_config=RETRY_BACKOFF,
+            marker=markers[0],
+            types=["message_created"],
         )
 
-    assert spy.call_args.kwargs["types"] == ["bot_started"]
+    queries = [req.query for req in requests if req.url == "updates"]
+    assert [query.get("marker") for query in queries] == [*markers, 42]
+    if markers[0] is None:
+        assert all("marker" not in query for query in queries[:-1])
+    (received,) = messages
+    assert received.marker == 42
+    assert received.update.timestamp.timestamp() == 1
+    assert received.update.message.body.text == "recovered"
+    assert logged in caplog.text
+    if markers[1] == markers[0]:
+        assert_retry_delays(attempts[:3])
+        assert "Connection established" in caplog.text
+    else:
+        assert "Sleep for" not in caplog.text
 
 
-async def test_start_feeds_updates_to_dispatcher(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-    mock_feed_max_update: AsyncMock,
+@pytest.mark.parametrize(
+    ("types", "expected"),
+    [
+        (Omitted(), "message_created"),
+        ([], "message_created"),
+        (["bot_started", "message_callback"], "bot_started,message_callback"),
+    ],
+)
+async def test_start_selects_update_types(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    dispatcher: Dispatcher,
+    types: Omittable[list[str]],
+    expected: str,
 ) -> None:
-    update = MaxoUpdate(update=cast(Updates, MockUpdate(timestamp=1)), marker=1)
+    requests = serve(make_request, bot_info_response(), subscriptions_response())
 
-    async def single_update(**_kwargs: Any) -> AsyncIterator[MaxoUpdate[Any]]:
-        yield update
+    async with asyncio.timeout(2):
+        await LongPolling(dispatcher).start(api_bot, types=types)
 
-    with patch.object(long_polling, "_get_updates", side_effect=single_update):
-        await long_polling.start(mock_bot, auto_close_bot=False)
-
-    mock_feed_max_update.assert_awaited_once_with(update, mock_bot)
+    assert requests[-1].url == "updates"
+    assert requests[-1].query == {"timeout": 30, "limit": 100, "types": expected}
 
 
 @pytest.mark.parametrize("auto_close_bot", [True, False])
-async def test_start_closes_bot_only_with_auto_close(
-    long_polling: LongPolling,
-    mock_bot: Bot,
+async def test_start_keeps_bot_open_through_shutdown(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    dispatcher: Dispatcher,
     auto_close_bot: bool,
 ) -> None:
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(Bot, "close", new=AsyncMock()) as close,
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=auto_close_bot)
+    client = api_bot.client
+    requests = serve(make_request, bot_info_response(), subscriptions_response())
+    signals: list[str] = []
 
-    assert close.await_count == int(auto_close_bot)
+    @dispatcher.before_startup()
+    async def before_startup() -> None:
+        assert not requests
+        signals.append("before_startup")
+
+    @dispatcher.after_startup()
+    async def after_startup() -> None:
+        assert [req.url for req in requests] == ["me", "subscriptions"]
+        signals.append("after_startup")
+
+    @dispatcher.before_shutdown()
+    async def before_shutdown() -> None:
+        signals.append("before_shutdown")
+
+    @dispatcher.after_shutdown()
+    async def after_shutdown(bot: Bot) -> None:
+        assert bot is api_bot
+        assert bot.client is client
+        signals.append("after_shutdown")
+
+    async with asyncio.timeout(2):
+        await LongPolling(dispatcher).start(api_bot, auto_close_bot=auto_close_bot)
+
+    assert signals == [
+        "before_startup",
+        "after_startup",
+        "before_shutdown",
+        "after_shutdown",
+    ]
+    assert (api_bot.client is not client) == auto_close_bot
 
 
-async def test_start_closes_bot_after_after_shutdown(
-    long_polling: LongPolling,
-    mock_dispatcher: Dispatcher,
-    mock_bot: Bot,
+async def test_start_polling_passes_options_and_workflow_data(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    events: list[object] = []
+    caplog.set_level(logging.INFO)
+    dp = Dispatcher()
+    client = api_bot.client
+    delivered = asyncio.Event()
+    messages: list[tuple[str | None, str]] = []
 
-    @mock_dispatcher.after_shutdown()
-    async def _after_shutdown(bot: Bot) -> None:
-        events.append(bot)
+    @dp.message_created()
+    async def handler(update: MessageCreated, extra: str) -> None:
+        messages.append((update.message.body.text, extra))
+        delivered.set()
 
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(
-            Bot,
-            "close",
-            new=AsyncMock(side_effect=lambda: events.append("close")),
-        ),
-    ):
-        await long_polling.start(mock_bot)
-
-    assert events == [mock_bot, "close"]
-
-
-async def test_start_closes_bot_when_startup_fails(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-) -> None:
-    with (
-        patch.object(Bot, "me", new=AsyncMock(side_effect=RuntimeError)),
-        patch.object(Bot, "close", new=AsyncMock()) as close,
-        pytest.raises(RuntimeError),
-    ):
-        await long_polling.start(mock_bot)
-
-    close.assert_awaited_once()
-
-
-async def test_start_polling_delegates_to_long_polling(mock_bot: Bot) -> None:
-    dispatcher = Dispatcher()
-    backoff_config = BackoffConfig(
-        min_delay=0.1,
-        max_delay=1.0,
-        factor=2.0,
-        jitter=0.1,
+    updates = [
+        update_data("pending"),
+        update_data("fresh", timestamp=int((time() + 60) * 1000)),
+    ]
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(URL),
+        response({"success": True}),
+        response({"marker": 42, "updates": updates}),
+        delivered=delivered,
     )
 
-    with (
-        patch.object(LongPolling, "__init__", return_value=None) as init,
-        patch.object(LongPolling, "start", new_callable=AsyncMock) as start,
-    ):
-        await dispatcher.start_polling(
-            mock_bot,
+    @dp.after_startup()
+    async def verify_cleanup() -> None:
+        assert requests[-1].method == "delete"
+        assert requests[-1].query == {"url": URL}
+
+    async with asyncio.timeout(2):
+        await dp.start_polling(
+            api_bot,
             timeout=5,
             limit=10,
-            types=["message_created"],
+            types=["message_created", "bot_started"],
             auto_close_bot=False,
             drop_pending_updates=True,
             clear_subscriptions=True,
-            backoff_config=backoff_config,
+            backoff_config=FAST_BACKOFF,
             extra="context",
         )
 
-    init.assert_called_once_with(dispatcher, backoff_config=backoff_config)
-    start.assert_awaited_once_with(
-        bot=mock_bot,
-        timeout=5,
-        limit=10,
-        marker=Omitted(),
-        types=["message_created"],
-        auto_close_bot=False,
-        drop_pending_updates=True,
-        clear_subscriptions=True,
-        extra="context",
-    )
+    assert [(req.method, req.url) for req in requests] == [
+        ("get", "me"),
+        ("get", "subscriptions"),
+        ("delete", "subscriptions"),
+        ("get", "updates"),
+        ("get", "updates"),
+    ]
+    assert requests[2].query == {"url": URL}
+    assert requests[3].query == {
+        "timeout": 5,
+        "limit": 10,
+        "types": "message_created,bot_started",
+    }
+    assert requests[4].query["marker"] == 42
+    assert messages == [("fresh", "context")]
+    assert "Удалено WebHook-подписок" in caplog.text
+    assert URL in caplog.text
+    assert not [
+        record for record in caplog.records if record.levelno >= logging.WARNING
+    ]
+    assert api_bot.client is client
 
 
-async def test_start_polling_omits_types_by_default(mock_bot: Bot) -> None:
-    dispatcher = Dispatcher()
-
-    with patch.object(LongPolling, "start", new_callable=AsyncMock) as start:
-        await dispatcher.start_polling(mock_bot)
-
-    assert start.await_args is not None
-    assert start.await_args.kwargs["types"] == Omitted()
-    assert start.await_args.kwargs["clear_subscriptions"] is False
-
-
-def test_run_polling_runs_start_polling(mock_bot: Bot) -> None:
-    dispatcher = Dispatcher()
-    backoff_config = BackoffConfig(
-        min_delay=0.1,
-        max_delay=1.0,
-        factor=2.0,
-        jitter=0.1,
-    )
-
-    with (
-        patch.object(LongPolling, "__init__", return_value=None) as init,
-        patch.object(LongPolling, "start", new_callable=AsyncMock) as start,
-    ):
-        dispatcher.run_polling(
-            mock_bot,
-            timeout=7,
-            auto_close_bot=False,
-            clear_subscriptions=True,
-            backoff_config=backoff_config,
-        )
-
-    init.assert_called_once_with(dispatcher, backoff_config=backoff_config)
-    start.assert_awaited_once()
-    assert start.await_args is not None
-    assert start.await_args.kwargs["timeout"] == 7
-    assert start.await_args.kwargs["auto_close_bot"] is False
-    assert start.await_args.kwargs["clear_subscriptions"] is True
-
-
-async def test_start_omits_types_when_there_are_no_update_handlers(
-    mock_bot: Bot,
+@pytest.mark.parametrize("use_dispatcher", [True, False])
+def test_run_clears_subscriptions(
+    make_request: AsyncMock,
+    use_dispatcher: bool,
 ) -> None:
-    long_polling = LongPolling(dispatcher=Dispatcher())
-    no_subscriptions = GetSubscriptionsResult(subscriptions=[])
-
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates) as spy,
-        patch.object(
-            mock_bot,
-            "get_subscriptions",
-            AsyncMock(return_value=no_subscriptions),
-        ),
-        patch("maxo.transport.long_polling.loggers.long_polling") as logger,
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=False)
-
-    assert spy.call_args.kwargs["types"] == Omitted()
-    # Only the no-handlers warning: subscriptions are empty
-    logger.warning.assert_called_once_with(
-        "Не найдено ни одного обработчика обновлений, "
-        "Long Polling будет получать обновления всех типов",
+    dp = Dispatcher()
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(URL),
+        response({"success": True}),
     )
 
+    bot = make_bot()
+    clients: list[BaseAsyncClient] = []
 
-# Ported from upstream master: WebHook subscriptions on start
+    @dp.after_shutdown()
+    async def remember_client() -> None:
+        clients.append(bot.client)
+
+    async def check_and_close() -> None:
+        try:
+            assert clients == [bot.client]
+        finally:
+            await bot.close()
+
+    run = dp.run_polling if use_dispatcher else LongPolling(dp).run
+    run(bot, timeout=7, clear_subscriptions=True, auto_close_bot=False)
+    asyncio.run(check_and_close())
+
+    assert [(req.method, req.url) for req in requests] == [
+        ("get", "me"),
+        ("get", "subscriptions"),
+        ("delete", "subscriptions"),
+        ("get", "updates"),
+    ]
+    assert requests[2].query == {"url": URL}
+    assert requests[3].query == {"timeout": 7, "limit": 100}
 
 
-def test_run_passes_clear_subscriptions_to_start(mock_bot: Bot) -> None:
-    long_polling = LongPolling(dispatcher=Dispatcher())
-
-    with patch.object(long_polling, "start", new=AsyncMock()) as start:
-        long_polling.run(
-            mock_bot,
-            auto_close_bot=False,
-            clear_subscriptions=True,
-        )
-
-    start.assert_awaited_once_with(
-        bot=mock_bot,
-        timeout=30,
-        limit=100,
-        marker=Omitted(),
-        types=Omitted(),
-        auto_close_bot=False,
-        drop_pending_updates=False,
-        clear_subscriptions=True,
-    )
-
-
-async def test_start_clears_subscriptions_when_requested(
-    long_polling: LongPolling,
-    mock_bot: Bot,
+async def test_start_polling_without_handlers_requests_all_updates(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    cleared = ClearSubscriptionsResult(
-        removed=[
-            Subscription(
-                time=datetime.now(tz=UTC),
-                url="https://example.com/webhook",
-            ),
-        ],
-        kept=[],
-    )
+    requests = serve(make_request, bot_info_response(), subscriptions_response())
 
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(
-            Bot,
-            "clear_subscriptions",
-            new=AsyncMock(return_value=cleared),
-        ) as clear,
-        patch.object(Bot, "get_subscriptions", new=AsyncMock()) as get,
-        patch("maxo.transport.long_polling.loggers.long_polling") as logger,
-    ):
-        await long_polling.start(
-            mock_bot,
-            auto_close_bot=False,
-            clear_subscriptions=True,
-        )
+    async with asyncio.timeout(2):
+        await Dispatcher().start_polling(api_bot)
 
-    clear.assert_awaited_once_with()
-    get.assert_not_awaited()
-    logger.warning.assert_not_called()
-    logger.info.assert_called_once_with(
-        "Удалено WebHook-подписок перед запуском Long Polling (%d): %s",
-        1,
-        ["https://example.com/webhook"],
-    )
+    assert requests[-1].url == "updates"
+    assert "types" not in requests[-1].query
+    assert "Не найдено ни одного обработчика" in caplog.text
 
 
-async def test_start_fails_when_clear_subscriptions_fails(
-    long_polling: LongPolling,
-    mock_bot: Bot,
+async def test_failed_cleanup_prevents_after_startup_and_polling(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    dispatcher: Dispatcher,
 ) -> None:
-    failure = ExceptionGroup(
-        "Не удалось удалить WebHook-подписки",
-        [UnsubscribeError(url="https://example.com/webhook", error=ValueError("boom"))],
-    )
-    get_updates = MagicMock(side_effect=empty_updates)
+    signals: list[str] = []
 
-    with (
-        patch.object(long_polling, "_get_updates", new=get_updates),
-        patch.object(Bot, "clear_subscriptions", new=AsyncMock(side_effect=failure)),
-        pytest.raises(ExceptionGroup),
-    ):
-        await long_polling.start(
-            mock_bot,
-            auto_close_bot=False,
-            clear_subscriptions=True,
-        )
-
-    get_updates.assert_not_called()
-
-
-async def test_start_clears_subscriptions_before_after_startup(
-    mock_dispatcher: Dispatcher,
-    long_polling: LongPolling,
-    mock_bot: Bot,
-) -> None:
-    # Падение очистки не должно оставлять приложение со сработавшими
-    # startup-хуками и несработавшими shutdown.
-    fired: list[str] = []
-
-    @mock_dispatcher.before_startup()
-    async def _before_startup() -> None:
-        fired.append("before_startup")
-
-    @mock_dispatcher.after_startup()
-    async def _after_startup() -> None:
-        fired.append("after_startup")
-
-    failure = ExceptionGroup(
-        "Не удалось удалить WebHook-подписки",
-        [UnsubscribeError(url="https://example.com/webhook", error=ValueError("boom"))],
-    )
-
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(Bot, "clear_subscriptions", new=AsyncMock(side_effect=failure)),
-        pytest.raises(ExceptionGroup),
-    ):
-        await long_polling.start(
-            mock_bot,
-            auto_close_bot=False,
-            clear_subscriptions=True,
-        )
-
-    assert fired == ["before_startup"]
-
-
-async def test_start_warns_about_subscriptions_when_not_cleared(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-) -> None:
-    subscriptions = GetSubscriptionsResult(
-        subscriptions=[
-            Subscription(
-                time=datetime.now(tz=UTC),
-                url="https://example.com/webhook",
-            ),
-        ],
-    )
-
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ) as get,
-        patch.object(Bot, "clear_subscriptions", new=AsyncMock()) as clear,
-        patch("maxo.transport.long_polling.loggers.long_polling") as logger,
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=False)
-
-    get.assert_awaited_once_with()
-    clear.assert_not_awaited()
-    logger.warning.assert_called_once_with(
-        "У бота @%s есть активные WebHook-подписки (%d). "
-        "Они не были очищены перед запуском Long Polling. "
-        "Передайте clear_subscriptions=True, чтобы удалить их.",
-        (await mock_bot.me()).username,
-        1,
-    )
-
-
-async def test_start_does_not_warn_when_there_are_no_subscriptions(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-) -> None:
-    subscriptions = GetSubscriptionsResult(subscriptions=[])
-
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(return_value=subscriptions),
-        ) as get,
-        patch("maxo.transport.long_polling.loggers.long_polling") as logger,
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=False)
-
-    get.assert_awaited_once_with()
-    logger.warning.assert_not_called()
-
-
-async def test_start_continues_when_subscription_check_fails(
-    long_polling: LongPolling,
-    mock_bot: Bot,
-) -> None:
-    error = RuntimeError("API unavailable")
-
-    with (
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates) as get,
-        patch.object(
-            Bot,
-            "get_subscriptions",
-            new=AsyncMock(side_effect=error),
-        ) as get_subscriptions,
-        patch("maxo.transport.long_polling.loggers.long_polling") as logger,
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=False)
-
-    get_subscriptions.assert_awaited_once_with()
-    get.assert_called_once()
-    logger.warning.assert_called_once_with(
-        "Не удалось проверить WebHook-подписки перед запуском Long Polling - %s: %s",
-        "RuntimeError",
-        error,
-    )
-
-
-async def test_start_initializes_bot_between_startup_signals(
-    long_polling: LongPolling,
-    mock_dispatcher: Dispatcher,
-    mock_bot: Bot,
-) -> None:
-    calls: list[str] = []
-
-    @mock_dispatcher.before_startup()
+    @dispatcher.before_startup()
     async def before() -> None:
-        calls.append("before")
+        signals.append("before")
 
-    @mock_dispatcher.after_startup()
+    @dispatcher.after_startup()
     async def after() -> None:
-        calls.append("after")
+        signals.append("after")
 
-    async def me() -> BotInfo:
-        calls.append("me")
-        return make_bot_info()
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(URL),
+        response({"message": "boom"}, 400),
+    )
+    async with asyncio.timeout(2):
+        with pytest.raises(ExceptionGroup) as exc_info:
+            await LongPolling(dispatcher).start(api_bot, clear_subscriptions=True)
 
-    with (
-        patch.object(Bot, "me", new=AsyncMock(side_effect=me)),
-        patch.object(long_polling, "_get_updates", side_effect=empty_updates),
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=False)
+    (error,) = exc_info.value.exceptions
+    assert isinstance(error, UnsubscribeError)
+    assert error.url == URL
+    assert signals == ["before"]
+    assert all(req.url != "updates" for req in requests)
 
-    assert calls == ["before", "me", "after"]
+
+@pytest.mark.parametrize(
+    ("subscriptions", "warning"),
+    [
+        (subscriptions_response(URL), "clear_subscriptions=True"),
+        (subscriptions_response(), None),
+        (RuntimeError("API unavailable"), "API unavailable"),
+    ],
+)
+async def test_start_checks_subscriptions_without_removing_them(
+    api_bot: Bot,
+    make_request: AsyncMock,
+    dispatcher: Dispatcher,
+    caplog: pytest.LogCaptureFixture,
+    subscriptions: HTTPResponse[object] | Exception,
+    warning: str | None,
+) -> None:
+    requests = serve(make_request, bot_info_response(), subscriptions)
+
+    async with asyncio.timeout(2):
+        await LongPolling(dispatcher).start(api_bot)
+
+    assert [(req.method, req.url) for req in requests] == [
+        ("get", "me"),
+        ("get", "subscriptions"),
+        ("get", "updates"),
+    ]
+    if warning is None:
+        assert not [
+            record for record in caplog.records if record.levelno >= logging.WARNING
+        ]
+    else:
+        assert warning in caplog.text
+        assert "WebHook-подписки" in caplog.text
 
 
 @pytest.mark.parametrize("auto_close_bot", [True, False])
 async def test_start_me_failure_occurs_after_before_startup(
-    long_polling: LongPolling,
-    mock_dispatcher: Dispatcher,
-    mock_bot: Bot,
+    api_bot: Bot,
+    make_request: AsyncMock,
+    dispatcher: Dispatcher,
     auto_close_bot: bool,
 ) -> None:
-    calls: list[str] = []
+    client = api_bot.client
+    signals: list[str] = []
 
-    @mock_dispatcher.before_startup()
+    @dispatcher.before_startup()
     async def before() -> None:
-        calls.append("before")
+        signals.append("before")
 
-    @mock_dispatcher.after_startup()
+    @dispatcher.after_startup()
     async def after() -> None:
-        calls.append("after")
+        signals.append("after")
 
-    with (
-        patch.object(Bot, "me", new=AsyncMock(side_effect=RuntimeError("unavailable"))),
-        patch.object(Bot, "close", new=AsyncMock()) as close,
-        pytest.raises(RuntimeError, match="unavailable"),
-    ):
-        await long_polling.start(mock_bot, auto_close_bot=auto_close_bot)
+    requests = serve(make_request, RuntimeError("unavailable"))
+    async with asyncio.timeout(2):
+        with pytest.raises(RuntimeError, match="unavailable"):
+            await LongPolling(dispatcher).start(api_bot, auto_close_bot=auto_close_bot)
 
-    assert calls == ["before"]
-    assert close.await_count == int(auto_close_bot)
+    assert [req.url for req in requests] == ["me"]
+    assert signals == ["before"]
+    assert (api_bot.client is not client) == auto_close_bot
+
+
+def test_run_polling_uses_custom_backoff(
+    dispatcher: Dispatcher,
+    make_request: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(),
+        ValueError("temporary"),
+    )
+
+    dispatcher.run_polling(make_bot(), backoff_config=FAST_BACKOFF)
+
+    assert [req.url for req in requests[-2:]] == ["updates", "updates"]
+    assert f"Sleep for {FAST_BACKOFF.min_delay:f} seconds" in caplog.text
