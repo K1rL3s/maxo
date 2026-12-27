@@ -75,13 +75,8 @@ class Router(BaseRouter):
         ]()
 
         self.before_startup = SignalObserver[BeforeStartup]()
-        self.before_startup.handler(self._emit_before_startup_handler)
-
         self.after_startup = SignalObserver[AfterStartup]()
-
         self.before_shutdown = SignalObserver[BeforeShutdown]()
-        self.before_shutdown.handler(self._emit_before_shutdown_handler)
-
         self.after_shutdown = SignalObserver[AfterShutdown]()
 
         self._observers: dict[Any, Observer[Any, Any, Any]] = {
@@ -174,7 +169,13 @@ class Router(BaseRouter):
         return UNHANDLED
 
     async def trigger(self, ctx: Ctx) -> Any:
-        observer = self.observers.get(type(ctx["update"]))
+        update_type = type(ctx["update"])
+        if issubclass(update_type, BeforeStartup):
+            self._set_started(started=True)
+        elif issubclass(update_type, BeforeShutdown):
+            self._set_started(started=False)
+
+        observer = self.observers.get(update_type)
         if observer is None:
             return await self.trigger_child(ctx)
 
@@ -196,26 +197,31 @@ class Router(BaseRouter):
             return await self.trigger_child(ctx)
         return result
 
-    async def _emit_before_startup_handler(
-        self,
-    ) -> None:
-        self.state = StartedRouterState()
-
-        for observer in self._started_observers:
-            observer.state = StartedObserverState()
-
-            observer.middleware.inner.state = StartedMiddlewareManagerState()
-            observer.middleware.outer.state = StartedMiddlewareManagerState()
-
-    async def _emit_before_shutdown_handler(self) -> None:
-        self.state = EmptyRouterState()
-
-        for observer in self._started_observers or self.observers.values():
-            observer.state = EmptyObserverState()
-
-            observer.middleware.inner.state = EmptyMiddlewareManagerState()
-            observer.middleware.outer.state = EmptyMiddlewareManagerState()
-        self._started_observers = ()
+    def _set_started(self, *, started: bool) -> None:
+        router_state = StartedRouterState if started else EmptyRouterState
+        nested = self.parent_router is not None
+        observer_state = StartedObserverState if started else EmptyObserverState
+        middleware_state = (
+            StartedMiddlewareManagerState if started else EmptyMiddlewareManagerState
+        )
+        seen: set[int] = set()
+        pending: list[BaseRouter] = [self]
+        while pending:
+            router = pending.pop()
+            if id(router) in seen:
+                continue
+            seen.add(id(router))
+            pending.extend(router.children_routers)
+            if nested and isinstance(router.state, router_state):
+                continue
+            router.state = router_state()
+            observers = (
+                Router._active_observers(router) if isinstance(router, Router) else ()
+            )
+            for observer in observers or router.observers.values():
+                observer.state = observer_state()
+                observer.middleware.inner.state = middleware_state()
+                observer.middleware.outer.state = middleware_state()
 
     @property
     def parent_router(self) -> BaseRouter | None:
@@ -224,3 +230,9 @@ class Router(BaseRouter):
     @parent_router.setter
     def parent_router(self, value: BaseRouter | None) -> None:
         self._parent_router = value
+
+    def _active_observers(self) -> tuple[Observer[Any, Any, Any], ...]:
+        observers = self._started_observers
+        if isinstance(self.state, EmptyRouterState):
+            self._started_observers = ()
+        return observers
