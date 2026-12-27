@@ -74,12 +74,9 @@ def test_stack_keeps_distinct_intents_in_one_millisecond(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(time, "time", lambda: 100_001.0)
+    monkeypatch.setattr(random, "randint", lambda _low, high: high)
     stack = Stack(_id="nested")
-    draw = random.getstate()
-    ids = []
-    for _ in range(100):
-        random.setstate(draw)
-        ids.append(stack.push(State(), {}).id)
+    ids = [stack.push(State(), {}).id for _ in range(100)]
 
     assert set(ids) == {id_to_str(1_000 + slot * 100_000_000) for slot in range(100)}
     for intent_id in reversed(ids):
