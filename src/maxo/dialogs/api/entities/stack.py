@@ -12,12 +12,15 @@ from .context import Context, Data
 
 DEFAULT_STACK_ID = ""
 GROUP_STACK_ID = "<->"
-_STACK_LIMIT = 100
+_TIME_MODULUS = 100_000_000
+_ID_SLOTS = 100
+_STACK_LIMIT = _ID_SLOTS
 _ID_SYMS = string.digits + string.ascii_letters
 
 
 def new_int_id() -> int:
-    return int(time.time() * 1000) % 100_000_000 + random.randint(0, 99) * 100_000_000
+    timestamp = int(time.time() * 1000) % _TIME_MODULUS
+    return timestamp + random.randint(0, _ID_SLOTS - 1) * _TIME_MODULUS
 
 
 def id_to_str(int_id: int) -> str:
@@ -54,8 +57,11 @@ class Stack:
                 f"Cannot open more dialogs in current stack. "
                 f"Max count is {_STACK_LIMIT}",
             )
+        candidate = new_int_id()
+        while (intent_id := id_to_str(candidate)) in self.intents:
+            candidate = (candidate + _TIME_MODULUS) % (_ID_SLOTS * _TIME_MODULUS)
         context = Context(
-            _intent_id=new_id(),
+            _intent_id=intent_id,
             _stack_id=self.id,
             state=state,
             start_data=data,
