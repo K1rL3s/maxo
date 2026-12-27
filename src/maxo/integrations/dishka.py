@@ -127,13 +127,13 @@ def inject_router(router: BaseRouter) -> None:
 
 
 def inject_handler(handler: _Handler) -> _Handler:
-    temp_handler = type(handler)(
-        inject(handler._handler_fn),
-        handler._filter,
-    )
+    wrapped = inject(handler._handler_fn)
+    if wrapped is handler._handler_fn:
+        return handler
+    temp_handler = type(handler)(wrapped, flags=handler.flags)
 
     handler._handler_fn = temp_handler._handler_fn
-    handler._filter = temp_handler._filter
+    handler._flags = temp_handler._flags
     handler._awaitable = temp_handler._awaitable
     handler._params = temp_handler._params
     handler._varkw = temp_handler._varkw

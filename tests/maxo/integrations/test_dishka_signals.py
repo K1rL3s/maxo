@@ -10,11 +10,12 @@ from dishka import (
     provide,
 )
 
-from maxo import Ctx, Dispatcher, Router
+from maxo import Ctx, Dispatcher, Router, flags
 from maxo.errors import CycleRoutersError
 from maxo.integrations.dishka import CONTAINER_NAME, inject, setup_dishka
 from maxo.routing import MaxoUpdate
 from maxo.routing.filters import BaseFilter
+from maxo.routing.flags import get_flag
 from maxo.routing.interfaces import NextMiddleware
 from maxo.routing.signals import (
     AfterShutdown,
@@ -30,12 +31,18 @@ from tests.constants import NOW
 class AppService: ...
 
 
-class RequestService: ...
+class RequestService:
+    closed = False
 
 
 class Services(Provider):
     app = provide(AppService, scope=Scope.APP)
-    request = provide(RequestService, scope=Scope.REQUEST)
+
+    @provide(scope=Scope.REQUEST)
+    async def request(self) -> AsyncIterator[RequestService]:
+        service = RequestService()
+        yield service
+        service.closed = True
 
 
 @pytest.fixture
@@ -133,6 +140,7 @@ async def test_skipped_startup_keeps_injection_for_child_router(
     for mid in ("one", "two"):
         update = MessageRemoved(chat_id=1, user_id=2, message_id=mid, timestamp=NOW)
         await dp.feed_update(MaxoUpdate(update=update))
+        assert requests[-1].closed
     await dp.feed_signal(BeforeShutdown())
     await dp.feed_signal(AfterShutdown())
 
@@ -152,3 +160,28 @@ async def test_auto_inject_preserves_router_cycle_error(
 
     with pytest.raises(CycleRoutersError):
         await dp.feed_signal(BeforeStartup())
+
+
+async def test_auto_inject_preserves_signal_flags_and_filters(
+    container: AsyncContainer,
+) -> None:
+    dp = Dispatcher()
+    calls: list[str] = []
+
+    class Ready(BaseFilter[BeforeStartup]):
+        def update_handler_flags(self, flags: dict[str, object]) -> None:
+            calls.append("register")
+
+        async def __call__(self, update: BeforeStartup, ctx: Ctx) -> bool:
+            calls.append("filter")
+            return True
+
+    @flags.startup
+    @dp.before_startup(Ready())
+    async def start(service: FromDishka[AppService], ctx: Ctx) -> None:
+        assert get_flag(ctx, "startup") is True
+        calls.append("start")
+
+    setup_dishka(container, dp, auto_inject=True)
+    await dp.feed_signal(BeforeStartup())
+    assert calls == ["register", "filter", "start"]
