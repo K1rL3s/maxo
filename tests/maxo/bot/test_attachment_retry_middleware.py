@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import AsyncIterator
-from itertools import pairwise
 from time import monotonic
 from unittest.mock import AsyncMock
 
@@ -19,7 +18,7 @@ from maxo.errors.api import (
 )
 from tests.conftest import message_data, response
 from tests.factories import make_bot
-from tests.maxo.conftest import RETRY_BACKOFF
+from tests.maxo.conftest import RETRY_BACKOFF, assert_retry_delays
 
 NOT_READY_CODE = "attachment.not.ready"
 
@@ -101,8 +100,8 @@ async def test_sends_until_ready(
 
     assert result.message.body.text == "sent"
     assert len(attempts) == failures + 1
-    for start, end in pairwise(attempts):
-        assert end - start >= RETRY_BACKOFF.min_delay
+    if failures:
+        assert_retry_delays(attempts)
 
 
 @pytest.mark.parametrize(
