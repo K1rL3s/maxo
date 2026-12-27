@@ -36,22 +36,19 @@
 
 Метод ``lock`` возвращает асинхронный контекстный менеджер. В протоколе
 ``@asynccontextmanager`` оборачивает генератор с аннотацией ``AsyncIterator[None]``.
-С ``SimpleEventIsolation`` фоновая задача дождётся, пока обработчик освободит
-ключ. Для этого передайте ей хранилище, экземпляр ``SimpleEventIsolation``
-и ключ, которые использует обработчик.
+
+Передайте фоновой задаче ``FSMContext`` из обработчика и тот же экземпляр
+``SimpleEventIsolation``, который вы передали в ``Dispatcher(events_isolation=...)``.
+Задача дождётся, пока обработчик освободит ключ, и обновит данные.
 
 .. code-block:: python
 
-    from maxo.fsm.key_builder import StorageKey
-    from maxo.fsm.storages.base import BaseEventIsolation, BaseStorage
+    from maxo.fsm import FSMContext
+    from maxo.fsm.storages.base import BaseEventIsolation
 
-    async def mark_ready(
-        storage: BaseStorage,
-        isolation: BaseEventIsolation,
-        key: StorageKey,
-    ) -> None:
-        async with isolation.lock(key=key):
-            await storage.update_data(key=key, data={"ready": True})
+    async def mark_ready(context: FSMContext, isolation: BaseEventIsolation) -> None:
+        async with isolation.lock(key=context.key):
+            await context.update_data(ready=True)
 
 Если обработчик уже держит блокировку ``SimpleEventIsolation``, не вызывайте
 в нём ``await mark_ready(...)`` с тем же ключом. Функция будет ждать, пока
@@ -61,6 +58,9 @@
 При наследовании от :class:`BaseEventIsolation` реализуйте ``lock`` и
 асинхронный ``close``. Унаследованный ``aclose`` вызывает ``close``.
 Если класс реализует протокол без наследования, добавьте и ``aclose``.
+
+``Dispatcher`` не вызывает ``close()`` у хранилища и изоляции событий.
+Освободите их ресурсы в приложении после завершения фоновых задач.
 
 .. autoclass:: BaseEventIsolation
    :members:
