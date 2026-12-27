@@ -1,6 +1,6 @@
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import (
     Any,
     Concatenate,
@@ -51,7 +51,10 @@ class UpdateHandler(
     @overload
     def __init__(
         self,
-        handler_fn: Callable[Concatenate[_UpdateT, ...], Awaitable[_ReturnT_co]],
+        handler_fn: Callable[
+            Concatenate[_UpdateT, ...],
+            Coroutine[Any, Any, _ReturnT_co],
+        ],
         *filters: Filter[_UpdateT],
         flags: Mapping[str, Any] | None = None,
     ) -> None: ...

@@ -1,6 +1,6 @@
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Any, Generic, Protocol, TypeVar, cast, overload, runtime_checkable
 
 from maxo.routing.ctx import Ctx
@@ -37,7 +37,7 @@ class SignalHandler(Handler[_SignalT, _ReturnT_co], Generic[_SignalT, _ReturnT_c
     @overload
     def __init__(
         self,
-        handler_fn: Callable[..., Awaitable[_ReturnT_co]],
+        handler_fn: Callable[..., Coroutine[Any, Any, _ReturnT_co]],
         *filters: Filter[_SignalT],
         flags: Mapping[str, Any] | None = None,
     ) -> None: ...
