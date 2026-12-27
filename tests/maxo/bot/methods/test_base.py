@@ -1,12 +1,12 @@
 from http.cookies import SimpleCookie
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from multidict import CIMultiDict
 from unihttp.http import HTTPResponse
 
-from maxo.bot.methods import AddMembers  # type: ignore[deprecated]
+from maxo.bot import default_client
 from maxo.bot.methods.base import MaxoMethod
 from maxo.errors import (
     MaxBotApiError,
@@ -20,6 +20,8 @@ from maxo.errors import (
     MaxBotUnknownServerError,
     MaxBotUnsupportedMediaTypeError,
 )
+from maxo.types import FailedUserDetails, ModifyMembersResult
+from tests.factories import make_bot
 
 
 @pytest.mark.parametrize(
@@ -127,15 +129,35 @@ def test_validate_response_error(
     assert response.status_code == status_code
 
 
-def test_validate_response_preserves_add_members_result() -> None:
+async def test_add_members_returns_partial_result() -> None:
     response = HTTPResponse(
         status_code=200,
-        data={"success": False, "error_code": "some_error"},
-        headers=CIMultiDict(),
-        cookies=SimpleCookie(),
-        raw_response=AsyncMock(),
+        data={
+            "success": False,
+            "error_code": "add.participant.privacy",
+            "failed_user_ids": [3],
+            "failed_user_details": [
+                {"error_code": "add.participant.privacy", "user_ids": [3]},
+            ],
+        },
+        headers={},
+        cookies={},
+        raw_response=None,
     )
 
-    AddMembers(chat_id=1, user_ids=[2]).validate_response(response)
+    async with default_client() as client:
+        bot = make_bot(client=client)
+        with (
+            patch.object(client, "make_request", return_value=response),
+            pytest.warns(DeprecationWarning, match="MAX"),
+        ):
+            result = await bot.add_members(chat_id=1, user_ids=[2, 3])
 
     assert response.status_code == 200
+    assert result == ModifyMembersResult(
+        success=False,
+        failed_user_ids=[3],
+        failed_user_details=[
+            FailedUserDetails(error_code="add.participant.privacy", user_ids=[3]),
+        ],
+    )
