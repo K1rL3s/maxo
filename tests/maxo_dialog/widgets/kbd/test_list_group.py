@@ -13,16 +13,25 @@ from maxo.dialogs.manager.sub_manager import SubManager
 from maxo.dialogs.test_tools import BotClient, MockMessageManager
 from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
 from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
-from maxo.dialogs.widgets.kbd import ListGroup
-from maxo.dialogs.widgets.kbd.button import Button, Url
+from maxo.dialogs.widgets.kbd import (
+    Button,
+    Clipboard,
+    CopyText,
+    ListGroup,
+    Row,
+    Url,
+    WebApp,
+)
 from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.fsm.state import State, StatesGroup
 from maxo.routing.filters import CommandStart
 from maxo.routing.signals import AfterStartup, BeforeStartup
+from maxo.serialization import get_retort
 from maxo.types import (
     Callback,
     CallbackButton,
+    InlineKeyboardAttachmentRequest,
     LinkButton,
     MessageCallback,
     MessageCreated,
@@ -307,3 +316,35 @@ async def test_callback_manager_has_dialog_outside_and_inside_list_group() -> No
     await client.click(message_manager.last_message(), InlineButtonTextLocator("Item"))
 
     assert calls == [(dialog, False), (dialog, True)]
+
+
+async def test_list_group_prefixes_only_callbacks(mock_manager: DialogManager) -> None:
+    rows = ListGroup(
+        Row(
+            Button(Const("Открыть"), id="view"),
+            Clipboard(Const("Код"), Format("code-{item}")),
+            CopyText(Const("Копировать"), Const("ABCD")),
+        ),
+        Row(
+            WebApp(Const("Заказ"), Const("shop"), payload=Format("order-{item}")),
+            WebApp(Const("Магазин"), Const("shop")),
+        ),
+        id="rows",
+        items=["7", "8"],
+        item_id_getter=str,
+    )
+
+    group = ListGroup(rows, id="groups", items=["a"], item_id_getter=str)
+    keyboard = await group.render_keyboard({}, mock_manager)
+    attachment = InlineKeyboardAttachmentRequest.factory(keyboard)
+    buttons = get_retort().dump(attachment)["payload"]["buttons"]
+
+    first, first_apps, second, second_apps = buttons
+    for item, actions, apps in [("7", first, first_apps), ("8", second, second_apps)]:
+        assert [btn["payload"] for btn in actions] == [
+            f"groups:a:rows:{item}:view",
+            f"code-{item}",
+            "ABCD",
+        ]
+        assert apps[0]["payload"] == f"order-{item}"
+        assert "payload" not in apps[1]

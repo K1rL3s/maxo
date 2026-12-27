@@ -15,7 +15,7 @@ from maxo.dialogs.widgets.common import (
 )
 from maxo.dialogs.widgets.common.items import ItemsGetterVariant, get_items_getter
 from maxo.dialogs.widgets.widget_event import ensure_event_processor
-from maxo.types import MessageCallback
+from maxo.types import CallbackButton, MessageCallback
 
 from .base import Keyboard
 
@@ -90,7 +90,7 @@ class ListGroup(Keyboard, BaseScroll):
             b_kbd = await b.render_keyboard(data, sub_manager)
             for row in b_kbd:
                 for btn in row:
-                    if hasattr(btn, "payload"):
+                    if isinstance(btn, CallbackButton):
                         btn.payload = self._item_payload(f"{item_id}:{btn.payload}")
             kbd.extend(b_kbd)
         return kbd
