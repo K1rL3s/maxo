@@ -121,7 +121,7 @@ def mid_to_chatid_seq(mid: str) -> tuple[int, int]:
     выбрасывает ``ValueError``
     """
     if re.fullmatch(r"mid\.[0-9a-fA-F]{32}", mid) is None:
-        raise ValueError(f"Invalid message ID: {mid!r}")
+        raise ValueError("Invalid message ID")
 
     data = bytes.fromhex(mid[4:])
     return (

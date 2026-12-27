@@ -2,7 +2,7 @@ import pytest
 
 from maxo.enums import ChatType
 from maxo.types import Message, MessageBody, Recipient
-from maxo.utils.link import chatid_seq_to_mid, message_url, mid_to_chatid_seq
+from maxo.utils import chatid_seq_to_mid, message_url, mid_to_chatid_seq
 from tests.constants import NOW
 
 
@@ -27,6 +27,7 @@ def test_mid_accepts_uppercase_hex_digits() -> None:
     "mid",
     [
         "0" * 32,
+        "MID." + "0" * 32,
         "mid:" + "0" * 32,
         "mid." + "0" * 31,
         "mid." + "0" * 33,
@@ -35,10 +36,11 @@ def test_mid_accepts_uppercase_hex_digits() -> None:
         "mid.+" + "0" * 31,
         "mid.g" + "0" * 31,
         "mid.١" + "0" * 31,
+        pytest.param("mid." + "0" * 100_000, id="oversized"),
     ],
 )
 def test_mid_rejects_malformed_input(mid: str) -> None:
-    with pytest.raises(ValueError, match="Invalid message ID"):
+    with pytest.raises(ValueError, match=r"^Invalid message ID$"):
         mid_to_chatid_seq(mid)
 
 
