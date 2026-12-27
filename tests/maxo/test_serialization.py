@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 from adaptix.load_error import LoadError
+from unihttp.http import UploadFile
 
 from maxo import methods, types
 from maxo.bot.defaults import METHODS_WITH_DEFAULTS, BotDefaults, apply_defaults
@@ -633,3 +634,14 @@ def test_simple_query_result_code_omitted() -> None:
     assert "code" not in retort.dump(result)
     with pytest.raises(AttributeIsEmptyError):
         _ = result.unsafe_code
+
+
+def test_upload_media_sends_file_in_data_part() -> None:
+    method = methods.UploadMedia(
+        upload_url="https://upload.example/file",
+        file=UploadFile(file=b"video", filename="video.mp4", content_type="video/mp4"),
+    )
+
+    request = method.build_http_request(get_retort())
+
+    assert request.file == {"data": ("video.mp4", b"video", "video/mp4")}
