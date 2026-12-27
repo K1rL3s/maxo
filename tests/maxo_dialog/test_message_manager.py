@@ -27,7 +27,7 @@ from maxo.types import (
     Recipient,
     User,
 )
-from tests.conftest import message_data, only_request, response
+from tests.conftest import message_data, only_request, response, sent_requests
 from tests.constants import NOW
 
 IMAGE_MEDIA_ID = "image-id"
@@ -37,12 +37,8 @@ FILE_MEDIA_ID = "file-id"
 KEYBOARD_MEDIA_ID = "keyboard-id"
 
 
-def _make_old_message_with_kbd(mid: str = "55") -> OldMessage:
-    return OldMessage(
-        recipient=Recipient(chat_type=ChatType.DIALOG, user_id=1, chat_id=1),
-        message_id=mid,
-        sequence_id=int(mid),
-        text="x",
+def _make_old_message_with_kbd() -> OldMessage:
+    return _make_old_message(
         attachments=[InlineKeyboardAttachment.factory(buttons=[])],
     )
 
@@ -244,7 +240,7 @@ async def test_show_message_delete_and_send_removes_old_message(
         _make_old_message(),
     )
 
-    delete, send = [call.args[0] for call in make_request.await_args_list]
+    delete, send = sent_requests(make_request)
     assert delete.method == "delete"
     assert delete.query == {"message_id": "55"}
     assert send.method == "post"
@@ -296,7 +292,7 @@ async def test_remove_message_safe_falls_back_to_remove_keyboard(
 
     await manager.remove_message_safe(api_bot, _make_old_message_with_kbd(), None)
 
-    delete, edit = [call.args[0] for call in make_request.await_args_list]
+    delete, edit = sent_requests(make_request)
     assert (delete.method, edit.method) == ("delete", "put")
     assert delete.query == edit.query == {"message_id": "55"}
     assert edit.body["attachments"] == []
@@ -323,7 +319,7 @@ async def test_edit_message_safe_sends_new_message_when_edit_fails(
         _make_old_message(),
     )
 
-    edit, send = [call.args[0] for call in make_request.await_args_list]
+    edit, send = sent_requests(make_request)
     assert (edit.method, send.method) == ("put", "post")
     assert edit.body["text"] == send.body["text"] == "new"
     assert message.body.mid == "m1"
@@ -397,7 +393,7 @@ async def test_send_file_from_path(
         ),
     )
 
-    endpoint, upload, send = [call.args[0] for call in make_request.await_args_list]
+    endpoint, upload, send = sent_requests(make_request)
     assert endpoint.query == {"type": "file"}
     assert upload.url == "https://upload.example/file"
     assert upload.file["file"][:2] == ("file.txt", b"file")
@@ -433,13 +429,6 @@ async def test_unknown_media_type_is_skipped(
     assert only_request(make_request).body["attachments"] == []
 
 
-class TestMessageChanged:
-    def test_can_edit_is_always_true(self) -> None:
-        manager = MessageManager(media_id_storage=AsyncMock())
-
-        assert manager._can_edit(_make_new_message(), _make_old_message())
-
-
 @pytest.mark.parametrize(
     "change",
     ["text", "keyboard", "link_preview", "add_media", "keep_media", "remove_media"],
@@ -471,7 +460,8 @@ async def test_show_message_edits_changed_content(
 
     result = await manager.show_message(api_bot, new, old)
 
-    edit, read = [call.args[0] for call in make_request.await_args_list]
+    edit, read = sent_requests(make_request)
+    assert (edit.method, read.method) == ("put", "get")
     assert edit.url == "messages"
     assert edit.query["message_id"] == old.message_id
     assert edit.body["text"] == new.text
@@ -569,7 +559,7 @@ async def test_edit_message_refetches_result(
         _make_old_message(),
     )
 
-    edit, read = [call.args[0] for call in make_request.await_args_list]
+    edit, read = sent_requests(make_request)
     assert (edit.method, read.method) == ("put", "get")
     assert read.url == "messages/55"
     assert result.body.text == "edited"
@@ -594,7 +584,7 @@ async def test_two_step_media_edit(
 
     await manager.show_message(api_bot, new, old)
 
-    clear, edit, read = [call.args[0] for call in make_request.await_args_list]
+    clear, edit, read = sent_requests(make_request)
     assert clear.query["message_id"] == edit.query["message_id"] == old.message_id
     assert clear.body["attachments"] == []
     (image,) = edit.body["attachments"]
@@ -625,7 +615,7 @@ async def test_single_step_media_edit(
 
     await manager.edit_message(api_bot, new_message, old_message)
 
-    edit, read = [call.args[0] for call in make_request.await_args_list]
+    edit, read = sent_requests(make_request)
     assert edit.query["message_id"] == old_message.message_id
     assert bool(edit.body["attachments"]) == bool(new_message.media)
     assert read.url == f"messages/{old_message.message_id}"
@@ -686,7 +676,7 @@ async def test_mixed_album_preserves_order_and_caches_server_ids(
 
     await manager.send_message(api_bot, _make_new_media_message(media=media))
 
-    endpoint, upload, send = [call.args[0] for call in make_request.await_args_list]
+    endpoint, upload, send = sent_requests(make_request)
     assert endpoint.query == {"type": "image"}
     assert upload.file["file"][:2] == ("pic.png", b"photo")
     explicit, uploaded, linked = send.body["attachments"]

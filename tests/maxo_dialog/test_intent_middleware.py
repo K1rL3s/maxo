@@ -69,7 +69,7 @@ from maxo.types import (
     UserAddedToChat,
     UserRemovedFromChat,
 )
-from tests.conftest import bot_info_response, response
+from tests.conftest import bot_info_response, response, sent_requests
 from tests.constants import NOW
 
 from .conftest import make_message_created, make_user
@@ -527,7 +527,7 @@ class TestIntentMiddlewareFactory:
         )
 
         assert result is UNHANDLED
-        _, answer = [call.args[0] for call in make_request.await_args_list]
+        _, answer = sent_requests(make_request)
         assert (answer.method, answer.url) == ("post", "answers")
         assert answer.query == {"callback_id": "c"}
         assert answer.body["notification"] == ""

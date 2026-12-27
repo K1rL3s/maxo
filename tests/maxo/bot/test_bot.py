@@ -15,7 +15,7 @@ from maxo.bot import Bot, UploadConfig, UploadMethod, default_client
 from maxo.bot.methods import GetSubscriptions
 from maxo.errors import MaxBotBadRequestError, UnsubscribeError
 from maxo.types import AttachmentPayload
-from tests.conftest import bot_info_response, only_request, response
+from tests.conftest import bot_info_response, only_request, response, sent_requests
 from tests.constants import BOT_ID, TOKEN
 from tests.factories import make_bot
 from tests.maxo.conftest import subscriptions_response
@@ -298,7 +298,7 @@ async def test_clear_subscriptions(
 
     result = await api_bot.clear_subscriptions(active_urls=active_urls)
 
-    lookup, *deletes = [call.args[0] for call in make_request.await_args_list]
+    lookup, *deletes = sent_requests(make_request)
     assert (lookup.method, lookup.url) == ("get", "subscriptions")
     assert all((req.method, req.url) == ("delete", "subscriptions") for req in deletes)
     assert sorted(req.query["url"] for req in deletes) == removed
@@ -398,12 +398,11 @@ class ReadMeMiddleware(AsyncMiddleware):
 async def test_get_my_info_does_not_deadlock_when_middleware_reads_me(
     make_request: AsyncMock,
 ) -> None:
-    client = default_client()
-    bot = Bot(TOKEN, client=client)
     make_request.side_effect = [bot_info_response("Old"), bot_info_response("New")]
-    middleware = ReadMeMiddleware(bot)
 
-    try:
+    async with default_client() as client:
+        bot = Bot(TOKEN, client=client)
+        middleware = ReadMeMiddleware(bot)
         assert (await bot.me()).first_name == "Old"
         bot.middleware.insert(0, middleware)
 
@@ -413,5 +412,3 @@ async def test_get_my_info_does_not_deadlock_when_middleware_reads_me(
             assert fresh.first_name == "New"
             assert (await bot.me()).first_name == "New"
         assert make_request.await_count == 2
-    finally:
-        await client.close()
