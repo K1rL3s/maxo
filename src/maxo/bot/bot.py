@@ -1,12 +1,16 @@
 import asyncio
 import io
 import json
+import os
 import pathlib
+import stat
 from collections.abc import AsyncIterator, Iterable, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
+from tempfile import NamedTemporaryFile
 from types import TracebackType
 from typing import TYPE_CHECKING, BinaryIO, NoReturn, Self
 
+from anyio import AsyncFile, wrap_file
 from typing_extensions import deprecated
 from unihttp.bind_method import bind_method
 from unihttp.clients.base import BaseAsyncClient
@@ -346,27 +350,44 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         seek: bool = True,
     ) -> BinaryIO | None:
         """
-        Скачивает вложение в `destination`: файл по пути или `BinaryIO`.
+        Скачивает вложение по URL или по ссылке из `AttachmentPayload`.
 
-        Без `destination` - в `BytesIO`. Для пути возвращает `None`.
+        Если в `destination` передать путь, бот создаёт временный файл в том же
+        каталоге. Для этого нужны права на запись в каталог. При ошибке или отмене
+        скачивания бот удаляет временный файл, а прежний файл остаётся на месте.
+        После успешной записи бот атомарно заменяет файл по указанному пути
+        и возвращает `None`. Если несколько задач пишут по одному пути, останется
+        результат последней успешной замены.
+
+        На POSIX бот сохраняет права доступа обычного файла. Символическую
+        ссылку бот заменяет, а специальный файл оставляет на месте и
+        выбрасывает `OSError`.
+        При записи по пути нулевой размер блока вызывает `ValueError`.
+
+        В переданный `BinaryIO` бот пишет напрямую и возвращает тот же поток.
+        При обрыве связи в нём остаются уже записанные данные. Без `destination`
+        бот возвращает `BytesIO`. После успешной записи бот перематывает поток
+        в начало, если не указано `seek=False`
         """
         from aiohttp import ClientTimeout  # noqa: PLC0415
-        from anyio import open_file  # noqa: PLC0415
 
         if isinstance(url, AttachmentPayload):
             url = url.url
         if not isinstance(timeout, ClientTimeout):
             timeout = ClientTimeout(total=timeout)
+        if isinstance(destination, str | pathlib.Path) and chunk_size == 0:
+            raise ValueError("`chunk_size` не может быть равен нулю")
 
         async with (
+            AsyncExitStack() as files,
             _file_host_session() as session,
             session.get(url, timeout=timeout, raise_for_status=True) as response,
         ):
             chunks = response.content.iter_chunked(chunk_size)
             if isinstance(destination, str | pathlib.Path):
-                async with await open_file(destination, "wb") as file:
-                    async for chunk in chunks:
-                        await file.write(chunk)
+                file = await files.enter_async_context(_download_to_path(destination))
+                async for chunk in chunks:
+                    await file.write(chunk)
                 return None
 
             if destination is None:
@@ -377,3 +398,34 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         if seek:
             destination.seek(0)
         return destination
+
+
+@asynccontextmanager
+async def _download_to_path(
+    destination: str | pathlib.Path,
+) -> AsyncIterator[AsyncFile[bytes]]:
+    if isinstance(destination, str) and os.path.split(destination)[1] in {"", "."}:
+        raise IsADirectoryError(destination)
+    path = pathlib.Path(destination)
+    directory = await asyncio.to_thread(path.parent.resolve, strict=True)
+    with NamedTemporaryFile("wb", dir=directory, delete_on_close=False) as temp:
+        async with wrap_file(temp) as file:
+            yield file
+
+        _replace_download(pathlib.Path(temp.name), directory / path.name)
+
+
+def _replace_download(source: pathlib.Path, target: pathlib.Path) -> None:
+    try:
+        mode = target.lstat().st_mode
+    except FileNotFoundError:
+        pass
+    else:
+        if stat.S_ISREG(mode):
+            if os.name == "posix":
+                source.chmod(mode & 0o777)
+        elif stat.S_ISDIR(mode):
+            raise IsADirectoryError(target)
+        elif not stat.S_ISLNK(mode):
+            raise OSError(f"{target} - специальный файл")
+    source.replace(target)
