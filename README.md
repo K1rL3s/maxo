@@ -42,7 +42,7 @@
 
 - Интерфейс намеренно близок к `aiogram`: роутеры, фильтры, мидлвари, FSM и диалоги работают так, как вы привыкли
 - Диалоги (`maxo.dialogs`): окна, виджеты, пагинация, календарь. Интерфейс можно посмотреть в браузере до запуска бота, а сценарии - тестировать без сети
-- Long-polling и вебхуки (`aiohttp` / `fastapi`), FSM с Redis, DI через `dishka` и фильтры на `magic_filter`
+- Long-polling и вебхуки (`aiohttp` / `fastapi`), FSM с Redis или MongoDB, DI через `dishka` и фильтры на `magic_filter`
 - Методы, типы и апдейты генерируются по [официальной документации MAX Bot API](https://dev.max.ru/docs-api) - меньше расхождений с платформой
 - 100% аннотаций и `mypy --strict` - ошибки видно в IDE, а не в проде
 - Ошибки API типизированы: можно писать `except MaxBotTooManyRequestsError`, а не разбирать голый HTTP-ответ
@@ -290,7 +290,9 @@ Python 3.12, 3.13 или 3.14.
 
 ### Как добавить FSM?
 
-FSM встроена в `maxo` - есть `MemoryStorage` из коробки и опциональное хранилище в Redis (`maxo[redis]`). Подробности - в [документации](https://maxo.readthedocs.io).
+По умолчанию `Dispatcher` хранит состояние в памяти процесса. Чтобы сохранить его
+между запусками, подключите Redis (`maxo[redis]`) или MongoDB (`maxo[pymongo]`).
+См. [настройку хранилищ FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm.html).
 
 ### Можно ли отправлять фото, видео и файлы?
 
