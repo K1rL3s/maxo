@@ -47,6 +47,19 @@ async def test_state_filter_returns_false_on_miss() -> None:
     assert await state_filter(None, Ctx({RAW_STATE_KEY: "Other:state"})) is False
 
 
+async def test_state_filter_matches_states_group_instance() -> None:
+    """Regression test for #283: a `StatesGroup` instance was silently ignored."""
+    state_filter = StateFilter(Form())
+
+    assert await state_filter(None, Ctx({RAW_STATE_KEY: "Form:age"})) is True
+
+
+async def test_state_filter_returns_false_on_miss_for_states_group_instance() -> None:
+    state_filter = StateFilter(Form())
+
+    assert await state_filter(None, Ctx({RAW_STATE_KEY: "Other:state"})) is False
+
+
 def test_state_filter_requires_states() -> None:
     with pytest.raises(ValueError, match="At least one state is required"):
         StateFilter()

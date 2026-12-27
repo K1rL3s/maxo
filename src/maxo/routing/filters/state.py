@@ -28,5 +28,7 @@ class StateFilter(BaseFilter[Any]):
                 return True
             if isinstance(state, StatesGroupMeta) and raw_state in state:
                 return True
+            if isinstance(state, StatesGroup) and raw_state in type(state):
+                return True
 
         return False
