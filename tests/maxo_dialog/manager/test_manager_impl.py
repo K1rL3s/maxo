@@ -655,17 +655,18 @@ class TestLoadCachedMedia:
 
 class TestGetLastMessage:
     @pytest.mark.parametrize(
-        ("chat_id", "chat_type", "expected_type"),
+        ("chat_id", "chat_type", "context_user_id", "expected_type"),
         [
-            (10, ChatType.DIALOG, ChatType.DIALOG),
-            (-42, ChatType.CHANNEL, ChatType.CHANNEL),
-            (None, None, ChatType.CHAT),
+            (10, ChatType.DIALOG, 1, ChatType.DIALOG),
+            (-42, ChatType.CHANNEL, 17, ChatType.CHANNEL),
+            (None, None, None, ChatType.CHAT),
         ],
     )
     async def test_restores_from_stack_for_callback(
         self,
         chat_id: int | None,
         chat_type: ChatType | None,
+        context_user_id: int | None,
         expected_type: ChatType,
     ) -> None:
         location = LocationAttachment(latitude=1.5, longitude=2.5)
@@ -680,7 +681,7 @@ class TestGetLastMessage:
         context.chat_id = chat_id
         context.chat_type = chat_type
         context.user = None
-        context.user_id = None
+        context.user_id = context_user_id
         messages = message_manager(manager)
 
         await manager.reset_stack()
