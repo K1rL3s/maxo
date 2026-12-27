@@ -8,6 +8,8 @@
 
 from dataclasses import dataclass, field
 
+from unihttp_openapi_generator.ir.types import Import
+
 # --- пропуски ----------------------------------------------------------------
 
 SKIP_SCHEMAS: frozenset[str] = frozenset(
@@ -124,11 +126,10 @@ class FieldOverride:
     ref: str | None = None
     """Заменить ссылочный тип поля и его импорт."""
     annotation: str | None = None
-    """Заменить тип поля (импорты берутся от исходного типа)."""
     omittable: bool | None = None
     """Форсировать `Omittable`/обычное поле независимо от `required` в свагере."""
     comment: str | None = None
-    """Хвостовой комментарий после объявления (``# ...``)."""
+    extra_imports: tuple[Import, ...] = ()
 
 
 #: Точечные правки полей моделей там, где свагер расходится с maxo. Ключ -
@@ -147,6 +148,10 @@ MODEL_FIELD_OVERRIDES: dict[tuple[str, str], FieldOverride] = {
     ),
     ("CommentMessage", "link"): FieldOverride(
         comment="type: ignore[mutable-override]",
+    ),
+    ("FailedUserDetails", "error_code"): FieldOverride(
+        annotation="AddMembersErrorCode | str",
+        extra_imports=(Import("maxo.errors", "AddMembersErrorCode"),),
     ),
     # `Button.text` обязателен, но принятая кнопка может прийти без него.
     ("MessageButton", "text"): FieldOverride(

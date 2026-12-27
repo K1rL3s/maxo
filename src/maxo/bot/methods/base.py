@@ -27,4 +27,4 @@ class MaxoMethod[MethodResultT](BaseMethod[MethodResultT], MaxoType):
             )
 
     def on_error(self, response: HTTPResponse[Any]) -> None:
-        raise_api_error(response.status_code, response.data)
+        raise_api_error(response.status_code, response.data, headers=response.headers)

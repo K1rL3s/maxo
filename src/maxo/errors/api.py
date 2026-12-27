@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from enum import StrEnum
 from typing import Any, Never
 
 from maxo.errors.base import MaxoError
@@ -52,7 +54,8 @@ class MaxBotMethodNotAllowedError(MaxBotClientError): ...
 class MaxBotUnsupportedMediaTypeError(MaxBotClientError): ...
 
 
-class MaxBotTooManyRequestsError(MaxBotClientError): ...
+class MaxBotTooManyRequestsError(MaxBotClientError):
+    retry_after: str | None = None
 
 
 class MaxBotUnknownServerError(MaxBotServerError): ...
@@ -104,25 +107,99 @@ def raise_api_error(
     data: object,
     *,
     error_type: type[MaxBotApiError] | None = None,
+    headers: Mapping[str, object] | None = None,
 ) -> Never:
     if isinstance(data, dict):
         code = data.get("code") or data.get("error_code")
         error = data.get("error") or data.get("error_data")
         message = data.get("message")
     else:
-        # Non-JSON body, e.g. an nginx error page
         code = error = None
         message = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
+    code = _to_str(code)
+    error = _to_str(error)
+    reason = code
+    if (
+        code in ("", MaxBotErrorCode.PROTO_PAYLOAD)
+        and error == MaxBotErrorCode.ATTACHMENT_NOT_READY
+    ):
+        reason = error
     if error_type is None:
         error_type = api_error_type(status_code)
-    raise error_type(
-        code=_to_str(code),
-        error=_to_str(error),
+    error_type = _ERRORS_BY_CODE.get((error_type, reason), error_type)
+    exc = error_type(
+        code=code,
+        error=error,
         message=_to_str(message),
         raw_data=data,
         status_code=status_code,
     )
+    if isinstance(exc, MaxBotTooManyRequestsError) and headers:
+        for name, value in headers.items():
+            if name.lower() == "retry-after" and isinstance(value, str):
+                exc.retry_after = value
+                break
+    raise exc
 
 
 def _to_str(value: object) -> str:
     return "" if value is None else str(value)
+
+
+class MaxBotErrorCode(StrEnum):
+    ACCESS_DENIED = "access.denied"
+    ATTACHMENT_NOT_READY = "attachment.not.ready"
+    CHAT_DENIED = "chat.denied"
+    CHAT_NOT_FOUND = "chat.not.found"
+    INTERNAL_ERROR = "internal.error"
+    NOT_FOUND = "not.found"
+    PROTO_PAYLOAD = "proto.payload"
+    VERIFY_TOKEN = "verify.token"  # noqa: S105
+
+
+class AddMembersErrorCode(StrEnum):
+    NOT_FOUND = "add.participant.not.found"
+    PRIVACY = "add.participant.privacy"
+
+
+class MaxBotAccessDeniedError(MaxBotForbiddenError): ...
+
+
+class MaxBotAttachmentNotReadyError(MaxBotBadRequestError): ...
+
+
+class MaxBotChatDeniedError(MaxBotForbiddenError): ...
+
+
+class MaxBotChatNotFoundError(MaxBotNotFoundError): ...
+
+
+class MaxBotForbiddenTokenError(MaxBotForbiddenError): ...
+
+
+class MaxBotInternalError(MaxBotUnknownServerError): ...
+
+
+class MaxBotInvalidPayloadError(MaxBotBadRequestError): ...
+
+
+class MaxBotInvalidTokenError(MaxBotUnauthorizedError): ...
+
+
+class MaxBotResourceNotFoundError(MaxBotNotFoundError): ...
+
+
+_ERRORS_BY_CODE: dict[tuple[type[MaxBotApiError], str], type[MaxBotApiError]] = {
+    (
+        MaxBotBadRequestError,
+        MaxBotErrorCode.ATTACHMENT_NOT_READY,
+    ): MaxBotAttachmentNotReadyError,
+    (MaxBotBadRequestError, MaxBotErrorCode.PROTO_PAYLOAD): MaxBotInvalidPayloadError,
+    (MaxBotUnauthorizedError, MaxBotErrorCode.VERIFY_TOKEN): MaxBotInvalidTokenError,
+    (MaxBotForbiddenError, MaxBotErrorCode.ACCESS_DENIED): MaxBotAccessDeniedError,
+    (MaxBotForbiddenError, MaxBotErrorCode.CHAT_DENIED): MaxBotChatDeniedError,
+    (MaxBotForbiddenError, MaxBotErrorCode.VERIFY_TOKEN): MaxBotForbiddenTokenError,
+    (MaxBotNotFoundError, MaxBotErrorCode.CHAT_NOT_FOUND): MaxBotChatNotFoundError,
+    (MaxBotNotFoundError, MaxBotErrorCode.NOT_FOUND): MaxBotResourceNotFoundError,
+    (MaxBotUnknownServerError, MaxBotErrorCode.INTERNAL_ERROR): MaxBotInternalError,
+}

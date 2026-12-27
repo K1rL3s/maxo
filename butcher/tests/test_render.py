@@ -284,3 +284,25 @@ def test_methods_init_marks_deprecated_extra_export(document: MaxoDocument) -> N
     assert (
         "from .chats.get_chats import GetChats  # type: ignore[deprecated]\n" in source
     )
+
+
+def test_member_error_code_accepts_unknown_strings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setitem(
+        SPEC["components"]["schemas"],
+        "FailedUserDetails",
+        {
+            "type": "object",
+            "required": ["error_code"],
+            "properties": {"error_code": {"type": "string"}},
+        },
+    )
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(SPEC), encoding="utf-8")
+
+    source = types.render(_model(build_profile(load(str(path))), "FailedUserDetails"))
+
+    assert "from maxo.errors import AddMembersErrorCode" in source
+    assert "    error_code: AddMembersErrorCode | str" in source
