@@ -1,11 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from unittest.mock import patch
 
 import pytest
-from unihttp.http import HTTPResponse
 
-from maxo import Bot, Dispatcher
+from maxo import Bot, Ctx, Dispatcher
 from maxo.fsm import FSMContext, FSMStrategy, State
 from maxo.fsm.key_builder import StorageKey
 from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
@@ -13,22 +11,6 @@ from maxo.routing.events import MaxoUpdate
 from maxo.routing.middlewares.update_context import UpdateContext
 from maxo.types import BotAddedToChat, Callback, MessageCallback, MessageRemoved, User
 from tests.constants import BOT_ID, NOW
-from tests.factories import make_bot
-
-
-@pytest.fixture
-async def bot() -> AsyncIterator[Bot]:
-    bot = make_bot()
-    response = HTTPResponse(
-        status_code=200,
-        headers={},
-        cookies={},
-        raw_response=None,
-        data={"user_id": BOT_ID, "first_name": "Bot", "is_bot": True},
-    )
-    with patch.object(bot.client, "make_request", return_value=response):
-        async with bot:
-            yield bot
 
 
 class ObservedIsolation(SimpleEventIsolation):
@@ -68,10 +50,12 @@ async def test_strategy_scopes_state_data_and_lock(
         update: MessageRemoved,
         update_context: UpdateContext,
         state: FSMContext,
+        fsm_context: FSMContext,
         raw_state: str | None,
     ) -> tuple[str | None, object]:
         assert update_context.chat_id == update.chat_id
         assert update_context.user_id == update.user_id
+        assert state is fsm_context
         assert isolation.active_key == state.key
         if raw_state is not None:
             assert state.key == expected_key
@@ -110,13 +94,20 @@ async def test_strategy_requires_only_its_own_ids(
     chat_key: StorageKey | None,
     user_key: StorageKey | None,
 ) -> None:
-    dp = Dispatcher(fsm_strategy=strategy)
+    isolation = ObservedIsolation()
+    dp = Dispatcher(fsm_strategy=strategy, events_isolation=isolation)
 
     async def read_key(
         update: BotAddedToChat | MessageCallback,
+        ctx: Ctx,
         state: FSMContext | None = None,
     ) -> StorageKey | None:
-        return state.key if state else None
+        assert "fsm_storage" in ctx
+        if state is None:
+            assert isolation.active_key is None
+            assert not {"state", "fsm_context", "raw_state"}.intersection(ctx)
+            return None
+        return state.key
 
     dp.bot_added_to_chat.handler(read_key)
     dp.message_callback.handler(read_key)
@@ -131,3 +122,4 @@ async def test_strategy_requires_only_its_own_ids(
     )
     assert await dp.feed_update(MaxoUpdate(update=added), bot) == chat_key
     assert await dp.feed_update(MaxoUpdate(update=callback), bot) == user_key
+    assert await dp.feed_update(MaxoUpdate(update=added)) is None
