@@ -98,7 +98,6 @@ class UpdateHandler(
         return await self._filter(ctx["update"], ctx)
 
     async def __call__(self, ctx: Ctx) -> _ReturnT_co:
-        # потому что update это первый аргумент в хендлерах
         update = ctx.pop("update")
         kwargs = self._prepare_kwargs(ctx)
         ctx["update"] = update
