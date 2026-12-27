@@ -1,7 +1,7 @@
 import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
-from enum import Enum, StrEnum, auto
+from enum import Enum, IntEnum, StrEnum, auto
 from fractions import Fraction
 from typing import Any, Optional, Union
 from unittest.mock import AsyncMock
@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from magic_filter import F
 
+from maxo import Ctx
 from maxo.enums import ChatType
 from maxo.integrations.magic_filter import MagicFilter
 from maxo.omit import Omitted
@@ -396,6 +397,41 @@ class TestPayload:
         filter_object = MyPayload.filter(MagicFilter(F.foo == "test"))
         assert isinstance(filter_object.filter, MagicFilter)
         assert filter_object.payload is MyPayload
+
+    async def test_int_enum_round_trip_and_filter(self) -> None:
+        class Level(IntEnum):
+            LOW = -1
+            NEUTRAL = 0
+            HIGH = 2
+
+        class Code(Enum):
+            TWO = "2"
+
+        class ChangeLevel(Payload, prefix="level"):
+            value: Level
+            previous: Level | None
+            code: Code
+
+        data = ChangeLevel(value=Level.HIGH, previous=Level.LOW, code=Code.TWO)
+        packed = data.pack()
+        assert packed == "level:2:-1:2"
+        decoded = ChangeLevel.unpack(packed)
+        assert decoded.value is Level.HIGH
+        assert decoded.previous is Level.LOW
+        assert decoded.code is Code.TWO
+
+        ctx = Ctx({})
+        assert await ChangeLevel.filter()(make_callback("level:0::2"), ctx)
+        assert ctx["payload"].value is Level.NEUTRAL
+        assert ctx["payload"].previous is None
+
+        for raw in ("3", "high"):
+            invalid = f"level:{raw}::2"
+            with pytest.raises(ValueError, match="Cannot decode value="):
+                ChangeLevel.unpack(invalid)
+            ctx = Ctx({})
+            assert not await ChangeLevel.filter()(make_callback(invalid), ctx)
+            assert "payload" not in ctx
 
 
 async def test_message_callback_filter_ignores_foreign_update() -> None:

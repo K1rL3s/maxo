@@ -30,7 +30,7 @@ import functools
 import types
 import typing
 from decimal import Decimal
-from enum import Enum
+from enum import Enum, IntEnum
 from fractions import Fraction
 from typing import Any, Self, TypeAlias, TypeVar, get_args, get_origin
 from uuid import UUID
@@ -154,7 +154,9 @@ class Payload(MaxoType, slots=False):
             return Fraction(raw_value)
         if field_type is UUID:
             return UUID(hex=raw_value)
-        if isinstance(field_type, type) and issubclass(field_type, Enum):  # TODO: ???
+        if isinstance(field_type, type) and issubclass(field_type, Enum):
+            if issubclass(field_type, IntEnum):
+                return field_type(int(raw_value))
             return field_type(raw_value)
 
         return raw_value
