@@ -7,7 +7,7 @@ __all__ = (
     "setup_dishka",
 )
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from inspect import Parameter, signature
 from typing import Any, Concatenate, ParamSpec, TypeVar, overload
 
@@ -19,7 +19,7 @@ from maxo.routing.handlers.update import UpdateHandler, UpdateHandlerFn
 from maxo.routing.interfaces import BaseRouter
 from maxo.routing.interfaces.middleware import BaseMiddleware, NextMiddleware
 from maxo.routing.observers import SignalObserver, UpdateObserver
-from maxo.routing.signals.base import BaseSignal
+from maxo.routing.signals import BaseSignal, BeforeStartup
 
 try:
     from dishka import Provider, Scope, from_context
@@ -90,27 +90,33 @@ def setup_dishka(
     dispatcher.update.middleware.outer(
         DishkaMiddleware(container, extra_context),
     )
+    dispatcher.workflow_data[CONTAINER_NAME] = container
 
     if auto_inject:
 
-        async def _auto_inject(ctx: Ctx) -> None:
-            # При вызове из Dispatcher._emit_before_startup_handler
-            # ещё не успел сработать DishkaMiddleware,
-            # но дишка уже инжектировалась в сигналы.
-            # Поэтому надо положить контейнер в ctx
-            ctx[CONTAINER_NAME] = container
+        async def _auto_inject(
+            update: BeforeStartup,
+            ctx: Ctx,
+            next: NextMiddleware[BeforeStartup],
+        ) -> object:
             inject_router(dispatcher)
+            return await next(ctx)
 
-        dispatcher.before_startup.handler(_auto_inject)
+        outer = dispatcher.before_startup.middleware.outer
+        outer.state.ensure_add_middleware()
+        outer.middlewares.insert(0, _auto_inject)
 
 
 def inject_router(router: BaseRouter) -> None:
-    def chain_tail(router: BaseRouter) -> Generator[BaseRouter, None, None]:
-        yield router
-        for child_router in router.children_routers:
-            yield from chain_tail(child_router)
+    seen: set[int] = set()
+    pending = [router]
+    while pending:
+        sub_router = pending.pop()
+        if id(sub_router) in seen:
+            continue
+        seen.add(id(sub_router))
+        pending.extend(reversed(sub_router.children_routers))
 
-    for sub_router in chain_tail(router):
         for observer in sub_router.observers.values():
             if not isinstance(observer, (UpdateObserver, SignalObserver)):
                 continue
@@ -121,13 +127,13 @@ def inject_router(router: BaseRouter) -> None:
 
 
 def inject_handler(handler: _Handler) -> _Handler:
-    temp_handler = type(handler)(
-        inject(handler._handler_fn),
-        handler._filter,
-    )
+    wrapped = inject(handler._handler_fn)
+    if wrapped is handler._handler_fn:
+        return handler
+    temp_handler = type(handler)(wrapped, flags=handler.flags)
 
     handler._handler_fn = temp_handler._handler_fn
-    handler._filter = temp_handler._filter
+    handler._flags = temp_handler._flags
     handler._awaitable = temp_handler._awaitable
     handler._params = temp_handler._params
     handler._varkw = temp_handler._varkw

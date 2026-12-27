@@ -190,6 +190,62 @@
         if update.message.unsafe_sender.user_id in admin_ids:
             await update.answer_text("Привет, админ!")
 
+
+Dishka в обработчиках сигналов
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Установите интеграцию командой ``pip install "maxo[dishka]"``. До запуска
+диспетчера вызовите ``setup_dishka``. Обработчики можно зарегистрировать
+до или после этого вызова. При ``auto_inject=True`` Dishka обрабатывает
+аннотации ``FromDishka`` в начале ``BeforeStartup``, до вызова
+пользовательских мидлварей и фильтров сигнала.
+
+Функция ``setup_dishka`` добавляет контейнер приложения в ``workflow_data``.
+Во всех сигналах доступны зависимости уровня ``Scope.APP``.
+Для каждого обновления из поллинга мидлварь открывает отдельный контейнер
+``Scope.REQUEST`` и закрывает его после обработки.
+
+В этом примере Dishka запоминает время запуска при первом обращении
+к провайдеру. При остановке бота обработчик получит то же значение.
+
+.. code-block:: python
+
+    from datetime import UTC, datetime
+
+    from dishka import FromDishka, Provider, Scope, make_async_container, provide
+
+    from maxo import Bot, Dispatcher
+    from maxo.integrations.dishka import setup_dishka
+
+    class Services(Provider):
+        @provide(scope=Scope.APP)
+        def started_at(self) -> datetime:
+            return datetime.now(UTC)
+
+    async def run(bot: Bot) -> None:
+        dp = Dispatcher()
+
+        @dp.before_startup()
+        async def start(started_at: FromDishka[datetime]) -> None:
+            print(f"Запуск в {started_at}")
+
+        @dp.after_shutdown()
+        async def stop(started_at: FromDishka[datetime]) -> None:
+            print(f"С запуска прошло {datetime.now(UTC) - started_at}")
+
+        container = make_async_container(Services())
+        try:
+            setup_dishka(container, dp, auto_inject=True)
+            await dp.start_polling(bot)
+        finally:
+            await container.close()
+
+При ``auto_inject=False`` импортируйте ``inject`` из ``maxo.integrations.dishka``
+и поставьте ``@inject`` под декоратором каждого сигнала, где нужен
+``FromDishka``. В обоих режимах контейнер приложения закрывайте сами
+в ``finally``, чтобы освободить ресурсы и при ошибке запуска.
+
+
 Пропуск обработчика и исключения
 --------------------------------
 
