@@ -147,11 +147,11 @@ Magic Filter
 Параметр диплинка
 -----------------
 
-Если вы создали :doc:`диплинк <../utils/link>` через
-``create_deep_link(..., encode=True)``, используйте
+Для :doc:`диплинка <../utils/link>`, созданного через ``create_deep_link``
+с ``link_type="start"`` и ``encode=True``, используйте
 ``DeeplinkFilter(deep_link_encoded=True)``. Фильтр вызовет ``decode_payload``
-и передаст обработчику исходный текст. При пустом параметре или ошибке
-декодирования обработчик не сработает.
+и передаст исходный текст обработчику ``BotStarted``. При пустом параметре
+или ошибке декодирования обработчик не сработает.
 
 Функции ``encode_payload`` и ``decode_payload`` доступны в ``maxo.utils.payload``
 и ``maxo.utils.deeplink``. Первая кодирует строку в UTF-8, затем в Base64
