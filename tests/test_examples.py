@@ -1,12 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from examples import (
     all_updates,
     bot_middlewares,
+    dialogs_confirm_button,
     dialogs_form,
     dialogs_preview,
     errors_handling,
@@ -22,6 +24,7 @@ from maxo.bot import UploadConfig, default_client
 from maxo.dialogs import setup_dialogs
 from maxo.dialogs.test_tools import BotClient, MockMessageManager
 from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
+from maxo.dialogs.tools import render_preview
 from maxo.enums import ChatType
 from maxo.errors import MaxBotServiceUnavailableError
 from maxo.fsm.key_builder import DefaultKeyBuilder
@@ -272,3 +275,26 @@ async def test_callback_in_dialog_replies_to_the_user(api: Api) -> None:
     answer, reply = requests
     assert answer.url == "answers"
     assert reply.query == {"user_id": 23}
+
+
+async def test_order_status_only_appears_after_confirmation(
+    api: Api,
+    tmp_path: Path,
+) -> None:
+    bot, requests = api
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
+    dp.message_created.handler(dialogs_confirm_button.start, CommandStart())
+    dp.include(deepcopy(dialogs_confirm_button.confirm_dialog))
+    preview = tmp_path / "orders.html"
+    await render_preview(dp, str(preview))
+    assert "Заказать пиццу" in preview.read_text(encoding="utf-8")
+    async with running_dialog(dp, bot) as (client, messages):
+        await client.send("/start")
+        await client.click(
+            messages.last_message(),
+            InlineButtonTextLocator("🍕 Заказать пиццу"),
+        )
+        assert "Пицца заказана" not in (messages.last_message().body.text or "")
+        await client.click(messages.last_message(), InlineButtonTextLocator("✅ Точно"))
+        assert "Пицца заказана" in (messages.last_message().body.text or "")
+        assert not requests

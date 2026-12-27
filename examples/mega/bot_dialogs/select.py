@@ -95,7 +95,7 @@ select_window = Window(
     Const("Select widget"),
     Format(
         "Selected: {dialog_data[fruit]}",
-        when=lambda data, *_: "fruit" in data["dialog_data"],
+        when=lambda data, *_: "fruit" in data.get("dialog_data", {}),
     ),
     List(
         field=Format("+ {item.emoji} {item.name} - {item.id}"),

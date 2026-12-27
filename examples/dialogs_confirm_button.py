@@ -52,7 +52,7 @@ confirm_dialog = Dialog(
         Const("Нажми на любой заказ, чтобы посмотреть работу ConfirmButton"),
         Format(
             "{middleware_data[order_status]}",
-            when=lambda data, *_: "order_status" in data["middleware_data"],
+            when=lambda data, *_: "order_status" in data.get("middleware_data", {}),
         ),
         ConfirmButton(
             primary_text=Const("🍕 Заказать пиццу"),
