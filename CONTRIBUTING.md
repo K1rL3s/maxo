@@ -1,10 +1,8 @@
 # Руководство для контрибьюторов
 
-Благодарю за интерес к maxo, это руководство поможет вам быстро начать вносить вклад в проект.
-
 ## Требования
 
-- Python 3.12+
+- Python 3.12, 3.13 или 3.14
 - [uv](https://docs.astral.sh/uv/) `0.11.28` - менеджер пакетов. Версия закреплена в `pyproject.toml` через `required-version`, другая версия откажется работать: `uv self update 0.11.28`
 - [just](https://github.com/casey/just) - запуск команд (опционально, но рекомендуется).
   В PowerShell запускайте `slotscheck` локально через `just slots`.
@@ -37,18 +35,19 @@ uv sync --all-groups
 
 Перед отправкой PR убедитесь, что код проходит все проверки.
 
-С помощью `just`:
+`just all` запускает `just lint`, `just mypy` и `just test-all` (nox на Python
+3.12, 3.13 и 3.14). Для быстрого прогона pytest на текущем Python используйте
+`just test`. Тесты генератора, сборка документации и проверка дистрибутива
+запускаются отдельно.
 
 ```bash
-just lint          # ruff, black, codespell, slotscheck, bandit
-just mypy          # строгая проверка типов
-just test          # pytest с покрытием
-just butcher-test  # тесты генератора, их гоняет CI
-just test-all      # nox - тесты на Python 3.12, 3.13, 3.14
-just all           # всё вместе
+just all
+just butcher-test
+just docs -W --keep-going -E
+just check-dist
 ```
 
-Или напрямую, теми же командами, что и CI:
+Проверить код и тесты без автоисправлений можно командами из CI.
 
 ```bash
 uv run ruff check --no-fix .
@@ -61,7 +60,9 @@ uv run pytest tests/ --cov=src --cov-report=term --cov-report=xml
 uv run --group butcher pytest butcher/tests
 ```
 
-Флаги важны: `ruff` настроен с `fix = true`, поэтому без `--no-fix` он правит файлы вместо проверки, а `bandit` без `-c pyproject.toml` не видит секцию `skips` и падает на собственном коде проекта. По той же причине `just lint` не только проверяет, но и форматирует дерево: рецепты `ruff` и `black` внутри него запускаются без `--check`. Перед PR это удобно, но если нужно именно увидеть, что найдёт CI, ничего не меняя, - берите команды выше.
+`just lint` меняет файлы через Ruff и Black. У Ruff включено `fix = true`,
+поэтому для проверки нужен `--no-fix`. Bandit читает настройки проекта
+с флагом `-c pyproject.toml`.
 
 Если pytest встречает неизвестный маркер или неизвестную настройку в
 `[tool.pytest.ini_options]`, он завершает работу с ошибкой. Проверки
@@ -85,12 +86,17 @@ uv run --group butcher pytest butcher/tests
 
 ## Кодогенерация
 
-`src/maxo/types`, `src/maxo/enums` и `src/maxo/bot/methods` генерируются из `max-swagger.json` в корне репозитория. Не правьте эти файлы руками: изменения перезапишет следующий прогон генератора.
+Butcher объединяет `max-swagger.json` и `max-swagger.yaml` из корня проекта.
+Сначала сгенерируйте код в отдельной директории.
 
 ```bash
-just butcher       # регенерация по max-swagger.json
-just butcher-test  # тесты самого генератора
+just butcher --output-dir .butcher/gen
+just butcher-test
 ```
+
+Сравните результат с `src/maxo/types`, `src/maxo/enums` и
+`src/maxo/bot/methods`. Перенесите только изменения контракта.
+При генерации прямо в `src/maxo` вы потеряете ручные изменения в этих файлах.
 
 Правила генерации и оверрайды описаны в [`butcher/AGENTS.md`](butcher/AGENTS.md).
 
@@ -104,13 +110,19 @@ just docs
 
 Сборка кладёт результат в `docs/_build/` - это локальный артефакт, не коммитьте его. `docs/pages/changelog.md` генерируется из GitHub Releases при сборке, править его руками не нужно.
 
+Если при сборке справочника Bot API увидите предупреждение
+`Transition must be child` или `Transition only valid as child`,
+проверьте `_ApiMarkdown` в `docs/conf.py`.
+Docutils не допускает узел `transition` внутри описания класса. Поэтому
+`_ApiMarkdown` выводит разделитель как `<hr>` в HTML и как `* * *` в тексте.
+В блоке кода строка `---` должна остаться без изменений.
+
 ## Отправка изменений
 
 1. Создайте ветку от `master`:
 
 ```bash
-git checkout -b feature/название   # для нового функционала
-git checkout -b fix/название       # для исправлений
+git switch -c feature/название
 ```
 
 2. Внесите изменения, напишите тесты и убедитесь, что `just all` проходит.

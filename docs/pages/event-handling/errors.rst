@@ -1,131 +1,156 @@
 Обработка ошибок
 ================
 
-В процессе работы бота могут возникать исключения (ошибки в коде, недоступность внешних сервисов, ошибки валидации). **maxo** предоставляет встроенный механизм для их перехвата и обработки, чтобы ваш бот не падал при возникновении проблем.
+Исключение можно поймать в месте вызова API или обработать через
+``@router.error()``. Первый вариант удобен, когда в том же хендлере нужно
+продолжить работу. Второй позволяет задать общую реакцию для нескольких
+обработчиков.
 
-Как это работает
-----------------
+.. _api-errors:
 
-``Dispatcher`` автоматически регистрирует глобальную мидлварь ``ErrorMiddleware``. Она оборачивает процесс обработки каждого события в блок ``try...except``.
-Если в любом из хендлеров или мидлварей возникает необработанное исключение (наследуемое от ``Exception``), оно перехватывается, и создается новое событие типа :class:`~maxo.routing.events.ErrorEvent`.
+Ошибки Bot API
+--------------
 
-Это событие затем отправляется в диспетчер, где вы можете поймать его с помощью специальных обработчиков ошибок.
+Исключения maxo доступны в ``maxo.errors``. Их общий предок - ``MaxoError``.
+При ошибке API maxo выбирает подкласс ``MaxBotApiError`` по HTTP-статусу.
 
-``ErrorMiddleware`` оборачивает только обработку обновлений. Исключения из обработчиков сигналов (``before_startup``, ``after_startup``, ``before_shutdown``, ``after_shutdown``) сюда не попадают и доходят до кода, который запустил бота, - подробнее в :doc:`signals`.
+.. list-table::
+   :header-rows: 1
 
-Регистрация обработчика
------------------------
+   * - HTTP
+     - Исключение
+   * - 400
+     - ``MaxBotBadRequestError``
+   * - 401
+     - ``MaxBotUnauthorizedError``
+   * - 403
+     - ``MaxBotForbiddenError``
+   * - 404
+     - ``MaxBotNotFoundError``
+   * - 405
+     - ``MaxBotMethodNotAllowedError``
+   * - 415
+     - ``MaxBotUnsupportedMediaTypeError``
+   * - 429
+     - ``MaxBotTooManyRequestsError``
+   * - Прочие 4xx
+     - ``MaxBotClientError``
+   * - 500
+     - ``MaxBotUnknownServerError``
+   * - 502
+     - ``MaxBotBadGatewayError``
+   * - 503
+     - ``MaxBotServiceUnavailableError``
+   * - Прочие 5xx
+     - ``MaxBotServerError``
 
-Для перехвата ошибок используется декоратор ``@router.error()`` (или ``@dispatcher.error()``).
+``MaxBotClientError`` объединяет все исключения для 4xx,
+``MaxBotServerError`` - для 5xx. У ошибки есть поля ``status_code``,
+``code``, ``error``, ``message`` и исходные данные ``raw_data``.
 
-.. code-block:: python
-
-    from typing import Any
-
-    from maxo.routing.events import ErrorEvent
-
-    @router.error()
-    async def global_error_handler(event: ErrorEvent[Exception, Any]):
-        # Логируем ошибку
-        print(f"Произошла ошибка: {event.exception}")
-        # Можно попробовать ответить пользователю, если контекст позволяет
-        # (но учтите, что update внутри event может быть любым)
-
-Фильтрация ошибок
------------------
-
-Вы можете фильтровать ошибки по их типу или сообщению, чтобы обрабатывать разные ситуации по-разному.
-
-ExceptionTypeFilter
-~~~~~~~~~~~~~~~~~~~
-
-Фильтрует ошибки по классу исключения.
-
-.. code-block:: python
-
-    from maxo.routing.events import ErrorEvent
-    from maxo.routing.filters import ExceptionTypeFilter
-    from maxo.types import MessageCreated
-
-    # Перехват ошибок конкретного типа
-    @router.error(ExceptionTypeFilter(ValueError))
-    async def value_error_handler(event: ErrorEvent[ValueError, MessageCreated]):
-        # event.event - исходный апдейт, у него есть методы фасада
-        await event.event.answer_text("Вы ввели некорректные данные!")
-
-
-ExceptionMessageFilter
-~~~~~~~~~~~~~~~~~~~~~~
-
-Фильтрует ошибки по тексту сообщения (поддерживает регулярные выражения).
-
-.. code-block:: python
-
-    from typing import Any
-
-    from maxo.routing.events import ErrorEvent
-    from maxo.routing.filters import ExceptionMessageFilter
-
-    @router.error(ExceptionMessageFilter(r"Access denied"))
-    async def access_denied_handler(event: ErrorEvent[Exception, Any]):
-        ...
-
-Аргументы обработчика
----------------------
-
-В обработчик ошибки передаются следующие аргументы:
-
-1.  **event**: объект :class:`~maxo.routing.events.ErrorEvent`. Содержит:
-
-    - ``event.exception`` (алиас ``event.error``) - само исключение.
-    - ``event.bot`` - бот, переданный диспетчеру при обработке события.
-    - ``event.event`` - исходное событие (Update), при обработке которого возникла
-      ошибка. У него доступны методы фасада, например ``answer_text``.
-    - ``event.update`` - обёртка ``MaxoUpdate`` над исходным событием, с маркером
-      апдейта. Само событие лежит в ``event.update.update``.
-
-    ``ErrorEvent`` параметризуется типами исключения и апдейта:
-    ``ErrorEvent[MyCustomError, MessageCreated]``.
-2.  **ctx**: контекст выполнения.
-3.  Либо "заинлайненные" ключи **ctx**
-
-Пример
-------
+Если при HTTP 2xx в JSON есть ``"success": false`` или непустой
+``error_code``, maxo выбрасывает ``MaxBotBadRequestError``.
+Поле ``status_code`` сохраняет HTTP-статус ответа, например 200 или 201.
+Устаревший метод ``AddMembers`` допускает частичный успех и возвращает
+результат без этой проверки.
 
 .. code-block:: python
 
     import logging
 
     from maxo import Bot
-    from maxo.routing.ctx import Ctx
-    from maxo.routing.events import ErrorEvent
-    from maxo.routing.filters import ExceptionTypeFilter
-    from maxo.routing.middlewares.update_context import UpdateContext
-    from maxo.types import MessageCreated
+    from maxo.errors import MaxBotForbiddenError, MaxBotTooManyRequestsError
 
-    class MyCustomError(Exception):
+    async def notify(bot: Bot, chat_id: int) -> None:
+        try:
+            await bot.send_message(chat_id=chat_id, text="Заказ готов")
+        except MaxBotForbiddenError:
+            logging.warning("Нет доступа к чату %s", chat_id)
+        except MaxBotTooManyRequestsError as exc:
+            logging.warning("Превышен лимит запросов, код MAX %s", exc.code)
+            raise
+
+Ошибки сети и разбора ответа
+----------------------------
+
+- ``MaxBotNetworkError`` сообщает о сбое сети. Его подкласс
+  ``MaxBotTimeoutError`` означает, что истёк таймаут. Прежде чем повторить
+  отправку, учтите, что сервер мог уже принять сообщение.
+- ``MaxBotRequestError`` возникает, например, при неверном URL или цикле
+  перенаправлений. До повторного запроса исправьте причину ошибки.
+- Когда данные ответа не соответствуют модели, ``adaptix`` может вызвать
+  ``adaptix.load_error.LoadError``. Это отдельная иерархия исключений.
+  При ошибке загрузки списка ``GetUpdates`` разбирает события по одному,
+  записывает предупреждение для каждого неразобранного события и пропускает его.
+
+Как исключение попадает в роутер
+--------------------------------
+
+При обработке обёртки ``MaxoUpdate`` диспетчер запускает ``ErrorMiddleware``.
+Если из фильтра, мидлвари или обработчика выходит исключение, диспетчер
+передаёт в роутеры :class:`~maxo.routing.events.ErrorEvent`.
+
+- ``event.exception`` и ``event.error`` указывают на одно исключение.
+- ``event.event`` - исходное событие, например ``MessageCreated``.
+- ``event.update`` - обёртка ``MaxoUpdate``, у неё есть маркер ``marker``
+  и само событие ``update``.
+- Бот передаётся из контекста в аргумент ``bot: Bot``. У самого
+  ``ErrorEvent`` свойства ``bot`` нет.
+
+Если ни один обработчик ошибки не подошёл, ``feed_update`` пробросит
+исключение. Метод ``feed_max_update``, который вызывает поллер, запишет
+его в журнал и вернёт ``UNHANDLED``. Исключения из :doc:`сигналов <signals>`
+запуска и остановки доходят до вызывающего кода напрямую.
+
+Фильтрация ошибок
+-----------------
+
+``ExceptionTypeFilter`` проверяет тип исключения, включая подклассы.
+Для точного совпадения передайте ``use_subclass=False``. Тип исходного
+события проверяйте отдельно. Например, ответить текстом можно на
+``MessageCreated``, но у ``BotStarted`` нет метода ``answer_text``.
+
+.. code-block:: python
+
+    import logging
+
+    from maxo import Bot, Router
+    from maxo.routing import ErrorEvent
+    from maxo.routing.filters import ExceptionTypeFilter
+    from maxo.routing.sentinels import SkipHandler
+    from maxo.types import BaseUpdate, MessageCreated
+
+    router = Router()
+
+    class InvalidQuantity(ValueError):
         pass
 
     @router.message_created()
-    async def my_handler(update: MessageCreated, ctx: Ctx):
-        if update.message.body.text == "boom":
-            raise MyCustomError("Ба-бах!")
+    async def order(update: MessageCreated) -> None:
+        if not (update.text or "").isdecimal():
+            raise InvalidQuantity
+        await update.answer_text("Количество принято")
 
-    @router.error(ExceptionTypeFilter(MyCustomError))
-    async def error_handler(
-        event: ErrorEvent[MyCustomError, MessageCreated],
-        update_context: UpdateContext,
+    @router.error(ExceptionTypeFilter(InvalidQuantity))
+    async def invalid_quantity(
+        event: ErrorEvent[InvalidQuantity, BaseUpdate],
         bot: Bot,
-    ):
-        # Пытаемся отправить сообщение в тот же чат, где произошла ошибка.
-        # chat_id из update_context может быть None - тогда отвечаем через фасад
-        chat_id = update_context.chat_id
-        text = f"Ой, что-то сломалось: {event.exception}"
-        try:
-            if chat_id is None:
-                await event.event.answer_text(text)
-            else:
-                await bot.send_message(chat_id=chat_id, text=text)
-        except Exception:
-            # Если не удалось отправить сообщение об ошибке, просто логируем
-            logging.exception("Не удалось отправить уведомление об ошибке")
+    ) -> None:
+        if not isinstance(event.event, MessageCreated):
+            raise SkipHandler
+        logging.info("Бот %s получил неверное количество", (await bot.me()).user_id)
+        await event.event.answer_text("Введите количество цифрами")
+
+``ExceptionMessageFilter`` проверяет начало строки ``str(event.exception)``
+регулярным выражением и сохраняет совпадение в ``ctx["match_exception"]``.
+Общий обработчик ``@router.error()`` регистрируйте после более узких.
+
+См. также :ref:`bot-client-migration` и :doc:`handlers`.
+
+Справочник исключений
+---------------------
+
+.. automodule:: maxo.errors
+   :members:
+   :undoc-members:
+   :show-inheritance:

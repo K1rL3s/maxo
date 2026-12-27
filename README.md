@@ -74,33 +74,36 @@ dependencies = [
 
 ## Быстрый старт
 
-Больше примеров в [примерах](./examples)
+Для примеров с Long Polling задайте переменную окружения `TOKEN` с токеном
+бота. Каждый пример запускается отдельно. Готовые скрипты есть в [examples](./examples).
 
 ### Эхо-бот
 
 ```python
+import os
+
 from maxo import Bot, Dispatcher
 from maxo.types import MessageCreated
 
-bot = Bot("TOKEN")
 dp = Dispatcher()
 
 @dp.message_created()
-async def echo_handler(message: MessageCreated) -> None:
-    text = message.text or "Текста нет"
-    await message.answer(text)
+async def echo_handler(update: MessageCreated) -> None:
+    await update.answer_text(update.text or "Текста нет")
 
-dp.run_polling(bot)
+if __name__ == "__main__":
+    dp.run_polling(Bot(os.environ["TOKEN"]))
 ```
 
 ### Команды
 
 ```python
+import os
+
 from maxo import Bot, Dispatcher
 from maxo.routing.filters import Command, DeeplinkFilter
 from maxo.types import BotStarted, MessageCreated
 
-bot = Bot("TOKEN")
 dp = Dispatcher()
 
 @dp.bot_started(DeeplinkFilter())
@@ -115,12 +118,17 @@ async def start_handler(bot_started: BotStarted) -> None:
 async def help_handler(message: MessageCreated) -> None:
     await message.send_message("За помощью обращайтесь в t.me/maxo_py")
 
-dp.run_polling(bot)
+if __name__ == "__main__":
+    dp.run_polling(Bot(os.environ["TOKEN"]))
 ```
 
 ### Клавиатуры
 
+Для фильтра по данным кнопки установите расширение командой `pip install "maxo[magic_filter]"`.
+
 ```python
+import os
+
 from magic_filter import F
 
 from maxo import Bot, Dispatcher
@@ -129,7 +137,6 @@ from maxo.routing.filters import CommandStart
 from maxo.types import MessageCallback, MessageCreated
 from maxo.utils.builders import KeyboardBuilder
 
-bot = Bot("TOKEN")
 dp = Dispatcher()
 
 @dp.message_created(CommandStart())
@@ -145,13 +152,14 @@ async def start_handler(message: MessageCreated) -> None:
         .add_request_geo_location(text="Поделиться геопозицией")
         .adjust(2, 2, 1, 1)
     )
-    await message.answer(text="Кнопочки :3", keyboard=keyboard.build())
+    await message.answer_text("Выберите действие", keyboard=keyboard.build())
 
 @dp.message_callback(MagicFilter(F.payload == "click_me"))
 async def button_handler(callback: MessageCallback) -> None:
     await callback.callback_answer("Вы нажали на кнопку!")
 
-dp.run_polling(bot)
+if __name__ == "__main__":
+    dp.run_polling(Bot(os.environ["TOKEN"]))
 ```
 
 ### Диалоги
@@ -161,6 +169,8 @@ dp.run_polling(bot)
 тестировать без сети через `maxo.dialogs.test_tools`:
 
 ```python
+import os
+
 from maxo import Bot, Dispatcher
 from maxo.dialogs import Dialog, DialogManager, StartMode, Window, setup_dialogs
 from maxo.dialogs.widgets.kbd import Button
@@ -170,8 +180,6 @@ from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCallback, MessageCreated
 
-bot = Bot("TOKEN")
-# Для диалогов нужен key builder с destiny
 dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
 class MainState(StatesGroup):
@@ -202,7 +210,8 @@ async def start_handler(
 dp.include(dialog)
 setup_dialogs(dp)
 
-dp.run_polling(bot)
+if __name__ == "__main__":
+    dp.run_polling(Bot(os.environ["TOKEN"]))
 ```
 
 ### Вебхук
@@ -298,7 +307,7 @@ FSM встроена в `maxo` - есть `MemoryStorage` из коробки и
 
 ### Есть ли dependency injection?
 
-Да, через интеграцию с [`dishka`](https://github.com/reagento/dishka) (`maxo[dishka]`). Зависимости можно прокидывать в хэндлеры, фильтры и мидлвари.
+Да, через интеграцию с [`dishka`](https://github.com/reagento/dishka) (`maxo[dishka]`). Обработчики получают зависимости через `FromDishka`. В фильтрах и мидлварях контейнер доступен через контекст после запуска `DishkaMiddleware`. [Пример подключения](./examples/dishka_integration.py).
 
 ### Можно ли обслуживать несколько ботов в одном приложении?
 

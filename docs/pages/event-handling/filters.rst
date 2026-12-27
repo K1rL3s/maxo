@@ -1,18 +1,20 @@
 Фильтры
 =======
 
-Фильтры в **maxo** позволяют отсеивать события, которые вы хотите обрабатывать. Это один из ключевых механизмов маршрутизации.
-Вместо того чтобы писать один большой ``if/else`` внутри обработчика, вы декларируете условия срабатывания прямо в декораторе.
+Фильтр определяет, подходит ли событие обработчику. Например, ``Command``
+пропустит только сообщения с указанной командой.
 
 .. code-block:: python
 
-    from maxo.routing.ctx import Ctx
+    from maxo import Dispatcher
     from maxo.routing.filters import Command
     from maxo.types import MessageCreated
 
+    dispatcher = Dispatcher()
+
     @dispatcher.message_created(Command("start"))
-    async def start(update: MessageCreated, ctx: Ctx):
-        ...
+    async def start(update: MessageCreated) -> None:
+        await update.answer_text("Добро пожаловать!")
 
 Встроенные фильтры
 ------------------
@@ -24,8 +26,8 @@
   разобранную команду в ``ctx["command"]`` как ``CommandObject``. Упоминание
   бота понимает в обеих формах: ``/start@bot`` и ``@bot /start``, вторую
   подставляет автодополнение в группах. Если у сообщения нет своего текста,
-  берётся текст пересланного сообщения; ответ на сообщение с командой
-  командой не считается.
+  фильтр проверяет текст пересланного сообщения. В ответах он игнорирует
+  команды из сообщения, на которое ответил пользователь.
 - ``CommandStart`` - то же самое, но сразу для ``/start``.
 - ``StateFilter`` - фильтрует по текущему состоянию FSM (например, ``StateFilter(MyStates.waiting_name)``).
 - ``Payload`` (алиас ``CallbackData``) - типизированный payload инлайн-кнопки (см. ниже).
@@ -41,8 +43,9 @@
   ``invert_f`` - то же, что операторы ``&``, ``|`` и ``~``.
 - ``BaseFilter`` - база для своих фильтров (см. ниже).
 
-``MagicFilter`` лежит отдельно, в ``maxo.integrations.magic_filter``, потому что
-требует дополнительной зависимости ``maxo[magic_filter]``.
+Перед запуском примеров с ``MagicFilter`` и ``MagicData`` выполните
+``pip install "maxo[magic_filter]"``. Оба фильтра импортируются из
+``maxo.integrations.magic_filter``.
 
 Комбинирование (Логические операции)
 ------------------------------------
@@ -53,96 +56,82 @@
 
     from magic_filter import F
 
+    from maxo import Dispatcher
     from maxo.integrations.magic_filter import MagicFilter
+    from maxo.routing.filters import Command
     from maxo.types import MessageCreated
 
-    # Обработка команды /admin ИЛИ сообщения с текстом "secret"
+    dispatcher = Dispatcher()
+
     @dispatcher.message_created(Command("admin") | MagicFilter(F.text == "secret"))
-    async def admin_area(update: MessageCreated):
-        ...
+    async def admin_area(update: MessageCreated) -> None:
+        await update.answer_text("Команда или ключевое слово получены")
 
 Несколько фильтров через запятую (И)
 ------------------------------------
 
-При регистрации обработчика можно передать сразу несколько фильтров через
-запятую. Они автоматически объединяются по правилу ``И`` (эквивалент ``&``),
-поэтому обработчик сработает только если сработали все переданные фильтры.
+Все переданные условия должны выполниться. Фильтры проверяются слева
+направо. В примере ``Command`` разбирает команду, а ``MagicData`` читает её
+аргументы из контекста. Обработчик сработает на ``/start hello``.
+Сообщения ``hello`` и ``/start`` по отдельности не подойдут.
 
 .. code-block:: python
 
     from magic_filter import F
 
-    from maxo.integrations.magic_filter import MagicFilter
+    from maxo import Dispatcher
+    from maxo.integrations.magic_filter import MagicData
     from maxo.routing.filters import Command
     from maxo.types import MessageCreated
 
-    # Эти две регистрации эквивалентны
-    @dispatcher.message_created(Command("start"), MagicFilter(F.text == "hello"))
-    async def start(update: MessageCreated):
-        ...
+    dispatcher = Dispatcher()
 
-    @dispatcher.message_created(Command("start") & MagicFilter(F.text == "hello"))
-    async def start_explicit(update: MessageCreated):
-        ...
+    @dispatcher.message_created(Command("start"), MagicData(F.command.args == "hello"))
+    async def start(update: MessageCreated) -> None:
+        await update.answer_text("Привет!")
 
-То же самое работает и для методов ``handler`` и ``register``:
+Условие можно записать и как
+``Command("start") & MagicData(F.command.args == "hello")``.
+Чтобы зарегистрировать функцию без декоратора, передайте её первым
+аргументом в ``handler`` или его алиас ``register``.
 
 .. code-block:: python
 
     dispatcher.message_created.handler(
         start,
         Command("start"),
-        MagicFilter(F.text == "hello"),
-    )
-    dispatcher.message_created.register(
-        start,
-        Command("start"),
-        MagicFilter(F.text == "hello"),
-    )
-    dispatcher.message_created.filter(
-        Command("start"),
-        MagicFilter(F.text == "hello"),
+        MagicData(F.command.args == "hello"),
     )
 
 Magic Filter
 ------------
 
-Библиотека интегрирована с ``magic_filter``. Это позволяет писать выразительные условия прямо в коде, обращаясь к атрибутам обновления через объект ``F``.
+В ``MagicFilter`` выражение после ``F`` обращается к полям события.
+Для проверки значения из контекста, как в примере с командой выше,
+используйте ``MagicData``.
 
 .. code-block:: python
 
     from magic_filter import F
 
+    from maxo import Dispatcher
     from maxo.integrations.magic_filter import MagicFilter
-    from maxo.routing.ctx import Ctx
     from maxo.types import MessageCreated
 
-    # Сработает, если текст сообщения равен "hello"
+    dispatcher = Dispatcher()
+
     @dispatcher.message_created(MagicFilter(F.text == "hello"))
-    async def hello(update: MessageCreated, ctx: Ctx):
-        ...
+    async def hello(update: MessageCreated) -> None:
+        await update.answer_text("Привет!")
 
-    # Сработает, если у отправителя имя "Kirill"
     @dispatcher.message_created(MagicFilter(F.message.sender.first_name == "Kirill"))
-    async def kirill_handler(update: MessageCreated, ctx: Ctx):
-        ...
+    async def kirill_handler(update: MessageCreated) -> None:
+        await update.answer_text("Привет, Кирилл!")
 
-.. warning::
-
-    При объединении сравнений через ``|`` или ``&`` каждое сравнение нужно
-    заключать в скобки. Побитовые операторы имеют более высокий приоритет,
-    чем ``==``.
-
-    .. code-block:: python
-
-        # Неправильно: Python сначала вычислит "hello" | F.text
-        F.text == "hello" | F.text == "hi"
-
-        # Правильно
-        (F.text == "hello") | (F.text == "hi")
-
-        # Для нескольких допустимых значений короче использовать in_
-        F.text.in_({"hello", "hi"})
+При объединении сравнений через ``|`` или ``&`` каждое сравнение заключайте
+в скобки. У побитовых операторов приоритет выше, чем у ``==``.
+Условие ``(F.text == "hello") | (F.text == "hi")`` можно записать короче
+через ``F.text.in_({"hello", "hi"})``.
 
 Payload (типизированный callback)
 ---------------------------------
@@ -154,9 +143,12 @@ Payload (типизированный callback)
 
 .. code-block:: python
 
+    from maxo import Dispatcher
     from maxo.routing.filters import Payload
     from maxo.types import MessageCallback, MessageCreated
     from maxo.utils.builders import KeyboardBuilder
+
+    dispatcher = Dispatcher()
 
     class ItemPayload(Payload, prefix="item"):
         item_id: int
@@ -184,8 +176,9 @@ Payload (типизированный callback)
 ``Fraction``, ``UUID``, ``Enum`` и их nullable-варианты. Собранный payload
 ограничен 1024 байтами - при превышении ``pack()`` кидает ``ValueError``.
 
-В ``filter()`` можно передать дополнительный фильтр, который получит уже
-разобранный payload из ``ctx``:
+Чтобы обработать только покупку, замените обработчик ``on_item`` из примера
+выше. Дополнительный фильтр в ``filter()`` получит уже разобранный payload
+из ``ctx``.
 
 .. code-block:: python
 
@@ -193,12 +186,11 @@ Payload (типизированный callback)
 
     from maxo.integrations.magic_filter import MagicData
 
-    # MagicData смотрит в ctx, где уже лежит разобранный payload
     @dispatcher.message_callback(
         ItemPayload.filter(MagicData(F.payload.action == "buy")),
     )
     async def on_buy(update: MessageCallback, payload: ItemPayload) -> None:
-        ...
+        await update.callback_answer(f"Выбран товар {payload.item_id}")
 
 Права бота-администратора
 -------------------------
@@ -209,9 +201,12 @@ Payload (типизированный callback)
 
 .. code-block:: python
 
+    from maxo import Dispatcher
     from maxo.enums import ChatAdminPermission
     from maxo.routing.filters import ChatAdminPermissionFilter
     from maxo.types import BotAdminPermissionsChanged
+
+    dispatcher = Dispatcher()
 
     @dispatcher.bot_admin_permissions_changed(
         ChatAdminPermissionFilter(
@@ -219,15 +214,15 @@ Payload (типизированный callback)
             ChatAdminPermission.PIN_MESSAGE,
         ),
     )
-    async def can_post_and_pin(update: BotAdminPermissionsChanged):
-        ...
+    async def can_post_and_pin(update: BotAdminPermissionsChanged) -> None:
+        print("Разрешены публикация и закрепление", update.chat_id)
 
     @dispatcher.bot_admin_permissions_changed(
         ChatAdminPermissionFilter(ChatAdminPermission.EDIT)
         | ChatAdminPermissionFilter(ChatAdminPermission.DELETE),
     )
-    async def can_edit_or_delete(update: BotAdminPermissionsChanged):
-        ...
+    async def can_edit_or_delete(update: BotAdminPermissionsChanged) -> None:
+        print("Разрешены изменение или удаление", update.chat_id)
 
 Устаревшие названия прав фильтр приводит к текущим, поэтому
 ``ChatAdminPermission.WRITE`` сработает и когда MAX пришлёт
@@ -240,27 +235,35 @@ Payload (типизированный callback)
 SyncFilter (синхронные предикаты)
 ---------------------------------
 
-Фильтры в **maxo** асинхронные, поэтому обычную синхронную функцию или лямбду нельзя передать в декоратор напрямую.
-``SyncFilter`` оборачивает синхронный предикат ``Callable[[Update], bool]`` и зовёт его в асинхронном ``__call__``.
+Фильтры в **maxo** асинхронные. Чтобы использовать синхронную функцию
+или лямбду типа ``Callable[[Update], bool]``, оберните её в ``SyncFilter``.
 
 .. code-block:: python
 
+    from maxo import Dispatcher
     from maxo.routing.filters import SyncFilter
     from maxo.types import MessageCreated
 
-    @dispatcher.message_created(SyncFilter(lambda u: u.message.body.text == "ping"))
-    async def ping(update: MessageCreated):
-        ...
+    dispatcher = Dispatcher()
 
-По умолчанию ошибка предиката трактуется как ``False`` (флаг ``exceptions_as_false``), чтобы битый предикат не ронял обработку апдейта.
-Для блокирующих функций передайте ``run_in_thread=True`` - вызов уйдёт в ``asyncio.to_thread``.
-Операторы ``& | ~`` наследуются от ``BaseFilter``.
+    @dispatcher.message_created(SyncFilter(lambda update: update.text == "ping"))
+    async def ping(update: MessageCreated) -> None:
+        await update.answer_text("pong")
+
+Если функция выбросит исключение, по умолчанию фильтр вернёт ``False``.
+Чтобы передать исключение дальше, укажите ``exceptions_as_false=False``.
+Для блокирующих функций передайте ``run_in_thread=True``. Тогда фильтр
+вызовет функцию в отдельном потоке через ``asyncio.to_thread``.
+Как и другие наследники ``BaseFilter``, ``SyncFilter`` поддерживает операторы
+``&``, ``|`` и ``~``.
 
 Создание своих фильтров
 -----------------------
 
-Фильтр - это любой вызываемый объект (callable), принимающий ``update`` и возвращающий ``bool`` (или ``Awaitable[bool]``).
-Если фильтру нужно передать данные обработчику, он может сохранить их напрямую в словарь ``ctx``, так как контекст является мутабельным и общим для всего цикла обработки.
+Фильтр - асинхронная функция или объект с асинхронным методом ``__call__``.
+Он получает ``update`` и ``ctx``, возвращает ``bool`` и может записать в ``ctx``
+данные для обработчика. Для синхронного условия по одному событию
+используйте ``SyncFilter``.
 
 .. note::
 
@@ -289,7 +292,7 @@ SyncFilter (синхронные предикаты)
 
 .. code-block:: python
 
-    from maxo.routing.ctx import Ctx
+    from maxo import Ctx
     from maxo.routing.filters import BaseFilter
     from maxo.types import MessageCreated
 
@@ -304,20 +307,19 @@ SyncFilter (синхронные предикаты)
 
 .. code-block:: python
 
-    from maxo.routing.ctx import Ctx
+    from maxo import Ctx, Router
     from maxo.routing.filters import BaseFilter
     from maxo.types import MessageCreated
 
-    class MinLengthFilter(BaseFilter[MessageCreated]):
-        """Пропускает сообщения длиннее min_length символов."""
+    router = Router()
 
-        def __init__(self, min_length: int):
+    class MinLengthFilter(BaseFilter[MessageCreated]):
+        def __init__(self, min_length: int) -> None:
             self.min_length = min_length
 
         async def __call__(self, update: MessageCreated, ctx: Ctx) -> bool:
-            text = update.message.body.text or ""
+            text = update.text or ""
             if len(text) >= self.min_length:
-                # Сохраняем вычисленное значение в контекст
                 ctx["text_length"] = len(text)
                 return True
             return False
@@ -325,7 +327,6 @@ SyncFilter (синхронные предикаты)
     @router.message_created(MinLengthFilter(10))
     async def long_message_handler(
         update: MessageCreated,
-        ctx: Ctx,
         text_length: int,
-    ):
+    ) -> None:
         await update.answer_text(f"Длинное сообщение! ({text_length} символов)")

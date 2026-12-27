@@ -2,14 +2,45 @@
 Форматирование текста
 =======================
 
-В этой странице описаны способы форматирования текста сообщений в MAX.
+Укажите режим разметки в параметре ``format`` при отправке. Если у бота
+настроен :doc:`формат по умолчанию <omitted>`, передайте ``format=None``
+для сообщения без разметки.
+
+Как экранировать пользовательский текст
+========================================
+
+``html`` и ``md`` из ``maxo`` помогают собрать короткое сообщение.
+Сначала экранируйте текст пользователя через ``quote``, затем добавьте
+оформление. Метод ``strong`` сам по себе только добавляет разметку.
+
+.. code-block:: python
+
+    from maxo import html, md
+
+    assert html.strong(html.quote("a < b")) == "<b>a &lt; b</b>"
+    assert md.strong(md.quote("a_b")) == r"**a\_b**"
+
+``html.quote`` заменяет ``&``, ``<`` и ``>`` в тексте. Для атрибутов HTML
+он не подходит, поскольку оставляет кавычки без изменений.
+``md.quote`` ставит обратную косую черту перед метасимволами Markdown.
+
+Оба объекта поддерживают также ``emphasized``, ``underline``,
+``strikethrough``, ``monospaced``, ``heading``, ``highlighted``,
+``blockquote`` и ``link(value, link)``.
+
+Как прочитать разметку сообщения
+================================
+
+В теле сообщения ``update.message.body`` поле ``text`` содержит текст,
+а ``markup`` описывает его оформление. Свойства ``body.html_text`` и
+``body.md_text`` восстанавливают разметку по этим данным. Если сервер
+пропустил элемент в ``markup``, восстановить его по тексту нельзя.
 
 Поддерживаемые форматы
 =======================
 
-Подробная документация по форматированию: `dev.max.ru/docs <https://dev.max.ru/docs>`_.
-
-В таблице перечислены все поддерживаемые элементы форматирования:
+В таблице приведены примеры синтаксиса. См. также
+`форматирование в MAX Bot API <https://dev.max.ru/docs-api/use-cases/sending-messages/text-formatting>`_.
 
 .. list-table::
    :header-rows: 1
@@ -38,19 +69,19 @@
    * - Заголовок
      - ``<h1>текст</h1>``
      - ``# текст``
-     - только ``h1``; не задокументирован, работает
+     - ``HeadingMarkup`` не хранит уровень
    * - Выделение
      - ``<mark>текст</mark>``
      - ``^^текст^^``
-     - не отображается в web-версии; не задокументирован, работает
+     - Отображение зависит от клиента
    * - Моноширинный
-     - ``<code>текст</code>``
+     - ``<pre>текст</pre>``
      - ```текст```
-     - не отображается в web-версии
+     - Отображение зависит от клиента
    * - Цитата
      - ``<blockquote>текст</blockquote>``
      - ``> текст``
-     - не задокументирован, работает
+     - Может отсутствовать в ``markup``
    * - Ссылка
      - ``<a href="url">текст</a>``
      - ``[текст](url)``
@@ -60,39 +91,22 @@
      - ``[Полное имя](max://user/ID)``
      - текст ссылки должен быть полным именем
 
-.. note::
+По `отчёту о работе клиентов MAX <https://github.com/K1rL3s/maxo/issues/386>`_,
+для заголовков от ``h1`` до ``h6`` и от ``#`` до ``###`` сервер возвращал
+``level=1``. Все заголовки выглядели одинаково. В Markdown MAX убирал
+обратные косые черты, которые добавляет ``md.quote`` при экранировании.
 
-   ``<blockquote>`` не упомянут в официальной документации MAX, однако работает.
-
-   ``<code>`` и ``<pre>`` (моноширинный) не отображаются в web-версии клиента.
-
-.. note::
-
-   Упоминание работает только если текст ссылки является полным именем пользователя.
-
-   * ``<a href="max://user/1234567890">Иван Иванов</a>`` - сработает
-   * ``<a href="max://user/1234567890">Любой другой текст</a>`` - нет
-
-TextFormat
-==========
-
-``TextFormat`` определяет режим форматирования при отправке текста.
-
-.. code-block:: python
-
-    from maxo.enums import TextFormat
-    from maxo.types import MessageCreated
-
-    @router.message_created()
-    async def handler(message: MessageCreated):
-        await message.answer_text("<b>Привет!</b>", format=TextFormat.HTML)
-        await message.answer_text("**Привет!**", format=TextFormat.MARKDOWN)
+Клиент показывал цитату, хотя сервер возвращал ``markup: []``. В этом случае
+при повторной отправке через ``body.html_text`` или ``body.md_text`` останется
+только текст цитаты. В веб-версии и настольном клиенте выделение
+(``<mark>``) и моноширинный шрифт (``<code>``, ``<pre>``) могут выглядеть
+как обычный текст.
 
 Text API (``maxo.utils.formatting``)
 =====================================
 
-Модуль ``maxo.utils.formatting`` позволяет составлять форматированные сообщения программно,
-без написания HTML или Markdown строк вручную.
+В ``maxo.utils.formatting`` можно собрать сообщение из фрагментов текста
+и применить форматирование к каждому из них.
 
 Классы разметки
 ---------------
@@ -113,7 +127,8 @@ Text API (``maxo.utils.formatting``)
 Рендеринг и отправка
 ---------------------
 
-Для отправки нужно сконвертировать ``Text`` объект в строку через ``.as_html()`` или ``.as_markdown()``:
+Преобразуйте объект ``Text`` в строку с помощью ``.as_html()`` или
+``.as_markdown()``. При отправке укажите соответствующий формат.
 
 .. code-block:: python
 
@@ -121,18 +136,16 @@ Text API (``maxo.utils.formatting``)
     from maxo.types import MessageCreated
     from maxo.utils.formatting import Bold, Italic
 
-    @router.message_created()
-    async def handler(message: MessageCreated):
+    async def send_example(message: MessageCreated) -> None:
         text = Bold("Привет, ", Italic("мир"), "!")
 
-        # HTML
         await message.answer_text(text.as_html(), format=TextFormat.HTML)
 
-        # Markdown
         await message.answer_text(text.as_markdown(), format=TextFormat.MARKDOWN)
 
-Метод ``.as_kwargs()`` возвращает ``{"text": "...", "format": None}`` - только текст без разметки
-(entities не передаются). Подходит для отправки содержимого ``Text`` объекта как plain text.
+Чтобы отправить текст без разметки, вызовите
+``await message.answer_text(**text.as_kwargs())``. По умолчанию метод
+``.as_kwargs()`` возвращает ``{"text": "...", "format": None}`` без ``entities``.
 
 Вспомогательные функции
 ------------------------
@@ -150,13 +163,45 @@ Text API (``maxo.utils.formatting``)
 
     from maxo.enums import TextFormat
     from maxo.types import MessageCreated
-    from maxo.utils.formatting import Bold, as_key_value, as_marked_list, as_section
+    from maxo.utils.formatting import Bold, as_key_value, as_list, as_marked_list
 
-    @router.message_created()
-    async def handler(message: MessageCreated):
-        report = as_section(
+    async def send_example(message: MessageCreated) -> None:
+        report = as_list(
             Bold("Отчёт"),
             as_key_value("Статус", "активен"),
             as_marked_list("Пункт 1", "Пункт 2", "Пункт 3"),
         )
         await message.answer_text(report.as_html(), format=TextFormat.HTML)
+
+Справочник декораторов текста
+==============================
+
+.. autodata:: maxo.utils.text_decorations.html_decoration
+   :no-value:
+
+   Экземпляр ``HtmlDecoration``, доступный как ``maxo.html``.
+
+.. autodata:: maxo.utils.text_decorations.markdown_decoration
+   :no-value:
+
+   Экземпляр ``MarkdownDecoration``, доступный как ``maxo.md``.
+
+.. autoclass:: maxo.utils.text_decorations.TextDecoration
+   :members:
+   :undoc-members:
+
+.. autoclass:: maxo.utils.text_decorations.HtmlDecoration
+   :members:
+   :undoc-members:
+
+.. autoclass:: maxo.utils.text_decorations.MarkdownDecoration
+   :members:
+   :undoc-members:
+
+.. autofunction:: maxo.utils.text_decorations.add_surrogates
+
+   Преобразует строку в байты UTF-16LE.
+
+.. autofunction:: maxo.utils.text_decorations.remove_surrogates
+
+   Декодирует байты UTF-16LE в строку.

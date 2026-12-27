@@ -1,117 +1,45 @@
 Фасады
 ======
 
-Фасад - это набор методов, подмешанных прямо в объект обновления (``MessageCreated``, ``MessageCallback`` и другие), которые упрощают взаимодействие с API и работу с контекстом события. Отдельного объекта для этого не требуется - методы вызываются на самом ``update``.
+Фасад подставляет идентификатор чата, сообщения или колбэка из события.
+В обработчике можно вызвать метод самого события. Диспетчер
+:doc:`привяжет бота <bot-mixin>` до вызова обработчика.
 
-Зачем нужны фасады?
--------------------
-
-Обычно, чтобы отправить сообщение в ответ пользователю, нужно знать ``chat_id`` или ``user_id`` и вручную вызывать методы бота. В классическом подходе это выглядит так:
-
-.. code-block:: python
-
-    await bot.send_message(chat_id=chat_id, text="Hello!")
-
-
-С использованием фасада код становится короче и понятнее, так как ``update`` уже знает контекст текущего обновления (в каком чате произошло событие, кто его инициатор):
+Как ответить пользователю
+-------------------------
 
 .. code-block:: python
+
+    from maxo import Router
+    from maxo.types import MessageCreated
+
+    router = Router()
 
     @router.message_created()
     async def echo(update: MessageCreated) -> None:
-        await update.answer_text("Hello!")
+        await update.answer_text(update.text or "Текста нет")
 
-Основные возможности
---------------------
+- ``MessageCreated.answer_text`` отправляет текст и, при необходимости,
+  :doc:`клавиатуру <../utils/builders>`. В ``update.text`` лежит текст из
+  ``update.message.body.text``. У сообщения с вложением он может отсутствовать.
+- ``MessageCreated.answer`` - другое имя ``send_message``. Этот метод принимает
+  также ``media``, ``attachments`` и ``link``. Оба варианта возвращают ``Message``,
+  его можно сразу редактировать через ``await sent.edit_message(...)``.
+- ``reply_text`` добавляет ссылку на исходное сообщение.
+- ``MessageCallback.answer`` отвечает на само нажатие, как ``callback_answer``.
+  Для отдельного сообщения используйте ``answer_text``, предварительно
+  проверив, что :ref:`исходное сообщение доступно <message-callback-none>`.
+- В обработчике ``BotStarted`` вызывайте ``await update.send_message("Привет")``.
 
-- **Быстрые ответы**: методы ``answer_text``, ``reply_text``, ``send_media`` и другие автоматически подставляют нужные ID.
-- **Управление клавиатурами**: методы для быстрой отправки или редактирования клавиатур.
-- **Доступ к боту**: через свойство ``update.bot`` всегда доступен экземпляр бота.
+Если загружаете события самостоятельно, см. :ref:`bot-client-migration`.
 
 Отправка медиа
 --------------
 
-Фасады поддерживают отправку медиа двумя способами:
-
-- **Загрузка файла** - через ``InputFile`` (``BufferedInputFile``, ``FSInputFile``). Файл загружается на сервер автоматически.
-- **По токену** - через ``MediaAttachmentsRequests`` (``PhotoAttachmentRequest``, ``VideoAttachmentRequest`` и т.д.). Используется, когда медиа уже загружено ранее и известен его токен.
-
-Оба варианта можно передавать в параметр ``media`` методов ``send_message``, ``send_media`` и ``edit_message``. Тип ``MediaInput`` объединяет оба варианта:
-
-.. code-block:: python
-
-    from maxo.types.facades.attachments import MediaInput
-
-Загрузка файла
-~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-    from maxo.utils.upload_media import BufferedInputFile
-
-    photo = BufferedInputFile.image(content, "photo.jpg")
-    await update.send_media(media=photo, text="Новое фото")
-
-Все настройки загрузки собраны в ``maxo.bot.UploadConfig`` и передаются в
-``Bot(upload_config=...)``. Способ выбирается полем ``method``
-(``maxo.bot.UploadMethod``):
-
-- ``AUTO`` (по умолчанию) - большие файлы грузятся resumable-протоколом
-  (частями), мелкие - одним запросом. Порог - ``resumable_threshold``.
-- ``RESUMABLE`` - всегда частями.
-- ``SINGLE`` - всегда одним multipart-запросом.
-
-В ``UploadConfig`` также задаются размер куска и ретраи resumable-загрузки,
-ретраи отправки при ``attachment.not.ready`` и модель ожидания обработки файла
-сервером. Для больших файлов повышайте ``not_ready_max_retries`` - сервер
-обрабатывает многогигабайтные файлы дольше.
-
-Resumable-загрузка читает файл по кускам и отправляет их последовательными
-запросами. Для ``FSInputFile`` это значит, что большой файл стримится прямо с
-диска и не держится в памяти целиком - так снимается лимит на размер (обычный
-однозапросный аплоад падает на файлах около 2 ГБ). Для больших файлов
-предпочитайте ``FSInputFile``:
-
-.. code-block:: python
-
-    from maxo import Bot
-    from maxo.bot import UploadConfig, UploadMethod
-    from maxo.utils.upload_media import FSInputFile
-
-    # AUTO - значение по умолчанию; для очень больших файлов даём больше ретраев
-    config = UploadConfig(method=UploadMethod.AUTO, not_ready_max_retries=30)
-    bot = Bot(token, upload_config=config)
-
-    video = FSInputFile.video("/path/to/large_video.mp4")
-    await update.send_media(media=video, text="Большое видео")
-
-Отправка по токену
-~~~~~~~~~~~~~~~~~~
-
-Если медиа уже было загружено или получено из входящего сообщения, можно использовать токен напрямую:
-
-.. code-block:: python
-
-    from maxo.types import PhotoAttachmentRequest
-
-    photo = PhotoAttachmentRequest.factory(token=token)
-    await update.send_media(media=photo, text="Фото по токену")
-
-Комбинирование
-~~~~~~~~~~~~~~
-
-Можно смешивать оба типа в одном вызове - порядок вложений сохраняется:
-
-.. code-block:: python
-
-    from maxo.types import PhotoAttachmentRequest, VideoAttachmentRequest
-    from maxo.utils.upload_media import BufferedInputFile
-
-    media = [
-        BufferedInputFile.image(new_photo_bytes, "photo.jpg"),
-        VideoAttachmentRequest.factory(token=existing_video_token),
-    ]
-    await update.send_message(text="Микс медиа", media=media)
+``send_media`` принимает один файл или список. В ``send_message`` и
+``edit_message`` передавайте последовательность в параметре ``media``.
+Можно совместить новые файлы и токены уже загруженных вложений. Фасад
+сохранит их порядок. См. :doc:`../utils/upload_media`.
 
 Комментарии к постам
 --------------------
@@ -124,14 +52,17 @@ Resumable-загрузка читает файл по кускам и отпра
 
 .. code-block:: python
 
+    from maxo import Router
     from maxo.types import CommentCreated
+
+    router = Router()
 
     @router.comment_created()
     async def on_comment(update: CommentCreated) -> None:
         await update.reply_text("Ответ в той же ветке")
 
 В комментариях не поддерживаются вложения, клавиатуры, ``notify=False`` и ссылки с типом ``forward``.
-Фасад пишет warning и игнорирует такие параметры.
+Фасад игнорирует эти параметры и записывает предупреждение в лог.
 Если комментарии в канале отключены, MAX API может вернуть ``500 internal.error``.
 
 Создание, изменение и удаление комментария приходят отдельными событиями
@@ -142,8 +73,8 @@ Resumable-загрузка читает файл по кускам и отпра
 Список доступных фасадов
 ------------------------
 
-Ниже приведен список всех фасадов для различных типов событий. Все они
-доступны из пакета: ``from maxo.types.facades import ChatMethodsFacade``.
+Импортируйте фасады из ``maxo.types.facades``, например
+``from maxo.types.facades import ChatMethodsFacade``.
 
 .. automodule:: maxo.types.facades.bot
    :members:

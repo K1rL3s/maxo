@@ -4,111 +4,156 @@ Bot
 Создание
 --------
 
+Для разового вызова API откройте бота через ``async with``. При входе бот
+загрузит свой профиль, а при выходе закроет собственный HTTP-клиент.
+
 .. code-block:: python
+
+    import asyncio
+    import os
 
     from maxo import Bot
 
-    bot = Bot("TOKEN")
+    async def main() -> None:
+        async with Bot(os.environ["TOKEN"]) as bot:
+            print((await bot.me()).username)
 
-    # Загрузить информацию о боте и закрыть сессию на выходе
-    async with Bot("TOKEN") as bot:
-        print((await bot.me()).username)
+    if __name__ == "__main__":
+        asyncio.run(main())
 
-HTTP-сессия создаётся лениво при первом запросе и закрывается в ``bot.close()``.
-Запрос после ``close()`` откроет новую сессию: так одного бота можно запустить
-повторно, например вторым ``run_polling``. Такую сессию тоже нужно закрыть
-``bot.close()``, иначе aiohttp предупредит о незакрытой сессии.
+Без контекстного менеджера бот создаёт клиент при первом обращении к
+``bot.client`` или при запросе. Вызовите ``await bot.close()``, когда закончите.
+Следующий запрос откроет новую сессию. Её тоже нужно закрыть.
 
-``async with bot.context()`` загружает сведения о боте и закрывает свой HTTP-клиент
-даже при ошибке загрузки. Чтобы оставить клиент открытым, используйте
-``async with bot.context(auto_close=False)`` и закройте его позже через
-``await bot.close()``.
+``async with bot.context()`` закрывает собственный клиент даже при ошибке
+загрузки профиля. Параметр ``auto_close=False`` оставляет клиент открытым.
 
 Информация о боте
 -----------------
 
-- ``await bot.me()`` - запрашивает ``GET /me`` только при первом вызове, дальше отдаёт сохранённое.
-- ``await bot.get_my_info()`` - всегда идёт в API и обновляет то, что отдаёт ``me()``.
+- ``await bot.me()`` запрашивает ``GET /me`` один раз и сохраняет результат.
+- ``await bot.get_my_info()`` запрашивает профиль заново и обновляет кеш.
 
-Polling, webhook и ``async with bot`` загружают информацию сами, поэтому в хендлерах ``await bot.me()`` запроса не делает.
+При запуске Long Polling профиль загружается до обработки сообщений.
+В хендлерах можно вызывать ``await bot.me()`` без нового запроса.
 
 HTTP-клиент
 -----------
 
-Запросы к API идут через сменный HTTP-клиент unihttp ``bot.client``, по умолчанию ``default_client()``.
+Для настройки таймаутов и пула соединений передайте боту клиент
+``unihttp`` через ``client=``. Создавайте его в работающем цикле событий.
+Клиент, который вы передали сами, нужно закрыть самостоятельно.
+Здесь это делает ``async with``.
 
-Токен ставит ``AuthMiddleware``, и только на относительный URL - то есть на ``base_url`` клиента API. На полный URL (вложение, ссылка на загрузку) он не уходит.
+.. code-block:: python
 
-Сменить сессию, например на aiohttp с прокси:
+    import asyncio
+    import os
+
+    from aiohttp import ClientTimeout
+
+    from maxo import Bot, Dispatcher
+    from maxo.bot import default_client
+    from maxo.types import MessageCreated
+
+    async def main() -> None:
+        dp = Dispatcher()
+
+        @dp.message_created()
+        async def echo(update: MessageCreated) -> None:
+            await update.answer_text(update.text or "Текста нет")
+
+        async with default_client(timeout=ClientTimeout(total=60)) as client:
+            bot = Bot(os.environ["TOKEN"], client=client)
+            await dp.start_polling(bot, timeout=30)
+
+    if __name__ == "__main__":
+        asyncio.run(main())
+
+Оставляйте запас между общим таймаутом HTTP-запроса и временем ожидания
+событий на стороне MAX. В примере сервер может ждать 30 секунд, а весь
+запрос вместе с подключением и чтением ответа - 60 секунд.
+
+Если нужна своя сессия ``aiohttp``, например для прокси, передайте её в
+``default_client(session=...)``. Такой вариант запуска подойдёт для уже
+настроенного диспетчера.
 
 .. code-block:: python
 
     from aiohttp import ClientSession, ClientTimeout, TCPConnector
 
-    from maxo.bot.client import build_ssl_context, default_client
+    from maxo import Bot, Dispatcher
+    from maxo.bot import build_ssl_context, default_client
 
-    session = ClientSession(
-        connector=TCPConnector(ssl=build_ssl_context()),
-        proxy="http://proxy:3128",
-        timeout=ClientTimeout(total=60),
-        raise_for_status=False,
-    )
-    bot = Bot("TOKEN", client=default_client(session=session))
+    async def run(dp: Dispatcher, token: str, proxy: str) -> None:
+        async with ClientSession(
+            connector=TCPConnector(ssl=build_ssl_context()),
+            proxy=proxy,
+            timeout=ClientTimeout(total=60),
+            raise_for_status=False,
+        ) as session:
+            bot = Bot(token, client=default_client(session=session))
+            await dp.start_polling(bot)
 
-При передаче своей сессии используйте ``raise_for_status=False``, чтобы maxo
-мог разобрать ответ API. Например, HTTP 429 преобразуется в
-``MaxBotTooManyRequestsError``.
+Оставьте ``raise_for_status=False``, чтобы maxo мог разобрать тело ответа и
+выбрать :doc:`исключение по HTTP-статусу <../event-handling/errors>`.
+Если передана ``session``, настройте SSL, таймауты и лимит соединений в ней.
+У ``default_client`` параметры ``ssl_context``, ``timeout`` и отличающийся от
+стандартного ``limit`` в этом случае вызовут ``TypeError``.
 
-Сериализация, разбор ответов и базовый URL берутся из клиента. Если собираете клиент сами, передайте ``get_retort()`` в ``request_dumper`` и ``response_loader`` и ``base_url=maxo.bot.client.BASE_URL``.
-
-Переданный снаружи клиент бот не закрывает.
+Если создаёте клиент без ``default_client``, передайте ему
+``maxo.serialization.get_retort()`` в ``request_dumper`` и ``response_loader``,
+а ``maxo.bot.client.BASE_URL`` в ``base_url``.
 
 Файлы
 -----
 
-Токен бота уходит только в запросы к API MAX: ``Authorization`` ставится лишь
-на относительные URL методов, поэтому на хосты загрузки и скачивания он не
-попадает.
+``AuthMiddleware`` добавляет токен к запросам с относительным URL на
+``base_url`` клиента API. К полным URL загрузки и скачивания этот middleware
+токен не добавляет.
 
-- Обычная загрузка по ``upload_url`` (``bot.upload_media``) идёт через
-  ``bot.client``: к ней применяются его настройки (proxy, таймауты) и middleware.
-- ``Bot.download`` и resumable-загрузка (``bot.upload_media_resumable``) идут
-  через отдельную ``aiohttp``-сессию, а не ``bot.client``. Настройки и middleware
-  клиента к ним не применяются.
+- Обычная загрузка через ``bot.upload_media`` использует ``bot.client``,
+  включая его прокси, таймауты и middleware.
+- ``bot.download`` и ``bot.upload_media_resumable`` открывают отдельные сессии
+  ``aiohttp``. Настройки клиента к ним не применяются.
 
-Прогрев
--------
+См. :doc:`примеры отправки и скачивания файлов <../utils/upload_media>`.
 
-Конструктор ``Bot`` ничего не прогревает. Загрузчики и дамперы общего ``get_retort()`` собираются лениво на первом запросе (около 2 с для всех методов). ``Dispatcher`` вызывает ``maxo.bot.warming_up.warm_up()`` при сигнале ``BeforeStartup``, поэтому polling и webhook прогреваются сами. Если ``Bot`` используется как API-клиент, вызовите ``warm_up()`` вручную.
+.. _bot-client-migration:
+
+Переход на сменный HTTP-клиент
+------------------------------
+
+Если вы обновляете бота после
+`изменения клиента и сериализации <https://github.com/K1rL3s/maxo/pull/313>`_,
+проверьте код запуска и ручную загрузку моделей.
+
+- Замените ``await bot.start()`` на ``await bot.me()``. Старый вызов устарел.
+  Свойства ``bot.state`` больше нет. Для работы с клиентом используйте
+  ``bot.client``, для чтения профиля - ``await bot.me()``.
+- Перенесите ``json_dumps`` и ``json_loads`` из конструктора ``Bot`` в
+  ``default_client(...)``. Передайте результат как ``Bot(token, client=client)``.
+- Уберите параметр ``warming_up``. При сигнале ``BeforeStartup`` диспетчер сам
+  готовит сериализаторы. Если вы используете только Bot API, можно заранее
+  вызвать синхронную функцию ``warm_up()`` из ``maxo.bot``. Без неё загрузчики
+  и сериализаторы создаются при первом обращении.
+- Вместо ``bot.retort`` используйте общий ``get_retort()`` из
+  ``maxo.serialization``. Ручная загрузка модели больше не привязывает бота.
+  Для одного сообщения вызовите ``message.as_(bot)``, для списка -
+  ``bind_bot(messages, bot)`` из ``maxo.types``. При вызове метода через бота
+  или передаче события диспетчеру :doc:`привязка <../event-handling/bot-mixin>`
+  происходит автоматически.
+- Импортируйте ``ErrorEvent`` и ``MaxoUpdate`` из ``maxo.routing``,
+  а ``UpdateContext`` из ``maxo.routing.middlewares.update_context``.
 
 Ошибки запросов
 ---------------
 
-Все исключения - в ``maxo.errors``, общий предок - ``MaxoError``.
+Для ответа API с ошибкой перехватывайте ``MaxBotApiError`` или нужный подкласс
+из ``maxo.errors``. Сбои сети и ошибки разбора ответа обрабатываются отдельно.
 
-- ``MaxBotApiError`` - API вернул ошибку. При HTTP-ошибке maxo выбирает
-  подкласс по статусу ответа, например ``MaxBotNotFoundError`` или
-  ``MaxBotServerError``. Поле ``status_code`` хранит HTTP-статус ответа,
-  ``raw_data`` - исходное тело, а ``code``, ``error`` и ``message`` - данные ошибки.
-
-  При HTTP 2xx с ``"success": false`` или непустым ``error_code`` в JSON
-  maxo выбрасывает ``MaxBotBadRequestError``, как и при HTTP 400. Проверяйте
-  ``status_code``, чтобы различить эти случаи. При HTTP 200 в нём останется 200.
-  Устаревший метод ``AddMembers`` пропускает эту проверку тела ответа и возвращает
-  частичный результат.
-- ``adaptix.load_error.LoadError`` - ответ не разобрался в модель maxo. Пробрасывается как есть, вместе с путём до поля.
-- ``MaxBotNetworkError`` (и ``MaxBotTimeoutError``) - запрос не дошёл, повтор может помочь. ``MaxBotRequestError`` - запрос не собрать или не отправить (кривой URL и т.п.), повтор не поможет.
-
-.. code-block:: python
-
-    from maxo.errors import MaxBotForbiddenError, MaxBotNetworkError
-
-    try:
-        await bot.send_message(chat_id=chat_id, text="Привет")
-    except MaxBotForbiddenError:
-        ...  # бота удалили из чата
-    except MaxBotNetworkError:
-        ...  # повторить позже
+Даже при HTTP 2xx MAX может сообщить об ошибке в теле ответа.
+См. :ref:`таблицу HTTP-кодов и правила проверки ответа <api-errors>`.
 
 API
 ---

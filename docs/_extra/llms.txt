@@ -12,6 +12,7 @@
 - [Фильтры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/filters.html): Встроенные фильтры (`Command`, `CommandStart`), кастомные фильтры, комбинирование, интеграция с `magic_filter`.
 - [Мидлвари](https://maxo.readthedocs.io/ru/latest/pages/event-handling/middlewares.html): Outer/Inner middleware, поток выполнения, типичные сценарии.
 - [Хендлеры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/handlers.html): Сигнатуры функций-обработчиков, контекст `Ctx`, внедрение зависимостей.
+- [Внедрение зависимостей](https://maxo.readthedocs.io/ru/latest/pages/event-handling/dependency_injection.html): Передача сервисов через `workflow_data` и Dishka. Доступ к контейнеру в обработчиках, фильтрах, мидлварях и сигналах.
 - [Флаги](https://maxo.readthedocs.io/ru/latest/pages/event-handling/flags.html): Метаданные хендлеров: установка декоратором, при регистрации и фильтрами, чтение из мидлварей.
 - [FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm.html): Машина состояний, `StatesGroup`, `MemoryStorage`, `RedisStorage`.
 - [Фасады](https://maxo.readthedocs.io/ru/latest/pages/event-handling/facades.html): Как отвечать на апдейты, отправлять медиа и редактировать сообщения методами фасадов.
@@ -35,7 +36,11 @@
 
 ## Утилиты
 
-- [Link Utility](https://maxo.readthedocs.io/ru/latest/pages/utils/link.html): Сборка ссылок `max://` и `https://max.ru`, перевод ID сообщения в ссылку и обратно.
+- [Клавиатуры и вложения](https://maxo.readthedocs.io/ru/latest/pages/utils/builders.html): Как собрать ряды кнопок через `KeyboardBuilder` и добавить клавиатуру в `attachments` через `AttachmentRequestBuilder`.
+- [Отправка и скачивание файлов](https://maxo.readthedocs.io/ru/latest/pages/utils/upload_media.html): Файлы с диска и из памяти, повторная отправка по токену, загрузка частями и `bot.download`.
+- [Ссылки и диплинки](https://maxo.readthedocs.io/ru/latest/pages/utils/link.html): Параметры `start` и `startapp`, фильтр `DeeplinkFilter`, ссылки `max://` и `https://max.ru`. Как преобразовать `seq` в ссылку и обратно, добавить превью через `hide_link`.
+- [Данные мини-приложения](https://maxo.readthedocs.io/ru/latest/pages/utils/webapp.html): Проверка подписи и разбор `initData` на сервере через `safe_parse_webapp_init_data`.
+- [Участники чата](https://maxo.readthedocs.io/ru/latest/pages/utils/iterators.html): Обход страниц через `ChatMembersIterator` и выбор участников по `user_ids`.
 - [Авто-ответ на колбэк](https://maxo.readthedocs.io/ru/latest/pages/utils/callback_answer.html): `CallbackAnswerMiddleware` отвечает на `MessageCallback` после нажатия инлайн-кнопки.
 - [Действия бота в чате](https://maxo.readthedocs.io/ru/latest/pages/utils/chat_action.html): `ChatActionSender` и `ChatActionMiddleware` для повторной отправки действий в чате.
 - [Проверка контакта](https://maxo.readthedocs.io/ru/latest/pages/utils/contact.html): `check_contact_hash` сверяет `hash` контакта из кнопки `request_contact` с токеном бота.
