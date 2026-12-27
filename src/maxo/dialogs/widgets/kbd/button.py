@@ -13,6 +13,7 @@ from maxo.types import (
     CallbackButton,
     ClipboardButton,
     LinkButton,
+    MessageButton,
     MessageCallback,
     OpenAppButton,
 )
@@ -161,3 +162,17 @@ class Clipboard(Keyboard):
                 ),
             ],
         ]
+
+
+class ReplyButton(Keyboard):
+    def __init__(self, text: TextWidget, when: WhenCondition = None) -> None:
+        super().__init__(when=when)
+        self.text = text
+
+    async def _render_keyboard(
+        self,
+        data: dict[object, object],
+        manager: DialogManager,
+    ) -> RawKeyboard:
+        text = await self.text.render_text(data, manager)
+        return [[MessageButton(text=text)]]

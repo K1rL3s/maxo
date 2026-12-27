@@ -1,5 +1,9 @@
 from typing import cast
 
+import pytest
+
+from maxo import Dispatcher
+from maxo.dialogs.test_tools import BotClient
 from maxo.dialogs.test_tools.keyboard import (
     InlineButtonDataLocator,
     InlineButtonPositionLocator,
@@ -9,11 +13,13 @@ from maxo.enums import ChatType
 from maxo.types import (
     Attachments,
     CallbackButton,
+    ClipboardButton,
     InlineButtons,
     InlineKeyboardAttachment,
     LinkButton,
     Message,
     MessageBody,
+    OpenAppButton,
     Recipient,
 )
 from tests.constants import NOW
@@ -81,3 +87,19 @@ def test_locator_repr() -> None:
     assert repr(InlineButtonDataLocator("payload")) == (
         "InlineButtonDataLocator('payload')"
     )
+
+
+@pytest.mark.parametrize(
+    "button",
+    [
+        ClipboardButton(text="Copy", payload="go"),
+        OpenAppButton(text="Open", web_app="app", payload="go"),
+        CallbackButton(text="Empty", payload=""),
+    ],
+)
+async def test_click_requires_callback_data(button: InlineButtons) -> None:
+    client = BotClient(Dispatcher())
+    message = make_message([[button]])
+
+    with pytest.raises(ValueError, match="no callback data"):
+        await client.click(message, InlineButtonPositionLocator(0, 0))

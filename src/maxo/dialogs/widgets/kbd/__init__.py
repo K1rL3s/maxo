@@ -2,6 +2,7 @@ from .base import Keyboard
 from .button import (
     Button,
     Clipboard,
+    ReplyButton,
     Url,
     WebApp,
 )
@@ -76,6 +77,7 @@ __all__ = (
     "NumberedPager",
     "PrevPage",
     "Radio",
+    "ReplyButton",
     "RequestContact",
     "RequestLocation",
     "Row",
