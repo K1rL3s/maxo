@@ -2,11 +2,13 @@ import pytest
 
 from maxo import Dispatcher
 from maxo.dialogs import Dialog, DialogManager, Window, setup_dialogs
+from maxo.dialogs.api.exceptions import InvalidKeyboardType
 from maxo.dialogs.test_tools import BotClient, MockMessageManager
 from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
 from maxo.dialogs.widgets.input import MessageInput
 from maxo.dialogs.widgets.kbd import ReplyButton
 from maxo.dialogs.widgets.text import Const, Format
+from maxo.enums import ChatType
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.routing.filters import CommandStart
@@ -19,7 +21,7 @@ class Survey(StatesGroup):
     question = State()
 
 
-async def test_reply_button_sends_plain_text(
+async def test_reply_button_sends_plain_text_in_private_chat(
     message_manager: MockMessageManager,
 ) -> None:
     received: list[MessageCreated] = []
@@ -64,5 +66,9 @@ async def test_reply_button_sends_plain_text(
     with pytest.raises(ValueError, match="no callback data"):
         await client.click(message, locator)
     await client.send(button.unsafe_text)
-    assert [event.message.body.text for event in received] == ["Ответ: Да"]
+    assert [event.text for event in received] == ["Ответ: Да"]
     assert not message_manager.answered_callbacks
+
+    group = BotClient(dp, chat_id=-1, chat_type=ChatType.CHAT, bot=client.bot)
+    with pytest.raises(InvalidKeyboardType):
+        await group.send("/start")
