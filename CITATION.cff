@@ -3,6 +3,8 @@
 
 cff-version: 1.2.0
 title: maxo
+version: '0.11.0'
+date-released: '2026-12-02'
 message: >-
   Если вы используете этот проект,
   пожалуйста, укажите его следующим образом.
@@ -11,7 +13,7 @@ authors:
   - given-names: Кирилл
     family-names: Лесовой
     email: kirill.lesovoi@mail.ru
-repository-code: 'https://github.com/k1rl3s/maxo'
+repository-code: 'https://github.com/K1rL3s/maxo'
 url: 'https://maxo.readthedocs.io'
 abstract: Асинхронный фреймворк для создания ботов MAX.ru на Python.
 keywords:

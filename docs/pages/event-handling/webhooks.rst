@@ -97,9 +97,9 @@ URL должны совпадать с тем, что вернул ``get_subscri
 
 **maxo** поддерживает несколько популярных веб-фреймворков "из коробки".
 
-.. tabs::
+.. tab-set::
 
-    .. tab:: aiohttp
+    .. tab-item:: aiohttp
 
         .. code-block:: python
 
@@ -153,7 +153,7 @@ URL должны совпадать с тем, что вернул ``get_subscri
                 logging.basicConfig(level=logging.DEBUG)
                 main()
 
-    .. tab:: FastAPI
+    .. tab-item:: FastAPI
 
         .. code-block:: python
 

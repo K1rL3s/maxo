@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Вопросы о maxo
+    url: https://github.com/K1rL3s/maxo/discussions/categories/q-a
+    about: Задайте вопрос в GitHub Discussions или найдите готовый ответ
   - name: Телеграм чат maxo
     url: https://t.me/maxo_py
     about: Связь по всем вопросам
