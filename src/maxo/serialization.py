@@ -1,7 +1,8 @@
 import dataclasses
 import typing
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from datetime import UTC, datetime
+from enum import StrEnum
 from functools import cache
 from typing import Any
 
@@ -10,6 +11,7 @@ from adaptix.type_tools import exec_type_checking
 from unihttp.serializers.adaptix.marker_tools import for_marker
 from unihttp.serializers.adaptix.serialize import DEFAULT_RETORT
 
+from maxo import loggers
 from maxo._internal.adaptix import concat_provider, has_tag_provider, is_subclass
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import QueryMarker
@@ -17,8 +19,12 @@ from maxo.enums import (
     AttachmentRequestType,
     AttachmentType,
     ButtonType,
+    ChatAdminPermission,
+    ChatType,
     MarkupElementType,
+    MessageLinkType,
     UpdateType,
+    VideoType,
 )
 from maxo.omit import Omitted
 from maxo.types import (
@@ -55,9 +61,11 @@ from maxo.types import (
     InlineKeyboardAttachmentRequest,
     LinkButton,
     LinkMarkup,
+    LinkedMessage,
     LocationAttachment,
     LocationAttachmentRequest,
     MarkupElements,
+    MessageBody,
     MessageButton,
     MessageCallback,
     MessageCreated,
@@ -68,6 +76,7 @@ from maxo.types import (
     PhotoAttachment,
     PhotoAttachmentRequest,
     QuoteMarkup,
+    Recipient,
     RequestContactButton,
     RequestGeoLocationButton,
     ShareAttachment,
@@ -186,6 +195,8 @@ def _load_datetime(time: int) -> datetime:
 def create_retort() -> Retort:
     exec_type_checking(base)
 
+    attachments_field = P[is_subclass(MessageBody)].attachments
+    message_attachment = attachments_field[list[Attachments]][Attachments]
     extended = DEFAULT_RETORT.extend(
         recipe=[
             TAG_PROVIDERS,
@@ -209,6 +220,41 @@ def create_retort() -> Retort:
                 chain=Chain.FIRST,
             ),
             loader(P[datetime], _load_datetime),
+            loader(
+                attachments_field,
+                lambda items: _known_parts(items, _ATTACHMENT_TAGS, "Attachment"),
+                chain=Chain.FIRST,
+            ),
+            loader(
+                P[is_subclass(MessageBody)].markup,
+                lambda items: _known_parts(items, _MARKUP_TAGS, "MarkupElement"),
+                chain=Chain.FIRST,
+            ),
+            loader(
+                message_attachment[InlineKeyboardAttachment].payload.buttons,
+                _known_buttons,
+                chain=Chain.FIRST,
+            ),
+            loader(
+                P[BotAdminPermissionsChanged].permissions,
+                _known_permissions,
+                chain=Chain.FIRST,
+            ),
+            loader(
+                P[Recipient].chat_type,
+                lambda value: _enum_or_unknown(value, ChatType.UNKNOWN),
+                chain=Chain.FIRST,
+            ),
+            loader(
+                message_attachment[VideoAttachment].video_type,
+                lambda value: _enum_or_unknown(value, VideoType.UNKNOWN),
+                chain=Chain.FIRST,
+            ),
+            loader(
+                P[is_subclass(LinkedMessage)].type,
+                lambda value: _enum_or_unknown(value, MessageLinkType.UNKNOWN),
+                chain=Chain.FIRST,
+            ),
             name_mapping(UploadMediaResult, map={"file_id": "fileId"}),
             name_mapping(is_subclass(FacadeMaxoType), skip=["_bot"]),
             loader(P[is_subclass(FacadeMaxoType)]._bot, lambda v: v),  # noqa: SLF001
@@ -240,3 +286,50 @@ def _omit_none_query_values(method: MaxoMethod[object]) -> MaxoMethod[object]:
         return method
 
     return dataclasses.replace(method, **replacements)
+
+
+def _is_unknown(value: object, known: Container[str], name: str) -> bool:
+    if not isinstance(value, str) or not value or value in known:
+        return False
+    loggers.methods.warning("Неизвестное значение %r для %s", value[:64], name)
+    return True
+
+
+def _known_parts(items: object, tags: Mapping[type, str], name: str) -> object:
+    if not isinstance(items, list):
+        return items
+    known = tags.values()
+    return [
+        item
+        for item in items
+        if not isinstance(item, Mapping)
+        or not _is_unknown(item.get("type"), known, name)
+    ]
+
+
+def _known_buttons(rows: object) -> object:
+    if not isinstance(rows, list):
+        return rows
+    result = []
+    for row in rows:
+        buttons = _known_parts(row, _BUTTON_TAGS, "Button")
+        if buttons or not row:
+            result.append(buttons)
+    return result
+
+
+def _known_permissions(items: object) -> object:
+    if not isinstance(items, list):
+        return items
+    return [
+        item
+        for item in items
+        if not _is_unknown(item, ChatAdminPermission, "ChatAdminPermission")
+    ]
+
+
+def _enum_or_unknown(value: object, fallback: StrEnum) -> object:
+    enum = type(fallback)
+    if _is_unknown(value, enum, enum.__name__):
+        return fallback.value
+    return value

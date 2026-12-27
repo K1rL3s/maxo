@@ -10,3 +10,4 @@ class VideoType(StrEnum):
 
     VIDEO = "video"
     VIDEO_MESSAGE = "video_message"
+    UNKNOWN = "unknown"

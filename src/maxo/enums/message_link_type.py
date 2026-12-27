@@ -6,3 +6,4 @@ class MessageLinkType(StrEnum):
 
     FORWARD = "forward"
     REPLY = "reply"
+    UNKNOWN = "unknown"

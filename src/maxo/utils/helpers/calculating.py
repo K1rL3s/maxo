@@ -7,9 +7,7 @@ def calculate_chat_id_and_user_id(
     chat_id: Omittable[int | None],
     user_id: Omittable[int | None],
 ) -> tuple[Omittable[int], Omittable[int]]:
-    if chat_type is ChatType.CHAT:
-        # Если мы в чате, то нам не надо отправлять сообщение юзеру,
-        # поэтому остаётся только chat_id
+    if chat_type is ChatType.CHAT or chat_type is ChatType.CHANNEL:
         return chat_id if is_defined(chat_id) else Omitted(), Omitted()
     if chat_type is ChatType.DIALOG:
         # Если мы в личке, то API хавает и чат, и юзера
@@ -17,10 +15,5 @@ def calculate_chat_id_and_user_id(
             chat_id if is_defined(chat_id) else Omitted(),
             user_id if is_defined(user_id) else Omitted(),
         )
-    if chat_type is ChatType.CHANNEL:
-        # То же, что ChatType.CHAT
-        return chat_id if is_defined(chat_id) else Omitted(), Omitted()
-    # ChatType.PRIVATE/GROUP/SUPERGROUP - алиасы значений выше,
-    # поэтому сюда исполнение не доходит.
     msg = f"Неизвестный тип чата: {chat_type}"
     raise AssertionError(msg)
