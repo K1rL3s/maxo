@@ -15,6 +15,7 @@ from maxo.dialogs.widgets.kbd import (
     RequestContact,
     RequestLocation,
     Row,
+    Start,
     SwitchTo,
     Url,
     WebApp,
@@ -25,8 +26,8 @@ from maxo.types import MessageButton
 
 
 class Preview(StatesGroup):
-    main = State()
     details = State()
+    main = State()
 
 
 class Messages(Keyboard):
@@ -63,6 +64,7 @@ async def test_preview_simulates_only_callback_buttons(simulate_events: bool) ->
     html = await render_preview_content(dp, simulate_events=simulate_events)
 
     assert clicked.await_count == int(simulate_events)
+    assert html.index("Меню") < html.index("Детали")
     assert html.count('class="keyboard-row"') == 4
     assert 'keyboard-button-disabled">Закрыть</span>' in html
     assert ('class="keyboard-button">Дальше</a>' in html) is simulate_events
@@ -75,7 +77,7 @@ async def test_preview_simulates_only_callback_buttons(simulate_events: bool) ->
         "Геопозиция",
         "Ответить",
     ):
-        assert label in html
+        assert f'keyboard-button-disabled">{label}</span>' in html
     assert "Omitted" not in html
 
 
@@ -91,3 +93,22 @@ async def test_preview_disables_switch_to_state_without_window() -> None:
     html = await render_preview_content(dp, simulate_events=True)
 
     assert 'keyboard-button-disabled">Детали</span>' in html
+
+
+async def test_preview_requires_start_to_enter_another_dialog() -> None:
+    class Other(StatesGroup):
+        main = State()
+
+    window = Window(
+        Const("Меню"),
+        SwitchTo(Const("Переключить"), id="switch", state=Other.main),
+        Start(Const("Запустить"), id="start", state=Other.main),
+        state=Preview.main,
+    )
+    dp = Dispatcher()
+    dp.include(Dialog(window), Dialog(Window(Const("Другой"), state=Other.main)))
+
+    html = await render_preview_content(dp, simulate_events=True)
+
+    assert 'keyboard-button-disabled">Переключить</span>' in html
+    assert 'class="keyboard-button">Запустить</a>' in html

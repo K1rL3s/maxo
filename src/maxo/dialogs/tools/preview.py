@@ -193,6 +193,8 @@ class FakeManager(DialogManager):
         state: State,
         show_mode: ShowMode | None = None,
     ) -> None:
+        if state.group != self.current_context().state.group:
+            raise ValueError("Cannot switch to another state group")
         self.set_state(state)
 
     async def start(
@@ -309,13 +311,13 @@ def create_photo(media: MediaAttachment | None) -> str | None:
 
 async def create_button(
     title: str,
-    callback: str,
+    callback: str | None,
     manager: FakeManager,
     state: State,
     dialog: "Dialog",
     simulate_events: bool,
 ) -> RenderButton:
-    if not simulate_events:
+    if not simulate_events or callback is None:
         return RenderButton(title=title, state=state.state or "")
     fake_user = User(
         user_id=1,
@@ -396,20 +398,13 @@ async def render_inline_keyboard(
 ) -> list[list[RenderButton]]:
     return [
         [
-            (
-                await create_button(
-                    title=button.text,
-                    callback=button.payload,
-                    manager=manager,
-                    dialog=dialog,
-                    state=state,
-                    simulate_events=simulate_events,
-                )
-                if isinstance(button, CallbackButton)
-                else RenderButton(
-                    title=button.text if is_defined(button.text) else "",
-                    state=state.state or "",
-                )
+            await create_button(
+                title=button.text if is_defined(button.text) else "",
+                callback=button.payload if isinstance(button, CallbackButton) else None,
+                manager=manager,
+                dialog=dialog,
+                state=state,
+                simulate_events=simulate_events,
             )
             for button in row
         ]
