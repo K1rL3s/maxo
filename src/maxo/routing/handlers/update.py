@@ -7,6 +7,7 @@ from typing import (
     Generic,
     Protocol,
     TypeVar,
+    cast,
     overload,
     runtime_checkable,
 )
@@ -101,6 +102,14 @@ class UpdateHandler(
         update = ctx.pop("update")
         kwargs = self._prepare_kwargs(ctx)
         ctx["update"] = update
-        if self._awaitable:
-            return await self._handler_fn(update, **kwargs)  # type: ignore[misc, no-any-return]
-        return await asyncio.to_thread(self._handler_fn, update, **kwargs)  # type: ignore[arg-type]
+        if self._awaitable:  # _awaitable was detected when the handler was registered
+            async_handler = cast(
+                Callable[Concatenate[_UpdateT, ...], Awaitable[_ReturnT_co]],
+                self._handler_fn,
+            )
+            return await async_handler(update, **kwargs)
+        sync_handler = cast(
+            Callable[Concatenate[_UpdateT, ...], _ReturnT_co],
+            self._handler_fn,
+        )
+        return await asyncio.to_thread(sync_handler, update, **kwargs)

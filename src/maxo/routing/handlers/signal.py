@@ -1,7 +1,7 @@
 import asyncio
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Generic, Protocol, TypeVar, overload, runtime_checkable
+from typing import Any, Generic, Protocol, TypeVar, cast, overload, runtime_checkable
 
 from maxo.routing.ctx import Ctx
 from maxo.routing.filters.logic import combine_filters
@@ -86,6 +86,12 @@ class SignalHandler(Handler[_SignalT, _ReturnT_co], Generic[_SignalT, _ReturnT_c
 
     async def __call__(self, ctx: Ctx) -> _ReturnT_co:
         kwargs = self._prepare_kwargs(ctx)
+        # _awaitable was detected when the handler was registered.
         if self._awaitable:
-            return await self._handler_fn(**kwargs)  # type: ignore[misc, no-any-return]
-        return await asyncio.to_thread(self._handler_fn, **kwargs)  # type: ignore[arg-type]
+            async_handler = cast(
+                Callable[..., Awaitable[_ReturnT_co]],
+                self._handler_fn,
+            )
+            return await async_handler(**kwargs)
+        sync_handler = cast(Callable[..., _ReturnT_co], self._handler_fn)
+        return await asyncio.to_thread(sync_handler, **kwargs)
