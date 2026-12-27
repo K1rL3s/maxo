@@ -1,6 +1,11 @@
 # ruff: noqa: SLF001
 
-__all__ = ("CONTAINER_NAME", "MaxoProvider", "inject", "setup_dishka")
+__all__ = (
+    "CONTAINER_NAME",
+    "MaxoProvider",
+    "inject",
+    "setup_dishka",
+)
 
 from collections.abc import Callable, Generator
 from inspect import Parameter, signature
