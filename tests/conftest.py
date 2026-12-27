@@ -47,8 +47,7 @@ def message_data(text: str = "hello") -> dict[str, object]:
 
 
 def only_request(make_request: AsyncMock) -> HTTPRequest:
-    (call,) = make_request.await_args_list
-    request: HTTPRequest = call.args[0]
+    (request,) = sent_requests(make_request)
     return request
 
 
@@ -62,3 +61,7 @@ def bot_info_response(name: str = "Test") -> HTTPResponse[object]:
             "last_activity_time": 0,
         },
     )
+
+
+def sent_requests(make_request: AsyncMock) -> list[HTTPRequest]:
+    return [call.args[0] for call in make_request.await_args_list]
