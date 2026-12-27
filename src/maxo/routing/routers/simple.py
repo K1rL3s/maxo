@@ -118,6 +118,7 @@ class Router(BaseRouter):
         self._children_routers: MutableSequence[BaseRouter] = []
         self._parent_router: BaseRouter | None = None
         self._state: RouterState = EmptyRouterState()
+        self._started_observers: tuple[Observer[Any, Any, Any], ...] = ()
         self._outer_chains: dict[int, NextMiddleware[BaseUpdate]] = {}
 
     def __repr__(self) -> str:
@@ -132,9 +133,14 @@ class Router(BaseRouter):
         self._state = value
         self._outer_chains.clear()
         if isinstance(value, StartedRouterState):
-            for observer in self.observers.values():
+            observers = {
+                id(obs): obs
+                for obs in (*self._started_observers, *self.observers.values())
+            }
+            self._started_observers = tuple(observers.values())
+            for observer in self._started_observers:
                 outer = observer.middleware.outer
-                if outer.middlewares and id(observer) not in self._outer_chains:
+                if outer.middlewares:
                     self._outer_chains[id(observer)] = outer.wrap_middlewares(
                         partial(self._trigger, observer=observer),
                     )
@@ -195,8 +201,7 @@ class Router(BaseRouter):
     ) -> None:
         self.state = StartedRouterState()
 
-        observers = {id(observer): observer for observer in self.observers.values()}
-        for observer in observers.values():
+        for observer in self._started_observers:
             observer.state = StartedObserverState()
 
             observer.middleware.inner.state = StartedMiddlewareManagerState()
@@ -205,11 +210,12 @@ class Router(BaseRouter):
     async def _emit_before_shutdown_handler(self) -> None:
         self.state = EmptyRouterState()
 
-        for observer in self.observers.values():
+        for observer in self._started_observers or self.observers.values():
             observer.state = EmptyObserverState()
 
             observer.middleware.inner.state = EmptyMiddlewareManagerState()
             observer.middleware.outer.state = EmptyMiddlewareManagerState()
+        self._started_observers = ()
 
     @property
     def parent_router(self) -> BaseRouter | None:

@@ -115,6 +115,11 @@ async def test_replaced_observer_and_unregistered_handler() -> None:
     result = await dp.message_removed.execute_handler(ctx, replacement.handlers[0])
     assert result == "inner custom"
 
+    await dp.feed_signal(BeforeShutdown())
+    dp.message_removed.middleware.inner(prefix("added"))
+    dp.observers[MessageRemoved] = dp.message_removed
+    assert await dp.feed_update(event) == "outer inner added original"
+
 
 async def test_frozen_signal_chains_visit_all_handlers_and_children() -> None:
     dp = Dispatcher(disable_fsm=True)
