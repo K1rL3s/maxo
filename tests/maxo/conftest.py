@@ -1,3 +1,5 @@
+from time import get_clock_info
+
 from unihttp.http import HTTPResponse
 
 from maxo.backoff import BackoffConfig
@@ -16,3 +18,10 @@ def update_data(text: str, timestamp: int = 1000) -> dict[str, object]:
         "timestamp": timestamp,
         "message": message_data(text),
     }
+
+
+def assert_retry_delays(attempts: list[float]) -> None:
+    first, second, third = attempts
+    resolution = get_clock_info("monotonic").resolution
+    assert second - first >= RETRY_BACKOFF.min_delay - resolution
+    assert third - second >= RETRY_BACKOFF.max_delay - resolution
