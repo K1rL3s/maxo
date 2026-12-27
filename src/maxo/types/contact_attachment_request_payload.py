@@ -9,7 +9,7 @@ class ContactAttachmentRequestPayload(MaxoType):
         contact_id: ID контакта, если он зарегистрирован в MAX
         name: Имя контакта
         vcf_info: Полная информация о контакте в формате VCF
-        vcf_phone: Телефон контакта в формате VCF
+        vcf_phone: Одного номера телефона недостаточно. Укажите contact_id или vcf_info
     """
 
     name: str | None = None
@@ -20,7 +20,7 @@ class ContactAttachmentRequestPayload(MaxoType):
     vcf_info: Omittable[str | None] = Omitted()
     """Полная информация о контакте в формате VCF"""
     vcf_phone: Omittable[str | None] = Omitted()
-    """Телефон контакта в формате VCF"""
+    """Одного номера телефона недостаточно. Укажите contact_id или vcf_info"""
 
     @property
     def unsafe_contact_id(self) -> int:

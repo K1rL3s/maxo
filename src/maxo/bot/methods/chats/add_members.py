@@ -10,7 +10,7 @@ from maxo.warnings import MaxoDeprecationWarning
 
 
 @deprecated(
-    "MAX удалил POST /chats/{chatId}/members 30 сентября 2026",
+    "С 9 сентября 2026 года MAX ограничил работу метода POST /chats/{chatId}/members",
     category=MaxoDeprecationWarning,
     stacklevel=2,
 )

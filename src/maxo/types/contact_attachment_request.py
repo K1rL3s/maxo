@@ -31,13 +31,14 @@ class ContactAttachmentRequest(AttachmentRequest):
         vcf_phone: Omittable[str | None] = Omitted(),
     ) -> Self:
         """
-        Фабричный метод.
+        Для отправки контакта передайте contact_id или карточку VCF в vcf_info.
+        Одного номера телефона в vcf_phone недостаточно.
 
         Args:
             name: Имя контакта.
-            contact_id: ID контакта, если он зарегистирован в MAX.
+            contact_id: ID контакта в MAX.
             vcf_info: Полная информация о контакте в формате VCF.
-            vcf_phone: Телефон контакта в формате VCF.
+            vcf_phone: Номер телефона. Поле сохранено для совместимости
 
         """
         return cls(
