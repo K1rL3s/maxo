@@ -1,7 +1,7 @@
 import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
-from enum import Enum, StrEnum, auto
+from enum import Enum, IntEnum, StrEnum, auto
 from fractions import Fraction
 from typing import Any, Optional, Union
 from unittest.mock import AsyncMock
@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from magic_filter import F
 
+from maxo import Ctx
 from maxo.enums import ChatType
 from maxo.integrations.magic_filter import MagicFilter
 from maxo.omit import Omitted
@@ -483,3 +484,48 @@ class TestMessageCallbackFilterCall:
 
     def test_str_contains_payload_name(self) -> None:
         assert "MyPayload" in str(MessageCallbackFilter(payload=MyPayload, filter=None))
+
+
+class Level(IntEnum):
+    LOW = -1
+    NEUTRAL = 0
+    HIGH = 2
+
+
+class Code(Enum):
+    TWO = "2"
+
+
+class ChangeLevel(Payload, prefix="level"):
+    value: Level
+    previous: Level | None
+    code: Code
+
+
+def test_int_enum_round_trip_preserves_string_enum() -> None:
+    data = ChangeLevel(value=Level.HIGH, previous=Level.LOW, code=Code.TWO)
+
+    decoded = ChangeLevel.unpack(data.pack())
+
+    assert decoded.value is Level.HIGH
+    assert decoded.previous is Level.LOW
+    assert decoded.code is Code.TWO
+
+
+@pytest.mark.parametrize("raw", ["3", "high"])
+async def test_invalid_int_enum_member(raw: str) -> None:
+    data = f"level:{raw}::2"
+    with pytest.raises(ValueError, match="Cannot decode value="):
+        ChangeLevel.unpack(data)
+
+    ctx = Ctx({})
+    assert not await ChangeLevel.filter()(make_callback(data), ctx)
+    assert "payload" not in ctx
+
+
+async def test_filter_stores_int_enum_and_empty_optional() -> None:
+    ctx = Ctx({})
+
+    assert await ChangeLevel.filter()(make_callback("level:0::2"), ctx)
+    assert ctx["payload"].value is Level.NEUTRAL
+    assert ctx["payload"].previous is None
