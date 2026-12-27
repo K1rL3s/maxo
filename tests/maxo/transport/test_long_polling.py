@@ -414,3 +414,21 @@ async def test_start_me_failure_occurs_after_before_startup(
     assert [req.url for req in requests] == ["me"]
     assert signals == ["before"]
     assert (api_bot.client is not client) == auto_close_bot
+
+
+def test_run_polling_uses_custom_backoff(
+    dispatcher: Dispatcher,
+    make_request: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    requests = serve(
+        make_request,
+        bot_info_response(),
+        subscriptions_response(),
+        ValueError("temporary"),
+    )
+
+    dispatcher.run_polling(make_bot(), backoff_config=FAST_BACKOFF)
+
+    assert [req.url for req in requests[-2:]] == ["updates", "updates"]
+    assert f"Sleep for {FAST_BACKOFF.min_delay:f} seconds" in caplog.text
