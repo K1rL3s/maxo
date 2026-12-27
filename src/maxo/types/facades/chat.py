@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
+from maxo._internal.limits import validate_text
 from maxo.enums import TextFormat
 from maxo.omit import Omittable, Omitted
 from maxo.types.attachments import AttachmentsRequests
@@ -37,6 +38,7 @@ class ChatMethodsFacade(AttachmentsFacade):
         media: Sequence[MediaInput] | None = None,
         attachments: Sequence[AttachmentsRequests] | None = None,
     ) -> "Message":
+        validate_text(text)
         prepared_attachments = await self.build_attachments(
             base=attachments or [],
             keyboard=keyboard,

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypeAlias
 from unihttp.http import UploadFile
 
 from maxo import loggers
+from maxo._internal.limits import validate_attachments, validate_upload
 from maxo.enums import UploadType
 from maxo.errors.api import RetvalReturnedError
 from maxo.omit import is_defined
@@ -14,9 +15,6 @@ from maxo.types.facades.subscription import SubscriptionMethodsFacade
 from maxo.types.file_attachment_request import FileAttachmentRequest
 from maxo.types.inline_keyboard_attachment_request import (
     InlineKeyboardAttachmentRequest,
-)
-from maxo.types.inline_keyboard_attachment_request_payload import (
-    InlineKeyboardAttachmentRequestPayload,
 )
 from maxo.types.photo_attachment_request import PhotoAttachmentRequest
 from maxo.types.video_attachment_request import VideoAttachmentRequest
@@ -55,13 +53,12 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
 
         if keyboard is not None:
             attachments.append(
-                InlineKeyboardAttachmentRequest(
-                    payload=InlineKeyboardAttachmentRequestPayload(
-                        buttons=[list(row) for row in keyboard],
-                    ),
+                InlineKeyboardAttachmentRequest.factory(
+                    buttons=[list(row) for row in keyboard],
                 ),
             )
 
+        validate_attachments([*attachments, *files] if files else attachments)
         if files:
             attachments.extend(await self._build_media(files))
 
@@ -118,6 +115,9 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
         if sizes is None:
             sizes = await asyncio.gather(*(file.size() for file in files))
 
+        for file, size in zip(files, sizes, strict=True):
+            validate_upload(file, size)
+
         result = await asyncio.gather(
             *(
                 self.upload_media(file, size)
@@ -142,9 +142,7 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
     ) -> tuple[UploadType, str]:
         if size is None:
             size = await file.size()
-        if size <= 0:
-            msg = "Нельзя загрузить пустой файл"
-            raise ValueError(msg)
+        validate_upload(file, size)
 
         result: UploadEndpoint = await self.bot.get_upload_url(type=file.type)
 

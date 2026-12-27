@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
+from maxo._internal.limits import validate_text
 from maxo.enums import MessageLinkType, TextFormat
 from maxo.errors import AttributeIsEmptyError
 from maxo.omit import Omittable, Omitted, is_defined
@@ -76,6 +77,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
                 attachments=attachments,
             )
 
+        validate_text(text)
         recipient = message.recipient
         sender = message.sender
         chat_id, user_id = calculate_chat_id_and_user_id(
@@ -208,6 +210,7 @@ class MessageMethodsFacade(ChatMethodsFacade):
 
         if text is None:
             text = message.body.text
+        validate_text(text)
 
         if attachments is None and keyboard is None and media is None:
             # Для случая, когда не надо редачить аттачменты
