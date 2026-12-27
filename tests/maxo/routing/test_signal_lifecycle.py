@@ -99,7 +99,10 @@ async def test_filtered_startup_still_rejects_cycles() -> None:
         await dp.feed_signal(BeforeStartup())
 
 
-async def test_shutdown_unlocks_started_subtree_before_outer_middleware() -> None:
+@pytest.mark.parametrize("direct", [False, True])
+async def test_shutdown_unlocks_started_subtree_before_outer_middleware(
+    direct: bool,
+) -> None:
     dp = Dispatcher()
     branch = Router()
     leaf = Router()
@@ -109,7 +112,9 @@ async def test_shutdown_unlocks_started_subtree_before_outer_middleware() -> Non
     with pytest.raises(StateError):
         leaf.include(Router())
 
-    @dp.before_shutdown.middleware.outer()
+    entry = branch if direct else dp
+
+    @entry.before_shutdown.middleware.outer()
     async def stop(
         update: BeforeShutdown,
         ctx: Ctx,
@@ -117,7 +122,10 @@ async def test_shutdown_unlocks_started_subtree_before_outer_middleware() -> Non
     ) -> None:
         leaf.include(Router())
 
-    await dp.feed_signal(BeforeShutdown())
+    if direct:
+        await branch.trigger(Ctx({"update": BeforeShutdown()}))
+    else:
+        await dp.feed_signal(BeforeShutdown())
     assert len(leaf.children_routers) == 1
 
 

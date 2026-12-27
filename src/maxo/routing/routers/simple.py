@@ -179,9 +179,7 @@ class Router(BaseRouter):
 
     def _set_started(self, *, started: bool) -> None:
         router_state = StartedRouterState if started else EmptyRouterState
-        if self.parent_router is not None and isinstance(self.state, router_state):
-            return
-
+        nested = self.parent_router is not None
         observer_state = StartedObserverState if started else EmptyObserverState
         middleware_state = (
             StartedMiddlewareManagerState if started else EmptyMiddlewareManagerState
@@ -193,12 +191,14 @@ class Router(BaseRouter):
             if id(router) in seen:
                 continue
             seen.add(id(router))
+            pending.extend(router.children_routers)
+            if nested and isinstance(router.state, router_state):
+                continue
             router.state = router_state()
             for observer in router.observers.values():
                 observer.state = observer_state()
                 observer.middleware.inner.state = middleware_state()
                 observer.middleware.outer.state = middleware_state()
-            pending.extend(router.children_routers)
 
     @property
     def parent_router(self) -> BaseRouter | None:
