@@ -109,9 +109,17 @@
 ----------------------------
 
 В фоновой задаче используйте тот же диспетчер, который получает события.
-Вызов ``await dp.fsm.get_context(bot, chat_id, user_id)`` вернёт ``FSMContext``
-для указанного чата и пользователя в хранилище диспетчера.
 При ``Dispatcher(disable_fsm=True)`` значение ``dp.fsm`` равно ``None``.
+
+- ``await dp.fsm.resolve_context(bot, chat_id, user_id)`` выбирает ключ по
+  стратегии диспетчера, как и обработчик. Если нужного ID нет, метод вернёт
+  ``None``. Например, для ``FSMStrategy.CHAT`` достаточно передать
+  ``chat_id`` и указать ``user_id=None``.
+- ``await dp.fsm.get_context(bot, chat_id, user_id)`` использует оба ID
+  без изменений при любой стратегии.
+
+Даже если у пользователя нет активного шага, по ключу вы получите
+``FSMContext``. В этом случае ``await state.get_state()`` вернёт ``None``.
 
 Допустим, обработчик сохраняет уникальный номер каждой новой анкеты через
 ``await fsm_context.update_data(form_id=form_id)``. Когда срок заполнения
@@ -130,7 +138,10 @@
         if dp.fsm is None:
             return
 
-        state = await dp.fsm.get_context(bot, chat_id, user_id)
+        state = await dp.fsm.resolve_context(bot, chat_id, user_id)
+        if state is None:
+            return
+
         async with isolation.lock(key=state.key):
             if await state.get_value("form_id") == form_id:
                 await state.clear()
@@ -138,13 +149,6 @@
 Вне обработчика контекст сам не захватывает блокировку. Задача и диспетчер
 используют один экземпляр ``SimpleEventIsolation``, чтобы обработчик в том же
 процессе не успел изменить анкету между проверкой и очисткой.
-
-Если ID могут отсутствовать, вызовите
-``await dp.fsm.resolve_context(bot, chat_id, user_id)``. Метод выбирает ключ
-по тем же правилам, что и при обработке событий. По умолчанию он вернёт
-``None``, если хотя бы один ID равен ``None``. Если оба ID известны, метод
-вернёт контекст даже без активного шага. В этом случае ``await state.get_state()``
-вернёт ``None``.
 
 Для создания контекста оба метода получают ID бота через ``await bot.me()``.
 Первый вызов может отправить запрос ``GET /me``. Если несколько ботов используют
@@ -187,3 +191,51 @@ RedisStorage
 
     storage = RedisStorage.from_url("redis://localhost:6379/0")
     dispatcher = Dispatcher(storage=storage)
+
+Стратегии FSM
+-------------
+
+По умолчанию у каждого пользователя своя анкета в каждом чате. Для общей
+викторины выберите ``FSMStrategy.CHAT``. Тогда один участник сможет продолжить
+игру с вопроса, на котором остановился другой.
+
+.. code-block:: python
+
+    from maxo import Dispatcher
+    from maxo.fsm import FSMStrategy
+
+    dispatcher = Dispatcher(fsm_strategy=FSMStrategy.CHAT)
+
+Для событий с одинаковым ключом ``StorageKey`` бот использует одно состояние,
+общие данные и блокировку. Стратегия задаёт поля ``chat_id`` и ``user_id`` ключа.
+В ``update_context`` остаются исходные ID.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Стратегия
+     - Для кого хранится состояние
+     - Пара в ``StorageKey``
+   * - ``USER_IN_CHAT`` (по умолчанию)
+     - Для пользователя в конкретном чате
+     - ``(chat_id, user_id)``
+   * - ``CHAT``
+     - Для всех участников чата
+     - ``(chat_id, chat_id)``
+   * - ``GLOBAL_USER``
+     - Для пользователя во всех чатах
+     - ``(user_id, user_id)``
+
+Для ``USER_IN_CHAT`` нужны оба ID. Для события ``BotAddedToChat`` без пользователя
+подходит только ``CHAT``, а для ``MessageCallback`` без сообщения - только
+``GLOBAL_USER``. Значение ``0`` считается допустимым ID.
+
+Если у события нет нужного ID (``None``) или неизвестен бот, мидлварь
+пропускает блокировку и не добавляет в ``ctx`` поля ``state``, ``fsm_context``
+и ``raw_state``. Хранилище ``fsm_storage`` остаётся доступным.
+
+При смене стратегии maxo не переносит состояние и данные. Ключи разных
+стратегий могут совпасть. Если вы используете несколько стратегий в одной
+базе Redis, задайте каждой свой ``prefix`` в ``DefaultKeyBuilder`` для хранилища
+и блокировок. Чтобы разделить данные нескольких ботов, включите
+``with_bot_id=True``.

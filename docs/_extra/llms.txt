@@ -13,7 +13,7 @@
 - [Мидлвари](https://maxo.readthedocs.io/ru/latest/pages/event-handling/middlewares.html): Outer/Inner middleware, поток выполнения, типичные сценарии.
 - [Хендлеры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/handlers.html): Сигнатуры функций-обработчиков, контекст `Ctx`, внедрение зависимостей.
 - [Флаги](https://maxo.readthedocs.io/ru/latest/pages/event-handling/flags.html): Метаданные хендлеров: установка декоратором, при регистрации и фильтрами, чтение из мидлварей.
-- [FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm.html): Машина состояний, `StatesGroup`, `MemoryStorage`, `RedisStorage`. Доступ к контексту вне обработчика через `dp.fsm.get_context()` и `dp.fsm.resolve_context()`.
+- [FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm.html): Машина состояний, `StatesGroup`, `MemoryStorage`, `RedisStorage`. Выбор `FSMStrategy` и доступ к контексту вне обработчика через `dp.fsm.resolve_context()` и `dp.fsm.get_context()`.
 - [Фасады](https://maxo.readthedocs.io/ru/latest/pages/event-handling/facades.html): Как отвечать на апдейты, отправлять медиа и редактировать сообщения методами фасадов.
 - [Ошибки](https://maxo.readthedocs.io/ru/latest/pages/event-handling/errors.html): Фильтры исключений и обработчики `router.error()`. Как получить исходное событие через `ErrorEvent.event` и обёртку `MaxoUpdate` через `ErrorEvent.update`.
 - [Сигналы](https://maxo.readthedocs.io/ru/latest/pages/event-handling/signals.html): Сигналы жизненного цикла (startup, shutdown).

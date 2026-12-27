@@ -1,7 +1,9 @@
 from unittest.mock import patch
 
+import pytest
+
 from maxo import Bot, Dispatcher
-from maxo.fsm import FSMContext, State, StateFilter
+from maxo.fsm import FSMContext, FSMStrategy, State, StateFilter
 from maxo.fsm.key_builder import DefaultKeyBuilder, StorageKey
 from maxo.fsm.storages.memory import MemoryStorage
 from maxo.routing import MaxoUpdate
@@ -9,9 +11,22 @@ from maxo.types import BotStarted, User
 from tests.constants import BOT_ID, NOW
 
 
-async def test_external_context_shares_state_with_handler(bot: Bot) -> None:
+@pytest.mark.parametrize(
+    ("strategy", "chat_id", "user_id"),
+    [
+        (FSMStrategy.USER_IN_CHAT, -42, 17),
+        (FSMStrategy.CHAT, -42, None),
+        (FSMStrategy.GLOBAL_USER, None, 17),
+    ],
+)
+async def test_external_context_shares_state_with_handler(
+    bot: Bot,
+    strategy: FSMStrategy,
+    chat_id: int | None,
+    user_id: int | None,
+) -> None:
     storage = MemoryStorage()
-    dp = Dispatcher(storage=storage)
+    dp = Dispatcher(storage=storage, fsm_strategy=strategy)
     assert dp.fsm is not None
     pending = State("pending", group_name="Order")
 
@@ -21,9 +36,12 @@ async def test_external_context_shares_state_with_handler(bot: Bot) -> None:
         await state.set_state(State("confirmed", group_name="Order"))
         await state.update_data(sent=True)
 
-    context = await dp.fsm.get_context(bot=bot, chat_id=-42, user_id=17)
-    assert context.storage is storage
-    assert context.key == StorageKey(bot_id=BOT_ID, chat_id=-42, user_id=17)
+    exact = await dp.fsm.get_context(bot=bot, chat_id=-42, user_id=17)
+    assert exact.storage is storage
+    assert exact.key == StorageKey(bot_id=BOT_ID, chat_id=-42, user_id=17)
+
+    context = await dp.fsm.resolve_context(bot, chat_id, user_id)
+    assert context is not None
     await context.set_state(pending)
     await context.set_data({"order_id": 42})
 
