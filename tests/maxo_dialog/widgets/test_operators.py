@@ -1,5 +1,3 @@
-from unittest.mock import MagicMock
-
 from multidict import CIMultiDict, CIMultiDictProxy
 
 from maxo.dialogs import DialogManager
@@ -10,6 +8,8 @@ from maxo.dialogs.widgets.media.base import Media, Or as MediaOr
 from maxo.dialogs.widgets.text import Const, Multi
 from maxo.dialogs.widgets.text.base import Or as TextOr
 from maxo.transport.webhook.adapters.aiohttp.mapping import AiohttpHeadersMapping
+
+from .conftest import make_callback
 
 
 class TestTextAdd:
@@ -65,7 +65,6 @@ class TestTextAdd:
     ) -> None:
         multi = "c" + Multi(Const("a"), Const("b"), sep="-")
 
-        # Внутренний Multi со своим `sep` не разворачивается в внешний.
         assert len(multi.texts) == 2
         assert await multi.render_text({}, mock_manager) == "ca-b"
 
@@ -179,12 +178,12 @@ class TestKeyboardOr:
     ) -> None:
         button = Button(Const("b"), id="btn")
         keyboard = KbdOr(button)
-        callback = MagicMock(payload="btn")
+        callback = make_callback("btn")
 
         assert (
-            await keyboard._process_other_callback(
+            await keyboard.process_callback(
                 callback,
-                MagicMock(),
+                mock_manager.dialog(),
                 mock_manager,
             )
             is True
@@ -195,12 +194,12 @@ class TestKeyboardOr:
         mock_manager: DialogManager,
     ) -> None:
         keyboard = KbdOr(Button(Const("b"), id="btn"))
-        callback = MagicMock(payload="nope")
+        callback = make_callback("nope")
 
         assert (
-            await keyboard._process_other_callback(
+            await keyboard.process_callback(
                 callback,
-                MagicMock(),
+                mock_manager.dialog(),
                 mock_manager,
             )
             is False

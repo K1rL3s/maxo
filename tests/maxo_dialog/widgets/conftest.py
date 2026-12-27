@@ -5,6 +5,9 @@ import pytest
 from maxo.dialogs import DialogManager
 from maxo.dialogs.api.entities import Context
 from maxo.fsm.state import State
+from maxo.types import Callback, MessageCallback
+from tests.constants import NOW
+from tests.maxo_dialog.conftest import make_user
 
 
 @pytest.fixture
@@ -21,3 +24,15 @@ def mock_manager() -> DialogManager:
     manager.current_context = Mock(side_effect=lambda: context)
     manager.is_preview = MagicMock(return_value=False)
     return manager
+
+
+def make_callback(payload: str) -> MessageCallback:
+    return MessageCallback(
+        timestamp=NOW,
+        callback=Callback(
+            callback_id="1",
+            user=make_user(),
+            timestamp=NOW,
+            payload=payload,
+        ),
+    )

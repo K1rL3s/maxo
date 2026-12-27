@@ -1,11 +1,13 @@
 import operator
-from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, Mock
+from typing import Any
+from unittest.mock import AsyncMock
 
 from maxo.dialogs import DialogManager
+from maxo.dialogs.tools.preview import FakeManager
 from maxo.dialogs.widgets.kbd import Multiselect, Radio, Select, Toggle
 from maxo.dialogs.widgets.text import Format
 from maxo.types import CallbackButton
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 ITEMS = [("1", "Apple"), ("2", "Banana"), ("3", "Orange")]
 
@@ -60,15 +62,16 @@ class TestSelect:
         on_click = AsyncMock()
         select = make_select(on_click=on_click)
 
-        result = await select._process_item_callback(
-            MagicMock(),
-            "2",
-            MagicMock(),
+        result = await select.process_callback(
+            make_callback("sel:2"),
+            mock_manager.dialog(),
             mock_manager,
         )
 
         assert result is True
         on_click.assert_awaited_once()
+        assert on_click.await_args is not None
+        assert on_click.await_args.args[-1] == "2"
 
     async def test_render_uses_item_id_in_payload(
         self,
@@ -85,26 +88,28 @@ class TestStatefulSelect:
         self,
         mock_manager: DialogManager,
     ) -> None:
-        on_item_click = AsyncMock()
+        previous = []
+
+        async def on_item_click(*_args: object) -> None:
+            previous.append(radio.get_checked(mock_manager))
+
         radio = make_radio(on_click=on_item_click)
 
-        await radio._process_item_callback(
-            MagicMock(),
-            "2",
-            MagicMock(),
+        await radio.process_callback(
+            make_callback("fruit:2"),
+            mock_manager.dialog(),
             mock_manager,
         )
 
-        on_item_click.assert_awaited_once()
+        assert previous == [None]
         assert radio.get_checked(mock_manager) == "2"
 
     async def test_without_on_item_click(self, mock_manager: DialogManager) -> None:
         radio = make_radio()
 
-        await radio._process_item_callback(
-            MagicMock(),
-            "2",
-            MagicMock(),
+        await radio.process_callback(
+            make_callback("fruit:2"),
+            mock_manager.dialog(),
             mock_manager,
         )
 
@@ -112,20 +117,22 @@ class TestStatefulSelect:
 
 
 class TestRadioPreview:
-    def test_is_text_checked_in_preview(self, mock_manager: DialogManager) -> None:
-        cast(MagicMock, mock_manager).is_preview = Mock(return_value=True)
-        radio = make_radio()
+    async def test_first_item_checked_in_preview(self) -> None:
+        manager = FakeManager()
+        manager.reset_context()
 
-        # без сохранённого значения _preview_checked_id вернёт сам item_id
-        assert radio._is_text_checked({"item": ITEMS[0]}, MagicMock(), mock_manager)
+        keyboard = await make_radio().render_keyboard({}, manager)
 
-    def test_is_text_checked_outside_preview(
+        assert keyboard[0][0].text == "🔘 Apple"
+        assert keyboard[0][1].text == "⚪️ Banana"
+
+    async def test_unchecked_outside_preview(
         self,
         mock_manager: DialogManager,
     ) -> None:
-        radio = make_radio()
+        keyboard = await make_radio().render_keyboard({}, mock_manager)
 
-        assert not radio._is_text_checked({"item": ITEMS[0]}, MagicMock(), mock_manager)
+        assert keyboard[0][0].text == "⚪️ Apple"
 
 
 class TestManagedRadio:
@@ -142,25 +149,17 @@ class TestManagedRadio:
 
 
 class TestMultiselectPreview:
-    def test_is_text_checked_in_preview_alternates(
-        self,
-        mock_manager: DialogManager,
-    ) -> None:
-        cast(MagicMock, mock_manager).is_preview = Mock(return_value=True)
-        multiselect = make_multiselect()
+    async def test_preview_alternates_checked_items(self) -> None:
+        manager = FakeManager()
+        manager.reset_context()
 
-        first = multiselect._is_text_checked(
-            {"item": ITEMS[0]},
-            MagicMock(),
-            mock_manager,
-        )
-        second = multiselect._is_text_checked(
-            {"item": ITEMS[1]},
-            MagicMock(),
-            mock_manager,
-        )
+        keyboard = await make_multiselect().render_keyboard({}, manager)
 
-        assert first != second
+        assert [button.text for button in keyboard[0]] == [
+            "✓ Apple",
+            "Banana",
+            "✓ Orange",
+        ]
 
 
 class TestMultiselectClicks:
@@ -170,18 +169,16 @@ class TestMultiselectClicks:
     ) -> None:
         multiselect = make_multiselect()
 
-        await multiselect._process_item_callback(
-            MagicMock(),
-            "2",
-            MagicMock(),
+        await multiselect.process_callback(
+            make_callback("fruits:2"),
+            mock_manager.dialog(),
             mock_manager,
         )
         assert multiselect.is_checked("2", mock_manager)
 
-        await multiselect._process_item_callback(
-            MagicMock(),
-            "2",
-            MagicMock(),
+        await multiselect.process_callback(
+            make_callback("fruits:2"),
+            mock_manager.dialog(),
             mock_manager,
         )
         assert not multiselect.is_checked("2", mock_manager)
@@ -218,11 +215,18 @@ class TestToggle:
         mock_manager: DialogManager,
     ) -> None:
         toggle = make_toggle()
-        await toggle.set_checked(mock_manager.event, "1", mock_manager)
+        keyboard = await toggle.render_keyboard({}, mock_manager)
+        button = keyboard[0][0]
+        assert isinstance(button, CallbackButton)
+
+        await toggle.process_callback(
+            make_callback(button.payload),
+            mock_manager.dialog(),
+            mock_manager,
+        )
 
         keyboard = await toggle.render_keyboard({}, mock_manager)
-
-        assert keyboard[0][0].text == "Apple"
+        assert keyboard[0][0].text == "Banana"
 
     async def test_render_without_items(self, mock_manager: DialogManager) -> None:
         toggle: Toggle[Any] = Toggle(

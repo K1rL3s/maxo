@@ -5,8 +5,8 @@ from maxo.dialogs import DialogManager
 from maxo.dialogs.api.entities import ChatEvent
 from maxo.dialogs.widgets.kbd import Checkbox
 from maxo.dialogs.widgets.text import Const
-from maxo.types import Callback, CallbackButton, MessageCallback, User
-from tests.constants import NOW
+from maxo.types import CallbackButton
+from tests.maxo_dialog.widgets.conftest import make_callback
 
 
 async def test_check_checkbox(mock_manager: DialogManager) -> None:
@@ -46,7 +46,7 @@ async def test_render_keyboard_checked(mock_manager: DialogManager) -> None:
         default=True,
     )
 
-    keyboard = await checkbox._render_keyboard({}, mock_manager)
+    keyboard = await checkbox.render_keyboard({}, mock_manager)
 
     assert len(keyboard) == 1
     assert len(keyboard[0]) == 1
@@ -64,7 +64,7 @@ async def test_render_keyboard_unchecked(mock_manager: DialogManager) -> None:
         default=False,
     )
 
-    keyboard = await checkbox._render_keyboard({}, mock_manager)
+    keyboard = await checkbox.render_keyboard({}, mock_manager)
 
     assert len(keyboard) == 1
     assert len(keyboard[0]) == 1
@@ -82,25 +82,11 @@ async def test_process_item_callback_toggle(mock_manager: DialogManager) -> None
         default=False,
     )
 
-    fake_user = User(
-        user_id=1,
-        is_bot=False,
-        first_name="Test",
-        last_activity_time=NOW,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="1",
-            user=fake_user,
-            timestamp=NOW,
-            payload="check:0",
-        ),
-    )
+    callback = make_callback("check:0")
 
     assert not checkbox.is_checked(mock_manager)
 
-    await checkbox._process_item_callback(callback, "0", Mock(), mock_manager)
+    await checkbox.process_callback(callback, mock_manager.dialog(), mock_manager)
 
     assert checkbox.is_checked(mock_manager)
 
@@ -114,25 +100,11 @@ async def test_on_click_callback(mock_manager: DialogManager) -> None:
         on_click=on_click,
     )
 
-    fake_user = User(
-        user_id=1,
-        is_bot=False,
-        first_name="Test",
-        last_activity_time=NOW,
-    )
-    callback = MessageCallback(
-        timestamp=NOW,
-        callback=Callback(
-            callback_id="1",
-            user=fake_user,
-            timestamp=NOW,
-            payload="check:0",
-        ),
-    )
+    callback = make_callback("check:0")
 
-    await checkbox._process_item_callback(callback, "0", Mock(), mock_manager)
+    await checkbox.process_callback(callback, mock_manager.dialog(), mock_manager)
 
-    on_click.assert_called_once()
+    on_click.assert_awaited_once()
 
 
 async def test_managed_checkbox(mock_manager: DialogManager) -> None:

@@ -1,7 +1,6 @@
-import importlib
 import sys
 from types import ModuleType
-from typing import Any, ClassVar, Self, cast
+from typing import Any, ClassVar, Self
 
 import pytest
 
@@ -18,6 +17,7 @@ from maxo.dialogs.test_tools import BotClient, MockMessageManager
 from maxo.dialogs.test_tools.bot_client import FakeBot
 from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
 from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
+from maxo.dialogs.tools.transitions import render_transitions
 from maxo.dialogs.widgets.kbd import Back, Cancel, Group, Next, Start
 from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm.key_builder import DefaultKeyBuilder
@@ -108,7 +108,6 @@ async def test_start(
     message_manager: MockMessageManager,
     client: BotClient,
 ) -> None:
-    # start
     await client.send("/start")
     first_message = message_manager.one_message()
     assert first_message.body.text == "First"
@@ -127,7 +126,6 @@ async def test_next_back(
     await client.send("/start")
     first_message = message_manager.one_message()
 
-    # click next
     message_manager.reset_history()
     callback_id = await client.click(
         first_message,
@@ -137,7 +135,6 @@ async def test_next_back(
     second_message = message_manager.one_message()
     assert second_message.body.text == "Second"
 
-    # click back
     message_manager.reset_history()
     callback_id = await client.click(
         second_message,
@@ -161,7 +158,6 @@ async def test_finish_last(
     await client.send("/start")
     first_message = message_manager.one_message()
 
-    # click back
     message_manager.reset_history()
     callback_id = await client.click(
         first_message,
@@ -213,7 +209,6 @@ async def test_subdialog(
     await client.send("/start")
     first_message = message_manager.one_message()
 
-    # start subdialog
     message_manager.reset_history()
     callback_id = await client.click(
         first_message,
@@ -223,7 +218,6 @@ async def test_subdialog(
     second_message = message_manager.one_message()
     assert second_message.body.text == "Subdialog"
 
-    # close subdialog
     message_manager.reset_history()
     callback_id = await client.click(
         second_message,
@@ -274,19 +268,18 @@ class FakeEdge:
 
 def install_fake_diagrams(monkeypatch: pytest.MonkeyPatch) -> None:
     diagrams = ModuleType("diagrams")
-    diagrams_module = cast(Any, diagrams)
-    diagrams_module.Node = FakeNode
-    diagrams_module.Edge = FakeEdge
-    diagrams_module.Cluster = FakeContext
-    diagrams_module.Diagram = FakeContext
+    diagrams.__dict__.update(
+        Node=FakeNode,
+        Edge=FakeEdge,
+        Cluster=FakeContext,
+        Diagram=FakeContext,
+    )
 
     custom = ModuleType("diagrams.custom")
-    custom_module = cast(Any, custom)
-    custom_module.Custom = FakeNode
+    custom.__dict__["Custom"] = FakeNode
 
     monkeypatch.setitem(sys.modules, "diagrams", diagrams)
     monkeypatch.setitem(sys.modules, "diagrams.custom", custom)
-    sys.modules.pop("maxo.dialogs.tools.transitions", None)
 
 
 def test_render_transitions_with_fake_diagrams(
@@ -294,7 +287,6 @@ def test_render_transitions_with_fake_diagrams(
 ) -> None:
     FakeNode.edges.clear()
     install_fake_diagrams(monkeypatch)
-    transitions = importlib.import_module("maxo.dialogs.tools.transitions")
     transition_dp = Dispatcher()
     transition_dp.include(
         Dialog(
@@ -315,7 +307,7 @@ def test_render_transitions_with_fake_diagrams(
         Dialog(Window(Const("Child"), Cancel(), state=ToolsChildSG.start)),
     )
 
-    transitions.render_transitions(transition_dp)
+    render_transitions(transition_dp)
 
     assert FakeNode.edges
 
@@ -323,16 +315,7 @@ def test_render_transitions_with_fake_diagrams(
 def test_render_transitions_reports_missing_optional_dependency(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    install_fake_diagrams(monkeypatch)
-    transitions = importlib.import_module("maxo.dialogs.tools.transitions")
-    original_import_module = importlib.import_module
-
-    def raise_import_error(name: str) -> ModuleType:
-        if name == "diagrams":
-            raise ImportError("missing diagrams")
-        return original_import_module(name)
-
-    monkeypatch.setattr(transitions.importlib, "import_module", raise_import_error)
+    monkeypatch.setitem(sys.modules, "diagrams", None)
 
     with pytest.raises(ImportError, match="Install maxo\\[preview\\]"):
-        transitions.render_transitions(Dispatcher())
+        render_transitions(Dispatcher())

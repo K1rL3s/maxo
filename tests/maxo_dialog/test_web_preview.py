@@ -3,25 +3,47 @@ import os.path
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import ModuleType
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from aiohttp import web
+from aiohttp.test_utils import make_mocked_request
 
+from maxo import Router
+from maxo.dialogs import Dialog, Window
 from maxo.dialogs.tools import web_preview
 from maxo.dialogs.tools.web_preview import Renderer, removesuffix
+from maxo.dialogs.widgets.kbd import Next
+from maxo.dialogs.widgets.text import Const
+from maxo.fsm import State, StatesGroup
 from maxo.routing.interfaces import BaseRouter
 
 
-class DummyRouter:
-    pass
+class PreviewSG(StatesGroup):
+    first = State()
+    second = State()
 
 
-def install_module(monkeypatch: pytest.MonkeyPatch, name: str, value: Any) -> None:
-    module = ModuleType(name)
-    module.__dict__["dialogs_router"] = value
-    monkeypatch.setitem(sys.modules, name, module)
+def make_router(label: str) -> Router:
+    router = Router()
+    router.include(
+        Dialog(
+            Window(Const(label), Next(), state=PreviewSG.first),
+            Window(Const("Final"), state=PreviewSG.second),
+        ),
+    )
+    return router
+
+
+router = make_router("Object")
+
+
+def sync_router() -> Router:
+    return make_router("Sync factory")
+
+
+async def async_router() -> Router:
+    return make_router("Async factory")
 
 
 def test_removesuffix() -> None:
@@ -29,144 +51,51 @@ def test_removesuffix() -> None:
     assert removesuffix("diagram.svg", ".png") == "diagram.svg"
 
 
-async def test_renderer_get_router_from_object(monkeypatch: pytest.MonkeyPatch) -> None:
-    router = cast(BaseRouter, DummyRouter())
-    install_module(monkeypatch, "test_preview_object", router)
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("router", "Object"),
+        ("sync_router", "Sync factory"),
+        ("async_router", "Async factory"),
+    ],
+)
+def test_renderer_loads_preview_and_simulates_buttons(name: str, label: str) -> None:
+    html = Renderer(__name__, name).load_preview()
 
-    assert (
-        await Renderer("test_preview_object", "dialogs_router")._get_router() is router
-    )
-
-
-async def test_renderer_get_router_from_sync_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    router = cast(BaseRouter, DummyRouter())
-    install_module(monkeypatch, "test_preview_sync", lambda: router)
-
-    assert await Renderer("test_preview_sync", "dialogs_router")._get_router() is router
-
-
-async def test_renderer_get_router_from_async_factory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    router = cast(BaseRouter, DummyRouter())
-
-    async def factory() -> BaseRouter:
-        return router
-
-    install_module(monkeypatch, "test_preview_async", factory)
-
-    assert (
-        await Renderer("test_preview_async", "dialogs_router")._get_router() is router
-    )
-
-
-async def test_renderer_load_preview(monkeypatch: pytest.MonkeyPatch) -> None:
-    router = cast(BaseRouter, DummyRouter())
-    install_module(monkeypatch, "test_preview_load", router)
-
-    async def render_preview_content(
-        loaded_router: BaseRouter,
-        simulate_events: bool,
-    ) -> str:
-        assert loaded_router is router
-        assert simulate_events is True
-        return "<html></html>"
-
-    monkeypatch.setattr(web_preview, "render_preview_content", render_preview_content)
-
-    assert await Renderer("test_preview_load", "dialogs_router")._load_preview() == (
-        "<html></html>"
-    )
-
-
-async def test_renderer_load_transitions(monkeypatch: pytest.MonkeyPatch) -> None:
-    router = cast(BaseRouter, DummyRouter())
-    called: dict[str, Any] = {}
-    install_module(monkeypatch, "test_preview_transitions", router)
-
-    def render_transitions(loaded_router: BaseRouter, filename: str) -> None:
-        called["router"] = loaded_router
-        called["filename"] = filename
-
-    monkeypatch.setattr(web_preview, "render_transitions", render_transitions)
-
-    await Renderer("test_preview_transitions", "dialogs_router")._load_transitions(
-        "diagram.png",
-    )
-
-    assert called == {"router": router, "filename": "diagram"}
+    assert label in html
+    assert 'href="#PreviewSG--second"' in html
 
 
 def test_disable_print_swallows_everything() -> None:
     web_preview.disable_print("a", b=1)
 
 
-def test_load_preview_runs_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
-    renderer = Renderer("m", "r")
-
-    async def fake_load_preview() -> str:
-        return "<html/>"
-
-    monkeypatch.setattr(renderer, "_load_preview", fake_load_preview)
-
-    assert renderer.load_preview() == "<html/>"
+@pytest.fixture
+def controller(monkeypatch: pytest.MonkeyPatch) -> web_preview.Controller:
+    monkeypatch.setattr(web_preview, "ProcessPoolExecutor", ThreadPoolExecutor)
+    return web_preview.Controller(__name__, "router")
 
 
-def test_load_transitions_runs_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
-    renderer = Renderer("m", "r")
-    called: list[str] = []
+async def test_controller_preview(controller: web_preview.Controller) -> None:
+    response = await controller.preview(make_mocked_request("GET", "/"))
 
-    async def fake_load_transitions(path: str) -> None:
-        called.append(path)
-
-    monkeypatch.setattr(renderer, "_load_transitions", fake_load_transitions)
-    renderer.load_transitions("d.png")
-
-    assert called == ["d.png"]
-
-
-class ImmediateExecutor:
-    """Заменяет ProcessPoolExecutor: пикл не нужен, работаем в потоке."""
-
-    def __enter__(self) -> ThreadPoolExecutor:
-        self._executor = ThreadPoolExecutor(max_workers=1)
-        return self._executor
-
-    def __exit__(self, *_args: object) -> None:
-        self._executor.shutdown()
-
-
-async def test_controller_preview(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        web_preview,
-        "ProcessPoolExecutor",
-        lambda **_kwargs: ImmediateExecutor(),
-    )
-    controller = web_preview.Controller("m", "r")
-    monkeypatch.setattr(controller.renderer, "load_preview", lambda: "<html/>")
-
-    response = await controller.preview(cast(Any, None))
-
-    assert response.text == "<html/>"
+    assert response.text is not None
+    assert "Object" in response.text
     assert response.headers["Content-Type"].startswith("text/html")
 
 
-async def test_controller_transitions(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        web_preview,
-        "ProcessPoolExecutor",
-        lambda **_kwargs: ImmediateExecutor(),
-    )
-    controller = web_preview.Controller("m", "r")
+async def test_controller_transitions(
+    controller: web_preview.Controller,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def render_transitions(loaded_router: BaseRouter, filename: str) -> None:
+        assert loaded_router is router
+        assert Path(filename).name == "transitions"
+        Path(f"{filename}.png").write_bytes(b"PNG")
 
-    def load_transitions(path: str) -> None:
-        Path(path).write_bytes(b"PNG")
+    monkeypatch.setattr(web_preview, "render_transitions", render_transitions)
 
-    monkeypatch.setattr(controller.renderer, "load_transitions", load_transitions)
-
-    response = await controller.transitions(cast(Any, None))
+    response = await controller.transitions(make_mocked_request("GET", "/transitions"))
 
     assert response.body == b"PNG"
     assert response.headers["Content-Type"] == "image/png"
@@ -311,18 +240,12 @@ def test_main_splits_directory_on_altsep(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 async def test_controller_transitions_without_diagrams(
+    controller: web_preview.Controller,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        web_preview,
-        "ProcessPoolExecutor",
-        lambda **_kwargs: ImmediateExecutor(),
-    )
     monkeypatch.setitem(sys.modules, "diagrams", None)
-    install_module(monkeypatch, "test_preview_no_diagrams", DummyRouter())
-    controller = web_preview.Controller("test_preview_no_diagrams", "dialogs_router")
 
-    response = await controller.transitions(cast(Any, None))
+    response = await controller.transitions(make_mocked_request("GET", "/transitions"))
 
     assert response.status == 500
     assert response.text is not None

@@ -1,9 +1,10 @@
-from typing import Any, cast
+from typing import cast
 
-from maxo.dialogs.api.internal import RawKeyboard
-from maxo.dialogs.api.protocols import DialogManager, DialogProtocol
-from maxo.dialogs.widgets.kbd import Button, Clipboard, Group, Keyboard, Url, WebApp
+from maxo.dialogs import Dialog, Window
+from maxo.dialogs.api.protocols import DialogManager
+from maxo.dialogs.widgets.kbd import Button, Clipboard, Group, Select, Url, WebApp
 from maxo.dialogs.widgets.text import Const, Format, Multi
+from maxo.fsm import State, StatesGroup
 from maxo.types import (
     Callback,
     CallbackButton,
@@ -17,17 +18,8 @@ from tests.constants import NOW
 from .conftest import DummyManager
 
 
-class DummyDialog:
-    pass
-
-
-class DummyButton(Keyboard):
-    async def _render_keyboard(
-        self,
-        data: dict[Any, Any],
-        manager: Any,
-    ) -> RawKeyboard:
-        return [[CallbackButton(text="stub", payload=self.widget_id or "stub")]]
+class SG(StatesGroup):
+    first = State()
 
 
 async def test_text_rendering_and_combinators() -> None:
@@ -60,13 +52,13 @@ async def test_format_preview_mode_uses_stub_data() -> None:
 
 async def test_keyboard_rendering_and_callback_routing() -> None:
     manager = dialog_manager()
-    dialog = dialog_protocol()
     button = Button(Const("Click"), id="btn")
     url = Url(Const("Open"), Const("https://example.com"))
     web_app = WebApp(Const("App"), Const("bot"))
     clipboard = Clipboard(Const("Copy"), Const("payload"))
     group = Group(button, url, web_app, clipboard)
-    custom = DummyButton(id="custom")
+    custom = Select[str](Const("Item"), id="custom", items=["42"], item_id_getter=str)
+    dialog = Dialog(Window(Const("Test"), group, custom, state=SG.first))
 
     keyboard = await button.render_keyboard({}, manager)
     assert isinstance(keyboard[0][0], CallbackButton)
@@ -82,8 +74,10 @@ async def test_keyboard_rendering_and_callback_routing() -> None:
     assert len(group_keyboard) == 4
 
     assert custom.callback_prefix() == "custom:"
-    assert custom._own_payload() == "custom"
-    assert custom._item_payload("42") == "custom:42"
+    options = await custom.render_keyboard({}, manager)
+    option = options[0][0]
+    assert isinstance(option, CallbackButton)
+    assert option.payload == "custom:42"
 
     callback = MessageCallback(
         callback=Callback(
@@ -103,10 +97,4 @@ async def test_keyboard_rendering_and_callback_routing() -> None:
 
 
 def dialog_manager(*, preview: bool = False) -> DialogManager:
-    # cast нужен для легковесного объекта с минимальным набором полей протокола.
     return cast(DialogManager, DummyManager(preview=preview))
-
-
-def dialog_protocol() -> DialogProtocol:
-    # cast нужен, чтобы не создавать полноценный Dialog для проверки callback.
-    return cast(DialogProtocol, DummyDialog())
