@@ -468,6 +468,7 @@ class _Profile:
         omittable = not ir_field.required
         comment: str | None = None
         if override is not None:
+            imports.update(override.extra_imports)
             if override.annotation is not None:
                 annotation = override.annotation
             if override.omittable is not None:
