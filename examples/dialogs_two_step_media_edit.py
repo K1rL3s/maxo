@@ -104,7 +104,6 @@ media_dialog = Dialog(
         Button(Const("➡️ Вперёд"), id="next", on_click=on_next_media),
         SwitchTo(Const("🕸️ Окно с обходом"), id="to_fix", state=SG.fix),
         state=SG.bug,
-        getter=get_media,
     ),
     Window(
         DynamicMedia("media"),
@@ -113,9 +112,10 @@ media_dialog = Dialog(
         Button(Const("➡️ Вперёд"), id="next", on_click=on_next_media),
         SwitchTo(Const("🐛 Окно с багом"), id="to_bug", state=SG.bug),
         state=SG.fix,
-        getter=get_media,
         two_step_media_edit=True,
     ),
+    getter=get_media,
+    preview_data=get_media,
 )
 
 router = Router()

@@ -10,7 +10,10 @@ from examples import (
     bot_middlewares,
     dialogs_confirm_button,
     dialogs_form,
+    dialogs_list_group,
+    dialogs_parallel_callback,
     dialogs_preview,
+    dialogs_two_step_media_edit,
     errors_handling,
     fsm_basic,
     fsm_router,
@@ -21,7 +24,7 @@ from unihttp.http import HTTPRequest, HTTPResponse
 from maxo import Bot, Dispatcher
 from maxo.backoff import BackoffConfig
 from maxo.bot import UploadConfig, default_client
-from maxo.dialogs import setup_dialogs
+from maxo.dialogs import Dialog, setup_dialogs
 from maxo.dialogs.test_tools import BotClient, MockMessageManager
 from maxo.dialogs.test_tools.keyboard import InlineButtonTextLocator
 from maxo.dialogs.tools import render_preview
@@ -277,17 +280,11 @@ async def test_callback_in_dialog_replies_to_the_user(api: Api) -> None:
     assert reply.query == {"user_id": 23}
 
 
-async def test_order_status_only_appears_after_confirmation(
-    api: Api,
-    tmp_path: Path,
-) -> None:
+async def test_order_status_only_appears_after_confirmation(api: Api) -> None:
     bot, requests = api
     dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
     dp.message_created.handler(dialogs_confirm_button.start, CommandStart())
     dp.include(deepcopy(dialogs_confirm_button.confirm_dialog))
-    preview = tmp_path / "orders.html"
-    await render_preview(dp, str(preview))
-    assert "Заказать пиццу" in preview.read_text(encoding="utf-8")
     async with running_dialog(dp, bot) as (client, messages):
         await client.send("/start")
         await client.click(
@@ -298,3 +295,18 @@ async def test_order_status_only_appears_after_confirmation(
         await client.click(messages.last_message(), InlineButtonTextLocator("✅ Точно"))
         assert "Пицца заказана" in (messages.last_message().body.text or "")
         assert not requests
+
+
+@pytest.mark.parametrize(
+    ("dialog", "expected"),
+    [
+        (dialogs_confirm_button.confirm_dialog, "Заказать пиццу"),
+        (dialogs_list_group.list_dialog, "Груша - 60 ₽"),
+        (dialogs_parallel_callback.dialog, "Пинг"),
+        (dialogs_two_step_media_edit.media_dialog, "Фото файлом - 1"),
+    ],
+)
+async def test_dialog_preview(dialog: Dialog, expected: str, tmp_path: Path) -> None:
+    preview = tmp_path / "preview.html"
+    await render_preview(dialog, str(preview))
+    assert expected in preview.read_text(encoding="utf-8")

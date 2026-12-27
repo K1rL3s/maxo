@@ -1,6 +1,5 @@
 import logging
 import os
-from typing import Any
 
 from maxo import Bot, Dispatcher
 from maxo.dialogs import (
@@ -31,18 +30,12 @@ ITEMS = [
 ]
 
 
-async def get_items(**__: Any) -> dict[str, Any]:
-    return {"items": ITEMS}
-
-
-async def get_detail(dialog_manager: DialogManager, **__: Any) -> dict[str, Any]:
-    selected_id = dialog_manager.dialog_data.get("selected_id", "")
-    item = {"name": "", "price": ""}
-    for i in ITEMS:
-        if i["id"] == selected_id:
-            item = i
-            break
-    return {"name": item["name"], "price": item["price"]}
+async def get_detail(dialog_manager: DialogManager, **_: object) -> dict[str, str]:
+    selected_id = dialog_manager.dialog_data.get("selected_id")
+    for item in ITEMS:
+        if item["id"] == selected_id:
+            return item
+    return {"name": "", "price": ""}
 
 
 async def on_item_click(
@@ -66,15 +59,15 @@ list_dialog = Dialog(
             ),
             id="products",
             item_id_getter=lambda x: x["id"],
-            items=lambda d: d["items"],
+            items=ITEMS,
         ),
         state=ListSG.menu,
-        getter=get_items,
     ),
     Window(
         Format("Товар: {name}, цена {price} ₽"),
         Back(Const("← Назад")),
         getter=get_detail,
+        preview_data=ITEMS[0],
         state=ListSG.detail,
     ),
 )

@@ -69,7 +69,7 @@ dialog = ParallelDialog(
         Const("Окно A"),
         Format(
             "Нажатий: {dialog_data[pongs]}",
-            when=lambda data, *_: "pongs" in data["dialog_data"],
+            when=lambda data, *_: "pongs" in data.get("dialog_data", {}),
         ),
         Row(
             Button(Const("Пинг"), id="ping", on_click=on_ping),
