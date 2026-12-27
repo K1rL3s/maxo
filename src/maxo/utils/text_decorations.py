@@ -25,11 +25,9 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR TH
 OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import dataclasses
 import html
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Generator
 from re import Pattern
 from typing import cast
 
@@ -38,6 +36,7 @@ from maxo.omit import is_defined
 from maxo.types.link_markup import LinkMarkup
 from maxo.types.markup_elements import MarkupElements
 from maxo.types.user_mention_markup import UserMentionMarkup
+from maxo.utils.helpers.markup import unparse_markup
 
 __all__ = (
     "HtmlDecoration",
@@ -91,49 +90,13 @@ class TextDecoration(ABC):
 
     def unparse(self, text: str, entities: list[MarkupElements] | None = None) -> str:
         return "".join(
-            self._unparse_entities(
+            unparse_markup(
                 add_surrogates(text),
-                _sorted_unique_entities(entities),
+                entities,
+                text=lambda part: self.quote(remove_surrogates(part)),
+                apply=lambda entity, parts: self.apply_entity(entity, "".join(parts)),
             ),
         )
-
-    def _unparse_entities(
-        self,
-        text: bytes,
-        entities: list[MarkupElements],
-        offset: int | None = None,
-        length: int | None = None,
-    ) -> Generator[str, None, None]:
-        if offset is None:
-            offset = 0
-        if length is None:
-            length = len(text)
-
-        for index, entity in enumerate(entities):
-            if entity.offset * 2 < offset:
-                continue
-            if entity.offset * 2 > offset:
-                yield self.quote(remove_surrogates(text[offset : entity.offset * 2]))
-            start = entity.offset * 2
-            offset = entity.offset * 2 + entity.length * 2
-
-            sub_entities = list(
-                filter(lambda e: e.offset * 2 < offset, entities[index + 1 :]),
-            )
-            yield self.apply_entity(
-                entity,
-                "".join(
-                    self._unparse_entities(
-                        text,
-                        sub_entities,
-                        offset=start,
-                        length=offset,
-                    ),
-                ),
-            )
-
-        if offset < length:
-            yield self.quote(remove_surrogates(text[offset:length]))
 
     @abstractmethod
     def blockquote(self, value: str) -> str:
@@ -254,13 +217,3 @@ class MarkdownDecoration(TextDecoration):
 
 html_decoration = HtmlDecoration()
 markdown_decoration = MarkdownDecoration()
-
-
-def _sorted_unique_entities(
-    entities: list[MarkupElements] | None,
-) -> list[MarkupElements]:
-    unique: dict[tuple[type, tuple[object, ...]], MarkupElements] = {}
-    for entity in entities or ():
-        values = tuple(getattr(entity, f.name) for f in dataclasses.fields(entity))
-        unique.setdefault((type(entity), values), entity)
-    return sorted(unique.values(), key=lambda item: (item.offset, -item.length))
