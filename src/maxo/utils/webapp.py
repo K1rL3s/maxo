@@ -83,16 +83,12 @@ def check_webapp_signature(
         return False
 
     data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed_data.items()))
-    secret_key = hmac.new(
-        key=b"WebAppData",
-        msg=token.encode(),
-        digestmod=hashlib.sha256,
-    )
-    calculated_hash = hmac.new(
-        key=secret_key.digest(),
-        msg=data_check_string.encode(errors="surrogatepass"),
-        digestmod=hashlib.sha256,
-    ).hexdigest()
+    secret_key = hmac.digest(b"WebAppData", token.encode(), hashlib.sha256)
+    calculated_hash = hmac.digest(
+        secret_key,
+        data_check_string.encode(errors="surrogatepass"),
+        hashlib.sha256,
+    ).hex()
     if not hmac.compare_digest(calculated_hash, hash_.lower()):
         return False
     if max_age is None:
