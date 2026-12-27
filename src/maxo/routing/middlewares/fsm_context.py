@@ -3,6 +3,7 @@ from typing import Any
 from maxo.fsm.context import FSMContext
 from maxo.fsm.key_builder import StorageKey
 from maxo.fsm.storages.base import BaseEventIsolation, BaseStorage
+from maxo.fsm.strategy import FSMStrategy
 from maxo.routing.ctx import Ctx
 from maxo.routing.events import MaxoUpdate
 from maxo.routing.interfaces.middleware import BaseMiddleware, NextMiddleware
@@ -15,15 +16,17 @@ RAW_STATE_KEY = "raw_state"
 
 
 class FSMContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
-    __slots__ = ("_events_isolation", "_storage")
+    __slots__ = ("_events_isolation", "_storage", "_strategy")
 
     def __init__(
         self,
         storage: BaseStorage,
         events_isolation: BaseEventIsolation,
+        strategy: FSMStrategy = FSMStrategy.USER_IN_CHAT,
     ) -> None:
         self._storage = storage
         self._events_isolation = events_isolation
+        self._strategy = strategy
 
     async def __call__(
         self,
@@ -57,8 +60,8 @@ class FSMContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
         bot_id: int,
         update_context: UpdateContext,
     ) -> StorageKey | None:
-        chat_id, user_id = update_context.chat_id, update_context.user_id
-        if chat_id is None or user_id is None:
+        ids = self._strategy.resolve_ids(update_context.chat_id, update_context.user_id)
+        if ids is None:
             return None
 
-        return StorageKey(bot_id=bot_id, chat_id=chat_id, user_id=user_id)
+        return StorageKey(bot_id, *ids)
