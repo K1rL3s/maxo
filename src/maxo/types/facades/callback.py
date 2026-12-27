@@ -13,14 +13,14 @@ class CallbackMethodsFacade(SubscriptionMethodsFacade):
     __slots__ = ()
 
     if TYPE_CHECKING:
-        # Type-only, see `BotMethodsFacade`.
+
         @property
         def callback(self) -> Callback: ...
 
     async def callback_answer(
         self,
         notification: Omittable[str | None] = Omitted(),
-        text: Omittable[str | None] = Omitted(),  # Подражание aiogram
+        text: Omittable[str | None] = Omitted(),
         message: NewMessageBody | None = None,
         disable_link_preview: Omittable[bool] = Omitted(),
     ) -> SimpleQueryResult:
@@ -50,4 +50,4 @@ class CallbackMethodsFacade(SubscriptionMethodsFacade):
             disable_link_preview=disable_link_preview,
         )
 
-    answer = callback_answer  # Подражание aiogram
+    answer = callback_answer

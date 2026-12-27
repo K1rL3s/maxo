@@ -1,5 +1,3 @@
-"""Рендер файлов `maxo/bot/methods/<tag>/*.py`."""
-
 import json
 
 from butcher.profile import Method

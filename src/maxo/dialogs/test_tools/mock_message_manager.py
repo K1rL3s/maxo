@@ -67,8 +67,6 @@ class MockMessageManager(MessageManagerProtocol):
             if attach.type != AttachmentType.INLINE_KEYBOARD
         ]
 
-        # `OldMessage.text` может быть `UnknownText.UNKNOWN`, если сообщение
-        # восстановлено из стека, а не пришло в апдейте.
         old_text = old_message.text
         text = old_text if isinstance(old_text, str) else None
 

@@ -87,7 +87,6 @@ async def test_disabled_event_isolation_does_not_block() -> None:
     key = make_key()
     entered = False
 
-    # Повторный захват того же ключа не должен вставать в ожидание.
     async with isolation.lock(key), isolation.lock(key):
         entered = True
 

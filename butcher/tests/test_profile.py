@@ -1,5 +1,3 @@
-"""Тесты трансформаций maxo-профиля."""
-
 import copy
 import json
 from pathlib import Path
@@ -96,12 +94,10 @@ def test_subtype_tag_field_gets_enum_default(document: MaxoDocument) -> None:
 def test_updates_lose_suffix_and_inherit_max_update(document: MaxoDocument) -> None:
     update = _model(document, "MessageCreated")
     assert update.base == "MaxUpdate"
-    # База апдейтов ведётся вручную, её файл не генерируется.
     assert all(item.name != "Update" for item in document.models)
 
 
 def test_update_tag_is_a_bare_assignment(document: MaxoDocument) -> None:
-    # `type` объявлен `ClassVar` в `MaxUpdate`, наследник только присваивает значение.
     tag = next(f for f in _model(document, "MessageCreated").fields if f.name == "type")
     assert tag.bare_assignment
     assert tag.default == "UpdateType.MESSAGE_CREATED"
@@ -110,7 +106,6 @@ def test_update_tag_is_a_bare_assignment(document: MaxoDocument) -> None:
 def test_int64_timestamp_becomes_datetime(document: MaxoDocument) -> None:
     fields = {f.name: f for f in _model(document, "Message").fields}
     assert fields["timestamp"].annotation == "datetime"
-    # У `seq` тот же формат, но описание не про время - остаётся int.
     assert fields["seq"].annotation == "int"
 
 
@@ -146,8 +141,6 @@ def test_base_reference_is_replaced_by_union_alias(document: MaxoDocument) -> No
 def test_union_files_are_built_from_discriminator(document: MaxoDocument) -> None:
     attachments = next(item for item in document.unions if item.module == "attachments")
     names = {alias.name: alias.members for alias in attachments.aliases}
-    # В этой спеке есть только photo и video, а оба входят в MediaAttachments,
-    # поэтому Attachments сводится к нему одному.
     assert names["MediaAttachments"] == ("PhotoAttachment", "VideoAttachment")
     assert names["Attachments"] == ("MediaAttachments",)
     updates = next(item for item in document.unions if item.module == "updates")
@@ -161,7 +154,6 @@ def test_union_files_are_built_from_discriminator(document: MaxoDocument) -> Non
 
 
 def test_union_skips_members_absent_from_spec(document: MaxoDocument) -> None:
-    # В таблице MediaAttachments перечислены ещё audio и file, но их в спеке нет.
     attachments = next(item for item in document.unions if item.module == "attachments")
     members = next(
         a for a in attachments.aliases if a.name == "MediaAttachments"
@@ -170,7 +162,6 @@ def test_union_skips_members_absent_from_spec(document: MaxoDocument) -> None:
 
 
 def test_union_file_without_base_is_not_generated(document: MaxoDocument) -> None:
-    # Спека не описывает `Button`, поэтому `buttons.py` не собирается.
     assert all(item.module != "buttons" for item in document.unions)
 
 
@@ -192,8 +183,6 @@ def test_method_url_uses_snake_case_placeholders(document: MaxoDocument) -> None
 
 
 def test_method_ignores_spec_defaults(document: MaxoDocument) -> None:
-    # `disable_link_preview` объявлен с `default: false`, но у maxo необязательный
-    # параметр - это `Omitted()`, а не подставленное значение.
     field = next(
         f
         for f in _method(document, "SendMessage").fields
@@ -204,10 +193,8 @@ def test_method_ignores_spec_defaults(document: MaxoDocument) -> None:
 
 
 def test_method_parameter_timestamp_becomes_datetime(document: MaxoDocument) -> None:
-    # То же правило, что и для полей моделей: целое с описанием про время - datetime.
     fields = {f.name: f for f in _method(document, "SendMessage").fields}
     assert fields["from_"].annotation == "datetime"
-    # У `chat_id` тот же тип, но описание не про время - остаётся int.
     assert fields["chat_id"].annotation == "int"
 
 
@@ -227,7 +214,6 @@ def test_method_body_widens_attachment_requests(document: MaxoDocument) -> None:
 
 
 def test_skipped_operation_is_not_generated(document: MaxoDocument) -> None:
-    # `GetChats` ведётся вручную; в этой спеке его нет, но таблица не должна ломаться.
     assert all(item.name != "GetChats" for item in document.methods)
 
 
@@ -238,8 +224,6 @@ def test_unsafe_properties_only_for_absent_values(document: MaxoDocument) -> Non
 
 
 def test_model_field_ignores_spec_default(document: MaxoDocument) -> None:
-    # У поля есть `default: true`, но оно необязательное - в maxo это `Omitted()`,
-    # а не `= True` (дефолты свагера игнорируем и в моделях, как в методах).
     notify = next(f for f in _model(document, "Message").fields if f.name == "notify")
     assert notify.omittable
     assert notify.default is None
@@ -249,7 +233,6 @@ def test_model_field_override(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    # MODEL_FIELD_OVERRIDES перекрывает тип/омиттабельность и добавляет коммент.
     monkeypatch.setitem(
         overrides.MODEL_FIELD_OVERRIDES,
         ("Message", "url"),
@@ -272,8 +255,6 @@ def test_method_field_type_override(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    # METHOD_FIELD_TYPES перекрывает тип поля метода, минуя генератор (нужно
-    # там, где свагер описан неверно и тип выводится в `Any`).
     monkeypatch.setitem(
         overrides.METHOD_FIELD_TYPES,
         ("SendMessage", "text"),

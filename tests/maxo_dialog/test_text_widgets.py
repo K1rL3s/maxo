@@ -93,7 +93,6 @@ def dialog_manager(
     preview: bool = False,
     middleware_data: dict[str, Any] | None = None,
 ) -> DialogManager:
-    # cast нужен для легковесного объекта с минимальным набором полей протокола.
     return cast(
         DialogManager,
         DummyManager(preview=preview, middleware_data=middleware_data),

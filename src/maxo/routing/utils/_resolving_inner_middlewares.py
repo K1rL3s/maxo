@@ -20,7 +20,6 @@ def resolve_middlewares(
     _resolving_middlewares(router, middlewares)
 
     for children_router in router.children_routers:
-        # https://github.com/K1rL3s/maxo/pull/85
         new_middlewares = {
             update_tp: list(current_middlewares)
             for update_tp, current_middlewares in middlewares.items()

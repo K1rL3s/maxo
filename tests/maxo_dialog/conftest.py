@@ -24,13 +24,6 @@ async def wait_for_messages(
     count: int = 1,
     timeout: float = 5.0,
 ) -> None:
-    """
-    Ждёт, пока фоновая задача отрисует окно.
-
-    `BgManager` кидает обновление через `asyncio.create_task`, поэтому после
-    `client.send(...)` сообщение появляется не сразу. Опрос вместо
-    `asyncio.sleep(0.1)`: не зависит от скорости машины и не тормозит прогон.
-    """
     deadline = time.monotonic() + timeout
     while len(message_manager.sent_messages) < count:
         if time.monotonic() >= deadline:

@@ -1,5 +1,3 @@
-"""CLI генератора: свагер -> `src/maxo/types`, `enums`, `bot/methods`."""
-
 import argparse
 import sys
 from pathlib import Path

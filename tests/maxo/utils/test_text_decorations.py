@@ -196,17 +196,6 @@ class TestTextDecoration:
                 ),
                 "<s>strike<b>bold<u>under</u></b></s>",
             ),
-            # Когда у юзеров появятся юзернеймы, поддерживать их
-            # Сейчас есть только user_id
-            # (
-            #     html_decoration,
-            #     "@username",
-            #     (
-            #         UserMentionMarkup(from_=0, length=9),
-            #         StrongMarkup(from_=0, length=9),
-            #     ),
-            #     "<b>@username</b>",
-            # ),
             (
                 html_decoration,
                 "test te👍🏿st test",

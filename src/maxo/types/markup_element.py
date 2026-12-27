@@ -24,5 +24,4 @@ class MarkupElement(MaxoType):
 
     @property
     def offset(self) -> int:
-        # Подражание aiogram
         return self.from_

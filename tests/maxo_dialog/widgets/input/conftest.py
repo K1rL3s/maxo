@@ -45,7 +45,6 @@ def create_message_no_body() -> MessageCreated:
         message=Message(
             timestamp=NOW,
             recipient=Recipient(chat_type=ChatType.DIALOG, user_id=1),
-            # cast нужен, чтобы проверить runtime-ветку TextInput для body=None.
             body=cast(MessageBody, None),
         ),
     )
@@ -62,7 +61,6 @@ def setup_mock_manager(
 
 
 def dialog_protocol() -> DialogProtocol:
-    # cast нужен, чтобы не создавать полноценный Dialog для input widget тестов.
     return cast(DialogProtocol, Mock())
 
 

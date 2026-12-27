@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     from aiohttp import ClientTimeout
 
 
-class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
+class Bot(BaseAsyncClient):
     def __init__(
         self,
         token: str,
@@ -172,15 +172,13 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
             client, self._client = self._client, None
             await client.close()
 
-    async def call_method(  # for unihttp bind_method
+    async def call_method(
         self,
         method: BaseMethod[ResponseType],
         *,
         middleware: Sequence[AsyncMiddleware] | None = None,
     ) -> ResponseType:
         method = apply_defaults(method, self._defaults)
-        # Middleware вызова идут первыми: так они получают ошибки maxo,
-        # а не сырые исключения unihttp.
         result = await self.client.call_method(
             method,
             middleware=[*(middleware or ()), *self.middleware],
@@ -194,15 +192,12 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         middleware: Sequence[AsyncMiddleware] | None = None,
     ) -> NoReturn:
         """Не поддерживается: API MAX не стримит ответы. Файлы - `bot.download()`."""
-        # Inherited from `BaseAsyncClient` for mypy, but `Bot` sets up no transport
         msg = "Bot не стримит ответы API, скачивайте файлы через bot.download()"
         raise NotImplementedError(msg)
 
-    # Bots
     edit_bot_info = bind_method(EditBotInfo)
     edit_my_commands = bind_method(EditMyCommands)
 
-    # Chats
     add_members = bind_method(AddMembers)
     delete_admins = bind_method(DeleteAdmins)
     delete_admin = delete_admins
@@ -222,15 +217,12 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
     set_admins = bind_method(SetAdmins)
     unpin_message = bind_method(UnpinMessage)
 
-    # Comments
-
     delete_comment = bind_method(DeleteComment)
     edit_comment = bind_method(EditComment)
     get_comment_by_id = bind_method(GetCommentById)
     get_comments = bind_method(GetComments)
     send_comment = bind_method(SendComment)
 
-    # Messages
     answer_on_callback = bind_method(AnswerOnCallback)
     delete_message = bind_method(DeleteMessage)
     edit_message = bind_method(EditMessage)
@@ -239,7 +231,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
     get_video_attachment_details = bind_method(GetVideoAttachmentDetails)
     send_message = bind_method(SendMessage)
 
-    # Subscriptions
     get_subscriptions = bind_method(GetSubscriptions)
     get_updates = bind_method(GetUpdates)
     subscribe = bind_method(Subscribe)
@@ -310,7 +301,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
 
         return ClearSubscriptionsResult(removed=to_remove, kept=kept)
 
-    # Uploads
     get_upload_url = bind_method(GetUploadUrl)
     upload_media = bind_method(UploadMedia)
 
@@ -325,7 +315,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
 
         `size` - заранее известный размер файла, чтобы не делать лишний `stat`.
         """
-        # One connection: the upload session lives on it
         async with _file_host_session(limit=1) as session:
             return await resumable_upload(
                 url=upload_url,

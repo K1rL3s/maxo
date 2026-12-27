@@ -28,7 +28,6 @@ from maxo.types.user_added_to_chat import UserAddedToChat
 from maxo.types.user_removed_from_chat import UserRemovedFromChat
 
 
-# Самодельный объект
 class UpdateContext(MaxoType):
     """
     Контекст апдейта.
@@ -52,23 +51,10 @@ UPDATE_CONTEXT_KEY: Final = "update_context"
 EVENT_FROM_USER_KEY: Final = "event_from_user"
 EVENT_CHAT_KEY: Final = "event_chat"
 
-# Подражание aiogram
-EVENT_CONTEXT_KEY: Final = "event_context"  # same as UPDATE_CONTEXT_KEY
+EVENT_CONTEXT_KEY: Final = "event_context"
 
 
 class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
-    """
-    Мидлварь, заполняющий контекст апдейта (chat_id, user_id.
-
-    При обогащении - chat, user.
-
-    Args:
-        enrich: при True запрашивать чат и при необходимости пользователя через Bot API.
-        Можно также передать enrich_update_context=True в workflow_data
-        (например при LongPolling.run).
-
-    """
-
     def __init__(self, enrich: bool = False) -> None:
         self._enrich = enrich
 
@@ -95,7 +81,6 @@ class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
         return await next(ctx)
 
     async def _enrich_context(self, ctx: Ctx, update_context: UpdateContext) -> None:
-        """Дополняет контекст данными чата и пользователя через Bot API."""
         bot = ctx["bot"]
 
         if update_context.chat_id is not None and update_context.chat is None:
@@ -144,8 +129,6 @@ class UpdateContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
         ctx: Ctx,
         do_enrich: bool,
     ) -> UpdateContext:
-        # Deferred import to avoid circular dependency:
-        # update_context -> dialogs -> fsm -> update_context
         from maxo.dialogs.api.entities import DialogUpdateEvent  # noqa: PLC0415
 
         chat_id = None

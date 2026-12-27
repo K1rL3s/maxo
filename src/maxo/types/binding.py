@@ -92,7 +92,7 @@ def bind_bot[T](obj: T, bot: "Bot | None") -> T:
 
         if isinstance(node, (list, tuple)):
             stack.extend(node)
-        elif isinstance(node, dict):  # UploadMediaResult.photos
+        elif isinstance(node, dict):
             stack.extend(node.values())
         elif isinstance(node, BaseException):
             continue

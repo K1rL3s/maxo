@@ -56,7 +56,7 @@ class User(MaxoType):
             return f"{self.first_name} {self.last_name}"
         return self.first_name
 
-    full_name = fullname  # Подражание aiogram
+    full_name = fullname
 
     @property
     def unsafe_avatar_url(self) -> str:

@@ -41,17 +41,14 @@ class SubManager(DialogManager):
 
     @property
     def middleware_data(self) -> dict[Any, Any]:
-        """Middleware data."""
         return self.manager.middleware_data
 
     @property
     def dialog_data(self) -> dict[Any, Any]:
-        """Dialog data for current context."""
         return self.current_context().dialog_data
 
     @property
     def start_data(self) -> Data:
-        """Start data for current context."""
         return self.manager.start_data
 
     def current_context(self) -> Context:

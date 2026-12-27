@@ -65,7 +65,6 @@ class Observer(Protocol[_UpdateT, _HandlerT, _HandlerFnT]):
     ) -> _HandlerFnT:
         raise NotImplementedError
 
-    # Подражание aiogram
     def register(
         self,
         handler_fn: _HandlerFnT,

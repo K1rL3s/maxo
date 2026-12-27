@@ -25,8 +25,6 @@ def new_magic_selector(f: DialogMagic) -> Selector[T]:
         widget: T,
         manager: DialogManager,
     ) -> Hashable:
-        # Значение magic-фильтра - это ключ ветки `Case`, а не предикат,
-        # поэтому его нельзя приводить к `bool`.
         return cast(Hashable, f.resolve(data))
 
     return magic_selector

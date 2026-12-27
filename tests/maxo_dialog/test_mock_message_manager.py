@@ -26,8 +26,6 @@ async def test_remove_kbd_keeps_text() -> None:
 
 
 async def test_remove_kbd_maps_unknown_text_to_none() -> None:
-    # `_get_last_message` отдаёт UnknownText.UNKNOWN, когда сообщение
-    # восстановлено из стека - в MessageBody.text он попасть не должен
     manager = MockMessageManager()
 
     await manager.remove_kbd(

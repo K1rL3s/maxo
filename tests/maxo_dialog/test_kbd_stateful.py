@@ -95,7 +95,6 @@ async def test_multiselect_limits() -> None:
 
 
 def chat_event() -> ChatEvent:
-    # cast нужен, чтобы не создавать полный update для проверки widget state.
     return cast(ChatEvent, object())
 
 
@@ -116,5 +115,4 @@ def mock_manager() -> DialogManager:
         def is_preview(self) -> bool:
             return False
 
-    # cast нужен для легковесного объекта с минимальным набором полей протокола.
     return cast(DialogManager, Manager())

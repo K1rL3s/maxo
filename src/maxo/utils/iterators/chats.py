@@ -34,10 +34,6 @@ class ChatsIterator(AsyncIterator[Chat]):
         if self._chats:
             return self._chats.popleft()
 
-        # `marker is None` - предыдущая страница была последней
-        # Отдать такой маркер обратно нельзя:
-        # для апи `marker: null` - это запрос первой страницы,
-        # и итерация пойдёт по кругу
         if self._marker is None:
             raise StopAsyncIteration
 

@@ -9,4 +9,4 @@ class TextFormat(StrEnum):
     MARKDOWN = "markdown"
 
 
-ParseMode: TypeAlias = TextFormat  # Подражание aiogram
+ParseMode: TypeAlias = TextFormat

@@ -8,8 +8,6 @@ from maxo.errors import RetvalReturnedError
 from maxo.types.upload_media_result import UploadMediaResult
 
 
-# Самодельный метод по доке
-# https://dev.max.ru/docs-api/methods/POST/uploads
 class UploadMedia(MaxoMethod[UploadMediaResult]):
     """
     Загрузка медиа.

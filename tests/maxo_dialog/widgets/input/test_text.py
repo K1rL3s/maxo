@@ -39,9 +39,8 @@ async def test_text_input_with_type_factory(mock_manager: DialogManager) -> None
 
     assert result is True
     on_success.assert_called_once()
-    # Check that the callback received the converted value
     call_args = on_success.call_args
-    assert call_args[0][3] == 42  # data parameter
+    assert call_args[0][3] == 42
     assert text_input.get_value(mock_manager) == 42
 
 
@@ -62,7 +61,6 @@ async def test_text_input_type_factory_error(mock_manager: DialogManager) -> Non
 
     assert result is True
     on_error.assert_called_once()
-    # Check that error was passed
     call_args = on_error.call_args
     assert isinstance(call_args[0][3], ValueError)
 

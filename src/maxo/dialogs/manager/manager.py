@@ -87,12 +87,10 @@ class ManagerImpl(DialogManager):
 
     @property
     def show_mode(self) -> ShowMode:
-        """Get current show mode, used for next show action."""
         return self._show_mode
 
     @show_mode.setter
     def show_mode(self, show_mode: ShowMode) -> None:
-        """Set current show mode, used for next show action."""
         self._show_mode = show_mode
 
     @property
@@ -101,17 +99,14 @@ class ManagerImpl(DialogManager):
 
     @property
     def middleware_data(self) -> dict[Any, Any]:
-        """Middleware data."""
         return cast(dict[Any, Any], self._ctx)
 
     @property
     def dialog_data(self) -> dict[Any, Any]:
-        """Dialog data for current context."""
         return self.current_context().dialog_data
 
     @property
     def start_data(self) -> Data:
-        """Start data for current context."""
         return self.current_context().start_data
 
     def check_disabled(self) -> None:
@@ -183,7 +178,6 @@ class ManagerImpl(DialogManager):
         start_data: Data,
         result: Any,
     ) -> None:
-        """Process closing last dialog in stack."""
         await self._remove_kbd()
 
     async def done(
@@ -373,7 +367,7 @@ class ManagerImpl(DialogManager):
         new_message: NewMessage,
     ) -> None:
         if stack.id == DEFAULT_STACK_ID:
-            return  # no limitations for default stack
+            return
         if any(
             isinstance(button, MessageButton)
             for button in itertools.chain(*(new_message.keyboard or []))
@@ -408,8 +402,6 @@ class ManagerImpl(DialogManager):
                     old_message,
                 )
             except MessageNotModified:
-                # nothing changed so nothing to save
-                # we do not have the actual version of message
                 loggers.dialogs.debug("MessageNotModified, not storing ids")
             else:
                 self._save_last_message(sent_message)
@@ -453,7 +445,7 @@ class ManagerImpl(DialogManager):
             recipient=Recipient(
                 user_id=event.callback.user.user_id,
                 chat_id=None,
-                chat_type=ChatType.CHAT,  # TODO: Узнать тип чата?
+                chat_type=ChatType.CHAT,
             ),
             message_id=stack.last_message_id,
             sequence_id=stack.last_sequence_id or 0,
@@ -521,7 +513,6 @@ class ManagerImpl(DialogManager):
         event_context: EventContext = self.middleware_data[EVENT_CONTEXT_KEY]
         user = event_context.user
         if user_id is None:
-            # Апдейт может нести только user_id, без объекта пользователя
             user_id = event_context.user_id
         if user_id is None or (user is not None and user_id == user.id):
             return user
@@ -533,7 +524,6 @@ class ManagerImpl(DialogManager):
         )
 
     def _get_fake_chat(self, chat_id: int | None = None) -> FakeChat:
-        """Get Chat if we have info about him or FakeChat instead."""
         if update_context := self._ctx.get(UPDATE_CONTEXT_KEY):
             if chat_id is None or chat_id == update_context.chat_id:
                 return FakeChat(
@@ -612,4 +602,3 @@ class ManagerImpl(DialogManager):
         del self.media_id_storage
         del self.message_manager
         del self._event
-        # del self._ctx

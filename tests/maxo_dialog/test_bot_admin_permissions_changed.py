@@ -1,5 +1,3 @@
-"""Диалоги из bot_admin_permissions_changed: в апдейте только user_id, без User."""
-
 import asyncio
 from typing import Any
 

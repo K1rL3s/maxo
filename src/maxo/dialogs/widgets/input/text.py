@@ -94,7 +94,6 @@ class TextInput(BaseInput, Generic[T]):
                 err,
             )
         else:
-            # store original text
             self.set_widget_data(manager, body.text)
             await self.on_success.process_event(
                 message,
@@ -116,5 +115,4 @@ class TextInput(BaseInput, Generic[T]):
 
 class ManagedTextInput(ManagedWidget[TextInput[T]], Generic[T]):
     def get_value(self) -> T | None:
-        """Get last input data stored by widget."""
         return self.widget.get_value(self.manager)

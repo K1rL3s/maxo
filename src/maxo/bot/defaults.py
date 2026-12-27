@@ -16,12 +16,8 @@ from maxo.types import MaxoType
 
 
 class BotDefaults(MaxoType):
-    """Default values for bot API calls."""
-
     text_format: Omittable[TextFormat | None] = None
-    """Default text format for messages"""
     disable_link_preview: Omittable[bool] = Omitted()
-    """Default value for disable_link_preview parameter"""
 
 
 _MethodT = TypeVar("_MethodT", bound=BaseMethod[Any])
@@ -37,8 +33,6 @@ def _fill(obj: _FillT, defaults: BotDefaults) -> _FillT:
     return dataclasses.replace(obj, **changes) if changes else obj
 
 
-# Methods with `format`/`disable_link_preview`
-# `AnswerOnCallback.message` (`NewMessageBody`) is filled separately below
 METHODS_WITH_DEFAULTS = (
     AnswerOnCallback,
     EditComment,

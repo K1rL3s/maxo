@@ -161,7 +161,6 @@ class ListGroup(Keyboard, BaseScroll):
 
 class ManagedListGroup(ManagedScroll, ManagedWidget[ListGroup]):
     def find_for_item(self, widget_id: str, item_id: str) -> Widget | None:
-        """Find widget for specific item_id."""
         widget = self.widget.find(widget_id)
         if widget:
             managed = widget.managed(

@@ -234,7 +234,6 @@ class BgManager(BaseDialogManager):
         )
         bot = self._event_context.bot
         task = self._updater.notify_task(bot=bot, update=event)
-        # entered выставляет только хендлер fg, до которого событие может не дойти
         task.add_done_callback(partial(_fail_entered, event.entered))
         try:
             manager = await event.entered

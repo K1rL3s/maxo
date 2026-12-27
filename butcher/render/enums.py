@@ -1,5 +1,3 @@
-"""Рендер файлов `maxo/enums/*.py`."""
-
 import json
 
 from butcher.overrides import EnumMember
@@ -25,20 +23,14 @@ def render(enum: Enum) -> str:
 
     if extras.aliases:
         lines.append("")
-        if extras.aliases_comment:
-            lines.append(f"    # {extras.aliases_comment}")
         lines.extend(_member_line(alias) for alias in extras.aliases)
 
-    for alias, comment in extras.type_aliases:
-        lines.extend(["", "", f"{alias}: TypeAlias = {enum.name}  # {comment}"])
+    for alias in extras.type_aliases:
+        lines.extend(["", "", f"{alias}: TypeAlias = {enum.name}"])
 
     return "\n".join(lines) + "\n"
 
 
 def _member_line(member: EnumMember) -> str:
-    # json.dumps даёт двойные кавычки - как требует `ruff format` в проекте.
     value = member.alias_of or json.dumps(member.value, ensure_ascii=False)
-    line = f"    {member.name} = {value}"
-    if member.comment:
-        line += f"  # {member.comment}"
-    return line
+    return f"    {member.name} = {value}"

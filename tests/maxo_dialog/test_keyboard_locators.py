@@ -41,7 +41,6 @@ def test_text_locator_finds_button_by_full_match() -> None:
 
 
 def test_text_locator_ignores_buttons_without_text() -> None:
-    # MAX inline buttons currently have text, this guards the defensive branch.
     button = cast(InlineButtons, object())
     message = make_message([[button]])
 

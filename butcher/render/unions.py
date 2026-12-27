@@ -1,5 +1,3 @@
-"""Рендер файлов-объединений в `maxo/types`: `attachments.py`, `updates.py` и т.п."""
-
 from butcher.profile import Union, Unions
 from butcher.render import imports
 

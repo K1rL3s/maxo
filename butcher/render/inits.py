@@ -1,5 +1,3 @@
-"""Рендер `__init__.py` для `maxo/types`, `maxo/enums` и `maxo/bot/methods`."""
-
 from butcher.overrides import ExtraExport
 from butcher.profile import MaxoDocument
 
@@ -8,7 +6,6 @@ def render(
     exports: list[tuple[str, tuple[str, ...]]],
     deprecated: frozenset[str] = frozenset(),
 ) -> str:
-    """Файл реэкспорта: ``from .<module> import <names>`` плюс ``__all__``."""
     lines = sorted(
         f"from .{module} import {', '.join(sorted(names))}"
         + ("  # type: ignore[deprecated]" if deprecated.intersection(names) else "")

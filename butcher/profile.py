@@ -1,11 +1,3 @@
-"""
-maxo-профиль: превращает IR генератора в структуры, готовые к рендеру.
-
-Генератор отдаёт нейтральный IR, а здесь применяется всё, чем maxo отличается
-от голого свагера: enum'ы из дискриминаторов, `datetime` вместо int64-таймстемпов,
-union-алиасы вместо ссылок на базу, пропуски, ручные добавки и фасады.
-"""
-
 import re
 from dataclasses import dataclass, field
 
@@ -47,16 +39,11 @@ DOC_BASE_URL = "https://dev.max.ru/docs-api"
 
 
 class ProfileError(Exception):
-    """Профиль не может собрать корректный вывод по текущей спеке."""
-
-
-# --- результат ---------------------------------------------------------------
+    pass
 
 
 @dataclass(slots=True, frozen=True)
 class Field:
-    """Поле модели или параметр метода, уже готовое к печати."""
-
     name: str
     annotation: str
     description: str | None = None
@@ -64,23 +51,18 @@ class Field:
     default: str | None = None
     marker: str | None = None
     bare_assignment: bool = False
-    """Печатать как ``type = UpdateType.X`` - без аннотации."""
     comment: str | None = None
-    """Хвостовой комментарий после объявления поля (``# ...``)."""
 
     @property
     def optional(self) -> bool:
-        """Тип допускает ``None`` - поле рендерится с ``= None``."""
         return self.annotation.endswith(" | None")
 
     @property
     def unsafe(self) -> bool:
-        """Нужно ли `unsafe_*`-свойство: значение может отсутствовать."""
         return (self.omittable or self.optional) and not self.bare_assignment
 
     @property
     def bare_annotation(self) -> str:
-        """Аннотация без ``| None`` - тип возврата `unsafe_*`-свойства."""
         return self.annotation.removesuffix(" | None")
 
 
@@ -90,11 +72,9 @@ class Model:
     base: str
     description: str | None
     field_groups: tuple[tuple[Field, ...], ...]
-    """Группы полей: между ними при печати ставится пустая строка."""
     imports: frozenset[Import]
     mixins: tuple[str, ...] = ()
-    type_aliases: tuple[tuple[str, str], ...] = ()
-    """``(имя, комментарий)`` для ``Имя: TypeAlias = <Класс>`` в конце модуля."""
+    type_aliases: tuple[str, ...] = ()
 
     @property
     def fields(self) -> tuple[Field, ...]:
@@ -110,7 +90,7 @@ class Model:
 
     @property
     def exported_names(self) -> tuple[str, ...]:
-        return (self.name, *(alias for alias, _ in self.type_aliases))
+        return (self.name, *self.type_aliases)
 
 
 @dataclass(slots=True, frozen=True)
@@ -126,7 +106,7 @@ class Enum:
 
     @property
     def exported_names(self) -> tuple[str, ...]:
-        return (self.name, *(alias for alias, _ in self.extras.type_aliases))
+        return (self.name, *self.extras.type_aliases)
 
 
 @dataclass(slots=True, frozen=True)
@@ -178,9 +158,6 @@ class MaxoDocument:
     methods: tuple[Method, ...]
 
 
-# --- построение --------------------------------------------------------------
-
-
 class _Profile:
     def __init__(self, document: IRDocument) -> None:
         self._document = document
@@ -206,10 +183,7 @@ class _Profile:
         self._union_modules: dict[str, str] = {}
         self._used_unions: set[str] = set()
 
-    # -- подготовка --------------------------------------------------------
-
     def _collect_skipped(self) -> None:
-        """Пропуски из таблиц плюс каскад: пропуск базы уносит всех её наследников."""
         self._skipped = set(overrides.SKIP_SCHEMAS) | set(overrides.SKIP_ENUMS)
         changed = True
         while changed:
@@ -220,7 +194,6 @@ class _Profile:
                     changed = True
 
     def _collect_class_names(self) -> None:
-        """Имя класса maxo для каждой схемы: у апдейтов снимается суффикс."""
         for name in self._models:
             if name in self._skipped:
                 continue
@@ -254,7 +227,6 @@ class _Profile:
         return False
 
     def _collect_enums(self) -> None:
-        """Enum'ы свагера плюс синтезированные из дискриминаторов."""
         for name, ir_enum in self._ir_enums.items():
             if name in self._skipped:
                 continue
@@ -289,10 +261,7 @@ class _Profile:
             for alias in union_file.aliases:
                 self._union_modules[alias.name] = union_file.module
 
-    # -- типы --------------------------------------------------------------
-
     def _annotate(self, ir_type: IRType, imports: set[Import]) -> str:
-        """Аннотация maxo для IR-типа; нужные импорты складываются в `imports`."""
         if isinstance(ir_type, RefType):
             return self._annotate_ref(ir_type.name, imports)
         if isinstance(ir_type, OptionalType):
@@ -304,7 +273,6 @@ class _Profile:
         if isinstance(ir_type, UnionType):
             members = (self._annotate(member, imports) for member in ir_type.members)
             return " | ".join(members)
-        # Литералы, примитивы и всё остальное аннотируются одинаково.
         imports.update(ir_type.imports())
         return ir_type.annotation()
 
@@ -340,13 +308,11 @@ class _Profile:
 
     @staticmethod
     def _is_timestamp(ir_field: IRField) -> bool:
-        """int64 с описанием про время - в maxo это `datetime`."""
         if ir_field.constraints.get("format") != "int64":
             return False
         return _has_timestamp_hint(ir_field.description)
 
     def _describe(self, ir_type: IRType, description: str | None) -> str | None:
-        """Описание поля, а без него - описание встраиваемого алиаса его типа."""
         if isinstance(ir_type, OptionalType):
             ir_type = ir_type.inner
         if description or not isinstance(ir_type, RefType):
@@ -363,13 +329,6 @@ class _Profile:
 
     @staticmethod
     def _parameter_type(ir_type: IRType, description: str | None) -> IRType:
-        """
-        То же правило для параметров и полей тела запроса.
-
-        У `IRParameter`/`IRBodyField` нет `constraints`, поэтому формат int64 от
-        int32 не отличить - хватает того, что тип целочисленный, а описание
-        говорит про время.
-        """
         if not _has_timestamp_hint(description):
             return ir_type
         if _is_int(ir_type):
@@ -377,8 +336,6 @@ class _Profile:
         if isinstance(ir_type, OptionalType) and _is_int(ir_type.inner):
             return OptionalType(DATETIME)
         return ir_type
-
-    # -- модели ------------------------------------------------------------
 
     def _build_models(self) -> tuple[Model, ...]:
         models: list[Model] = []
@@ -445,7 +402,6 @@ class _Profile:
 
         base_tag = self._base_discriminator(owner)
         if base_tag is not None and ir_field.wire_name == base_tag[1]:
-            # Поле-дискриминатор самой базы: `type: AttachmentType`.
             enum_name = base_tag[0]
             imports.add(Import(naming.enum_module(enum_name), enum_name))
             return Field(
@@ -464,7 +420,6 @@ class _Profile:
             else:
                 field_type = ref_type
         annotation = self._annotate(field_type, imports)
-        # Дефолты свагера игнорируем: необязательное поле - это `Omitted()`.
         omittable = not ir_field.required
         comment: str | None = None
         if override is not None:
@@ -487,8 +442,6 @@ class _Profile:
             return None
         enum_name = naming.discriminator_enum(name)
         if enum_name not in self._enums:
-            # Все подтипы базы пропущены - enum не собрался, типизировать поле
-            # им нельзя: получился бы импорт несуществующего модуля.
             return None
         return enum_name, model.discriminator.property_name
 
@@ -502,8 +455,6 @@ class _Profile:
         enum_name, property_name, value = tag
         imports.add(Import(naming.enum_module(enum_name), enum_name))
         default = f"{enum_name}.{naming.enum_member(value)}"
-        # У апдейтов тип объявлен `ClassVar` в `MaxUpdate`, поэтому наследник
-        # только присваивает значение.
         if is_update:
             return Field(
                 name=overrides.UPDATE_TYPE_ATTR,
@@ -522,8 +473,6 @@ class _Profile:
             imports.add(Import(OMIT_MODULE, "is_defined"))
             imports.add(Import(ERRORS_MODULE, "AttributeIsEmptyError"))
 
-    # -- union-алиасы ------------------------------------------------------
-
     def _build_unions(self) -> tuple[Unions, ...]:
         files = (self._build_union_file(item) for item in overrides.UNION_FILES)
         return tuple(item for item in files if item.aliases)
@@ -538,7 +487,7 @@ class _Profile:
                 continue
             for member in members:
                 if member in declared:
-                    continue  # алиас из этого же файла - импорт не нужен
+                    continue
                 imports.add(Import(naming.type_module(member), member))
             declared.add(alias.name)
             aliases.append(
@@ -552,15 +501,12 @@ class _Profile:
 
     def _union_members(self, alias: UnionAlias, declared: set[str]) -> tuple[str, ...]:
         generated = set(self._class_names.values())
-        # `include` перечисляет классы и объявленные выше алиасы того же файла;
-        # то, чего в спеке нет, молча выпадает.
         members: list[str] = [
             name for name in alias.include if name in declared or name in generated
         ]
         if alias.base is not None:
             model = self._models.get(alias.base)
             if model is None:
-                # Спека не описывает эту базу - алиас просто не собирается.
                 return ()
             if model.discriminator is None:
                 raise ProfileError(
@@ -574,8 +520,6 @@ class _Profile:
             ]
             members.extend(sorted(subtypes) if alias.sort else subtypes)
         return tuple(members)
-
-    # -- методы ------------------------------------------------------------
 
     def _build_methods(self) -> tuple[Method, ...]:
         return tuple(
@@ -620,7 +564,6 @@ class _Profile:
         description: str | None,
         imports: set[Import],
     ) -> str:
-        # Замена обходит генератор, чтобы не тянуть его импорты (лишний `Any`).
         override = overrides.METHOD_FIELD_TYPES.get((class_name, field_name))
         if override is not None:
             return override
@@ -649,7 +592,6 @@ class _Profile:
                     name=parameter.name,
                     annotation=annotation,
                     description=description,
-                    # Дефолты свагера игнорируем: необязательный параметр - `Omitted()`.
                     omittable=not parameter.required,
                     marker=_MARKER_BY_LOCATION[parameter.location],
                 ),
@@ -693,8 +635,6 @@ class _Profile:
             )
         return tuple(fields)
 
-    # -- сборка ------------------------------------------------------------
-
     def build(self) -> MaxoDocument:
         self._collect_skipped()
         self._check_aliases()
@@ -712,13 +652,6 @@ class _Profile:
         return document
 
     def _check_union_imports(self, unions: tuple[Unions, ...]) -> None:
-        """
-        Каждый алиас, на который сослались аннотации, должен попасть в вывод.
-
-        Алиас без членов молча выпадает из union-файла, а `_annotate_ref` всё
-        равно импортирует его в каждую ссылающуюся модель - получился бы
-        `ImportError` на импорте `maxo`.
-        """
         generated = {name for item in unions for name in item.exported_names}
         missing = sorted(self._used_unions - generated)
         if missing:
@@ -729,7 +662,6 @@ class _Profile:
 
 
 def _model_field_groups(fields: tuple[Field, ...]) -> tuple[tuple[Field, ...], ...]:
-    """С дефолтом, затем обязательные, nullable и omittable - внутри по алфавиту."""
     groups: list[list[Field]] = [[], [], [], []]
     for item in fields:
         if item.default is not None:
@@ -744,7 +676,6 @@ def _model_field_groups(fields: tuple[Field, ...]) -> tuple[tuple[Field, ...], .
 
 
 def _method_field_groups(fields: tuple[Field, ...]) -> tuple[tuple[Field, ...], ...]:
-    """По маркерам, внутри маркера - обязательные, nullable, omittable."""
     groups: list[tuple[Field, ...]] = []
     for marker in _MARKER_ORDER:
         group = [item for item in fields if item.marker == marker]
@@ -764,7 +695,6 @@ def _method_field_groups(fields: tuple[Field, ...]) -> tuple[tuple[Field, ...], 
 
 
 def _is_int(ir_type: IRType) -> bool:
-    """Целое число - как напрямую, так и через `INLINE_ALIASES` (схема `bigint`)."""
     if ir_type == INT:
         return True
     return (
@@ -793,7 +723,6 @@ def _make_enum(
     description: str | None,
     members: tuple[EnumMember, ...],
 ) -> Enum:
-    """Собрать `Enum` с ручными добавками из `ENUM_EXTRAS`."""
     return Enum(
         name=name,
         description=description,
@@ -803,7 +732,6 @@ def _make_enum(
 
 
 def _method_url(operation: IROperation) -> str:
-    """URL для `__url__`: без ведущего слэша и с path-параметрами в snake_case."""
     url = operation.path.lstrip("/")
     for parameter in operation.parameters:
         if parameter.location is ParamLocation.PATH:
@@ -812,11 +740,9 @@ def _method_url(operation: IROperation) -> str:
 
 
 def _doc_link(operation: IROperation) -> str:
-    # `{chatId}` в пути ссылки на доку записывается как `-chatId-`.
     path = re.sub(r"\{([^}]+)\}", r"-\1-", operation.path.lstrip("/"))
     return f"{DOC_BASE_URL}/methods/{operation.http_method.upper()}/{path}"
 
 
 def build_profile(document: IRDocument) -> MaxoDocument:
-    """Собрать maxo-представление документа."""
     return _Profile(document).build()

@@ -5,8 +5,8 @@ from typing import TypeAlias
 class AttachmentType(StrEnum):
     """Общая схема, представляющая вложение сообщения"""
 
-    TEXT = "text"  # Самодельное поле
-    UNKNOWN = "unknown"  # Самодельное поле
+    TEXT = "text"
+    UNKNOWN = "unknown"
     AUDIO = "audio"
     CONTACT = "contact"
     FILE = "file"
@@ -17,9 +17,8 @@ class AttachmentType(StrEnum):
     STICKER = "sticker"
     VIDEO = "video"
 
-    # Подражание aiogram
     DOCUMENT = FILE
     PHOTO = IMAGE
 
 
-ContentType: TypeAlias = AttachmentType  # Подражание aiogram
+ContentType: TypeAlias = AttachmentType

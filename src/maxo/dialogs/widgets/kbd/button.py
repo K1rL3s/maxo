@@ -40,7 +40,6 @@ class Button(Keyboard):
         self.on_click = ensure_event_processor(on_click)
 
     def _own_payload(self) -> str:
-        """`id` обязателен для `Button`, поэтому payload всегда строка."""
         return self.widget_id
 
     async def _process_own_callback(

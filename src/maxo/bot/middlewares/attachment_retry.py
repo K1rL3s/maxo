@@ -17,8 +17,6 @@ def is_attachment_not_ready(error: MaxBotBadRequestError) -> bool:
 
 
 class AttachmentNotReadyRetryMiddleware(AsyncMiddleware):
-    """Ретраит `attachment.not.ready` с backoff."""
-
     __slots__ = ("_backoff_config", "_max_retries")
 
     def __init__(self, max_retries: int, backoff_config: BackoffConfig) -> None:

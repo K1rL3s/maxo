@@ -35,13 +35,11 @@ class Media(Whenable, BaseWidget, MediaWidget):
         return []
 
     def __or__(self, other: "Media") -> "Or":
-        # reduce nesting
         if isinstance(other, Or):
             return NotImplemented
         return Or(self, other)
 
     def __ror__(self, other: "Media") -> "Or":
-        # reduce nesting
         return Or(other, self)
 
     def __add__(self, other: "Media") -> "MultiMedia":
@@ -53,7 +51,6 @@ class Media(Whenable, BaseWidget, MediaWidget):
         return MultiMedia(other, self)
 
     def find(self, widget_id: str) -> "Media | None":
-        # no reimplementation, just change return type
         return cast(Media | None, super().find(widget_id))
 
 
@@ -80,13 +77,11 @@ class MultiMedia(Media):
 
     def __add__(self, other: Media) -> "MultiMedia":
         if self.condition is true_condition:
-            # reduce nesting
             return MultiMedia(*self.media, other)
         return MultiMedia(self, other)
 
     def __radd__(self, other: Media) -> "MultiMedia":
         if self.condition is true_condition:
-            # reduce nesting
             return MultiMedia(other, *self.media)
         return MultiMedia(other, self)
 
@@ -118,9 +113,7 @@ class Or(Media):
         return self
 
     def __or__(self, other: Media) -> "Or":
-        # reduce nesting
         return Or(*self.widgets, other)
 
     def __ror__(self, other: Media) -> "Or":
-        # reduce nesting
         return Or(other, *self.widgets)

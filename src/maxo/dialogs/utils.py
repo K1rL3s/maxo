@@ -76,8 +76,6 @@ def _transform_to_reply_button(
 ) -> MessageButton:
     if isinstance(button, MessageButton):
         return button
-    # if button.web_app:
-    #     return KeyboardButton(text=button.text, web_app=button.web_app)
     if not button.payload:
         raise ValueError(
             "Cannot convert inline button without payload or web_app",
@@ -97,20 +95,10 @@ def transform_to_reply_keyboard(
 
 
 def is_recipient_loaded(recipient: Recipient) -> bool:
-    """
-    Check if chat is correctly loaded from telegram.
-
-    For internal events it can be created with no data inside as a FakeChat
-    """
     return not getattr(recipient, "fake", False)
 
 
 def is_user_loaded(user: User) -> bool:
-    """
-    Check if user is correctly loaded from telegram.
-
-    For internal events it can be created with no data inside as a FakeUser
-    """
     return not getattr(user, "fake", False)
 
 
@@ -126,7 +114,7 @@ def intent_payload(
     return prefix + payload
 
 
-intent_callback_data = intent_payload  # Подражание aiogram-dialogs
+intent_callback_data = intent_payload
 
 
 def add_intent_id(keyboard: RawKeyboard, intent_id: str) -> None:

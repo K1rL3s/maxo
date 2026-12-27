@@ -191,7 +191,7 @@ async def test_same_user(
     assert first_message.body.text == "stub"
     message_manager.reset_history()
     await client.send("test")
-    assert not message_manager.sent_messages  # no resend
+    assert not message_manager.sent_messages
     await client.click(
         first_message,
         InlineButtonTextLocator("Button"),

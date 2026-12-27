@@ -131,7 +131,6 @@ async def test_click() -> None:
     assert dialog_message.body.text == "Пицца"
     _assert_keyboard(dialog_message, ("Заказать пиццу",), ("К сушам",))
 
-    # Проверка отмены
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("Заказать пиццу"))
     dialog_message = message_manager.one_message()
@@ -149,7 +148,6 @@ async def test_click() -> None:
     dialog_message = message_manager.one_message()
     _assert_keyboard(dialog_message, ("Заказать пиццу",), ("К сушам",))
 
-    # Проверка подтверждения
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("Заказать пиццу"))
     dialog_message = message_manager.one_message()
@@ -166,14 +164,12 @@ async def test_click() -> None:
     dialog_message = message_manager.one_message()
     _assert_keyboard(dialog_message, ("Заказать пиццу",), ("К сушам",))
 
-    # Переходим к сушам
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("К сушам"))
     dialog_message = message_manager.one_message()
     assert dialog_message.body.text == "Суши"
     _assert_keyboard(dialog_message, ("Заказать суши",), ("К пиццам",))
 
-    # Проверка отмены
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("Заказать суши"))
     dialog_message = message_manager.one_message()
@@ -189,7 +185,6 @@ async def test_click() -> None:
     dialog_message = message_manager.one_message()
     _assert_keyboard(dialog_message, ("Заказать суши",), ("К пиццам",))
 
-    # Проверка подтверждения
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("Заказать суши"))
     dialog_message = message_manager.one_message()
@@ -208,7 +203,6 @@ async def test_click() -> None:
     dialog_message = message_manager.one_message()
     _assert_keyboard(dialog_message, ("Заказать суши",), ("К пиццам",))
 
-    # Проверка сброса между свитчами
     message_manager.reset_history()
     await client.click(dialog_message, InlineButtonTextLocator("Заказать суши"))
     dialog_message = message_manager.one_message()

@@ -86,21 +86,18 @@ async def test_click() -> None:
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
-    # start
     await client.send("/start")
     first_message = message_manager.one_message()
     assert first_message.body.text == "stub"
     assert first_message.body.reply_markup
     user_getter.assert_not_called()
 
-    # redraw
     message_manager.reset_history()
     await client.send("whatever")
 
     first_message = message_manager.one_message()
     assert first_message.body.text == "stub"
 
-    # click next
     message_manager.reset_history()
     callback_id = await client.click(first_message, InlineButtonTextLocator("Button"))
 

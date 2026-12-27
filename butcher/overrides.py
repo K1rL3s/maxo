@@ -1,20 +1,7 @@
-"""
-Декларативные таблицы maxo-профиля.
-
-Здесь только данные - всё, чем maxo намеренно отличается от свагера. Логика
-живёт в :mod:`butcher.profile`. Если после генерации приходится править файл
-руками одинаковым образом - место правки здесь, а не в `src/maxo`.
-"""
-
 from dataclasses import dataclass, field
-
-# --- пропуски ----------------------------------------------------------------
 
 SKIP_SCHEMAS: frozenset[str] = frozenset(
     {
-        # Тела запросов: генератор размазывает их по `Body`-полям методов,
-        # отдельный тип не нужен. Список явный - `NewMessageBody` тоже тело
-        # запроса, но в maxo он нужен как публичный тип.
         "ActionRequestBody",
         "BotCommandsPatch",
         "BotPatch",
@@ -24,31 +11,24 @@ SKIP_SCHEMAS: frozenset[str] = frozenset(
         "PhotoTokens",
         "SubscriptionRequestBody",
         "UserIdsList",
-        # Нерабочая кнопка: нет `ButtonType.CHAT`, в свагере сирота.
         "ChatButton",
-        # Ошибки API описаны вручную в `maxo.errors`.
         "Error",
     },
 )
 
 SKIP_ENUMS: frozenset[str] = frozenset(
     {
-        # Намерение кнопки: в свагере есть, ни одна схема на него не ссылается.
         "Intent",
     },
 )
 
 SKIP_OPERATIONS: frozenset[str] = frozenset(
     {
-        # `GET /chats` объявлен без параметров и без ответов (метод свернули в
-        # июне 2026), а рабочая версия в maxo ведётся вручную.
         "GetChats",
     },
 )
 
-# --- типы --------------------------------------------------------------------
 
-#: Схемы-скаляры, которые подставляются в аннотации как встроенный тип.
 INLINE_ALIASES: dict[str, str] = {
     "Bigint": "int",
     "ChatId": "int",
@@ -58,49 +38,33 @@ INLINE_ALIASES: dict[str, str] = {
     "UserId": "int",
 }
 
-#: Схемы, чей файл не генерируется, но подтипы остаются: их предком становится
-#: указанный класс. В отличие от `SKIP_SCHEMAS`, каскада на наследников нет.
 REPLACED_BASES: dict[str, str] = {
-    # База апдейтов ведётся вручную: `MaxUpdate` в `maxo/types/base.py`.
     "Update": "MaxUpdate",
 }
 
-#: Схема-предок апдейтов - по ней профиль отличает апдейты от обычных типов.
 UPDATE_BASE_SCHEMA = "Update"
 
-#: Суффикс в именах схем-апдейтов, снимаемый с класса:
-#: `MessageCreatedUpdate` -> `MessageCreated`.
 UPDATE_CLASS_SUFFIX = "Update"
 
-#: Имя, под которым дискриминатор апдейта выставляется в классе. Должно совпадать
-#: с `MaxUpdate.type: ClassVar[UpdateType]` в `maxo/types/base.py`.
 UPDATE_TYPE_ATTR = "type"
 
-#: Корень иерархии типов.
 ROOT_BASE_CLASS = "MaxoType"
 
-#: Root for flat schemas with facades (`CLASS_MIXINS`); holds the bot.
 FACADE_ROOT_BASE_CLASS = "FacadeMaxoType"
 
-#: Базы моделей, которыми maxo намеренно уточняет плоские схемы Swagger.
 MODEL_BASE_OVERRIDES: dict[str, str] = {
     "CommentLinkedMessage": "LinkedMessage",
     "CommentMessage": "Message",
     "CommentMessageBody": "MessageBody",
 }
 
-#: Слова в описании, по которым int64 распознаётся как таймстемп.
 TIMESTAMP_HINTS: tuple[str, ...] = ("time", "timestamp", "date", "время")
 
-#: Тип поля метода там, где свагер неверен и генератор выводит `Any` (тело
-#: `UserIdsList` - parameters-объект; `message_ids` - массив без `items`).
 METHOD_FIELD_TYPES: dict[tuple[str, str], str] = {
     ("AddMembers", "user_ids"): "list[int]",
     ("GetMessages", "message_ids"): "list[str] | None",
 }
 
-#: Описания полей методов там, где одна wire-модель используется операциями
-#: с разной семантикой
 METHOD_FIELD_DESCRIPTIONS: dict[tuple[str, str], str] = {
     (
         "SendMessage",
@@ -119,81 +83,50 @@ DEPRECATED_METHODS: dict[str, str] = {
 
 @dataclass(slots=True, frozen=True)
 class FieldOverride:
-    """Ручная правка поля модели поверх того, что дал генератор."""
-
     ref: str | None = None
-    """Заменить ссылочный тип поля и его импорт."""
     annotation: str | None = None
-    """Заменить тип поля (импорты берутся от исходного типа)."""
     omittable: bool | None = None
-    """Форсировать `Omittable`/обычное поле независимо от `required` в свагере."""
     comment: str | None = None
-    """Хвостовой комментарий после объявления (``# ...``)."""
 
 
-#: Точечные правки полей моделей там, где свагер расходится с maxo. Ключ -
-#: ``(класс, поле)``.
 MODEL_FIELD_OVERRIDES: dict[tuple[str, str], FieldOverride] = {
-    # Swagger ссылается на Message, хотя comment update несет CommentMessage.
     ("CommentCreated", "message"): FieldOverride(ref="CommentMessage"),
     ("CommentEdited", "message"): FieldOverride(ref="CommentMessage"),
-    # Wire-модель комментария сужает mutable-поле базового LinkedMessage.
     ("CommentLinkedMessage", "message"): FieldOverride(
         comment="type: ignore[mutable-override]",
     ),
-    # Wire-модель комментария сужает mutable-поля базового Message.
     ("CommentMessage", "body"): FieldOverride(
         comment="type: ignore[mutable-override]",
     ),
     ("CommentMessage", "link"): FieldOverride(
         comment="type: ignore[mutable-override]",
     ),
-    # `Button.text` обязателен, но принятая кнопка может прийти без него.
     ("MessageButton", "text"): FieldOverride(
         omittable=True,
         comment="type: ignore[assignment]",
     ),
-    # В свагере `photos` - map, но на деле приходит список токенов.
     ("PhotoAttachmentRequestPayload", "photos"): FieldOverride(
         annotation="list[PhotoToken] | None",
-        comment="TODO: Проверить кто это",
     ),
-    # Описание Swagger допускает отсутствие поля при скрытом онлайн-статусе,
-    # хотя оно ошибочно осталось в required.
     ("User", "last_activity_time"): FieldOverride(omittable=True),
-    # Поле объявлено устаревшим и уже может не приходить, хотя осталось в
-    # required. Сужение жило в src ручной правкой - переносим в оверрайды,
-    # иначе следующая генерация снесёт его вместе с `unsafe_name`.
     ("User", "name"): FieldOverride(omittable=True),
     ("User", "username"): FieldOverride(omittable=False),
     ("VideoAttachmentDetails", "thumbnail"): FieldOverride(ref="VideoThumbnail"),
 }
 
 
-# --- union-алиасы ------------------------------------------------------------
-
-
 @dataclass(slots=True, frozen=True)
 class UnionAlias:
-    """Один алиас-объединение в файле `maxo/types/*.py`."""
-
     name: str
     base: str | None = None
-    """Взять все подтипы этой дискриминированной базы."""
     include: tuple[str, ...] = ()
-    """Добавить эти имена (классы или объявленные выше алиасы того же файла)."""
     exclude: tuple[str, ...] = ()
-    """Не включать эти подтипы - обычно они уже покрыты алиасом из `include`."""
     sort: bool = True
-    """Сортировать подтипы по имени; иначе - порядок из `discriminator.mapping`."""
     annotate: bool = False
-    """Рендерить как ``X: TypeAlias = ...``."""
 
 
 @dataclass(slots=True, frozen=True)
 class UnionFile:
-    """Файл `maxo/types/<module>.py` с алиасами-объединениями."""
-
     module: str
     aliases: tuple[UnionAlias, ...]
 
@@ -241,8 +174,6 @@ UNION_FILES: tuple[UnionFile, ...] = (
     ),
 )
 
-#: Чем заменять ссылку на дискриминированную базу в аннотациях полей.
-#: Значение - готовое выражение, все его имена берутся из файла алиаса.
 BASE_TO_UNION: dict[str, str] = {
     "Attachment": "Attachments",
     "AttachmentRequest": "AttachmentsRequests | Attachments",
@@ -252,46 +183,32 @@ BASE_TO_UNION: dict[str, str] = {
 }
 
 
-# --- enum'ы ------------------------------------------------------------------
-
-
 @dataclass(slots=True, frozen=True)
 class EnumMember:
-    """Дополнительный член enum поверх сгенерированных."""
-
     name: str
     value: str
-    comment: str | None = None
     alias_of: str | None = None
-    """Если задано - член-алиас: ``DOCUMENT = FILE``."""
 
 
 @dataclass(slots=True, frozen=True)
 class EnumExtras:
-    """Ручные добавки к сгенерированному enum."""
-
     leading: tuple[EnumMember, ...] = ()
     trailing: tuple[EnumMember, ...] = ()
     aliases: tuple[EnumMember, ...] = ()
-    aliases_comment: str | None = None
-    type_aliases: tuple[tuple[str, str], ...] = ()
-    """``(имя, комментарий)`` для ``Имя: TypeAlias = <Enum>`` на уровне модуля."""
+    type_aliases: tuple[str, ...] = ()
 
-
-_AIOGRAM = "Подражание aiogram"
 
 ENUM_EXTRAS: dict[str, EnumExtras] = {
     "AttachmentType": EnumExtras(
         leading=(
-            EnumMember(name="TEXT", value="text", comment="Самодельное поле"),
-            EnumMember(name="UNKNOWN", value="unknown", comment="Самодельное поле"),
+            EnumMember(name="TEXT", value="text"),
+            EnumMember(name="UNKNOWN", value="unknown"),
         ),
         aliases=(
             EnumMember(name="DOCUMENT", value="file", alias_of="FILE"),
             EnumMember(name="PHOTO", value="image", alias_of="IMAGE"),
         ),
-        aliases_comment=_AIOGRAM,
-        type_aliases=(("ContentType", _AIOGRAM),),
+        type_aliases=("ContentType",),
     ),
     "ChatType": EnumExtras(
         aliases=(
@@ -299,15 +216,11 @@ ENUM_EXTRAS: dict[str, EnumExtras] = {
             EnumMember(name="GROUP", value="chat", alias_of="CHAT"),
             EnumMember(name="SUPERGROUP", value="chat", alias_of="CHAT"),
         ),
-        aliases_comment=_AIOGRAM,
     ),
-    "TextFormat": EnumExtras(type_aliases=(("ParseMode", _AIOGRAM),)),
+    "TextFormat": EnumExtras(type_aliases=("ParseMode",)),
 }
 
 
-# --- фасады ------------------------------------------------------------------
-
-#: Миксины, которые подмешиваются в базы класса после основного предка.
 CLASS_MIXINS: dict[str, tuple[str, ...]] = {
     "BotAddedToChat": ("ChatMethodsFacade",),
     "BotAdminPermissionsChanged": ("ChatMethodsFacade",),
@@ -335,9 +248,6 @@ CLASS_MIXINS: dict[str, tuple[str, ...]] = {
 FACADES_MODULE = "maxo.types.facades"
 
 
-# --- ручные символы в __init__.py -------------------------------------------
-
-
 @dataclass(slots=True, frozen=True)
 class ExtraExport:
     module: str
@@ -345,12 +255,10 @@ class ExtraExport:
     deprecated: bool = False
 
 
-#: Алиасы уровня модуля внутри сгенерированного типа: ``Имя: TypeAlias = <Класс>``.
-TYPE_ALIASES: dict[str, tuple[tuple[str, str], ...]] = {
-    "MessageCallback": (("CallbackQuery", _AIOGRAM),),
+TYPE_ALIASES: dict[str, tuple[str, ...]] = {
+    "MessageCallback": ("CallbackQuery",),
 }
 
-#: Что дописать в `maxo/types/__init__.py` помимо сгенерированного.
 TYPES_EXTRA_EXPORTS: tuple[ExtraExport, ...] = (
     ExtraExport(
         module="base",
@@ -369,7 +277,6 @@ TYPES_EXTRA_EXPORTS: tuple[ExtraExport, ...] = (
     ExtraExport(module="upload_media_result", names=("UploadMediaResult",)),
 )
 
-#: Что дописать в `maxo/bot/methods/__init__.py` - ручные методы и алиасы.
 METHODS_EXTRA_EXPORTS: tuple[ExtraExport, ...] = (
     ExtraExport(module="bots.edit_bot_info", names=("EditBotInfo",), deprecated=True),
     ExtraExport(module="chats.delete_admin", names=("DeleteAdmin",)),

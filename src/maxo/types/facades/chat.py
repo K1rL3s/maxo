@@ -22,7 +22,7 @@ class ChatMethodsFacade(AttachmentsFacade):
     __slots__ = ()
 
     if TYPE_CHECKING:
-        # Type-only, see `BotMethodsFacade`.
+
         @property
         def chat_id(self) -> int: ...
 

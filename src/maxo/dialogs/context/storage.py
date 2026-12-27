@@ -136,7 +136,7 @@ class StorageProxy:
         return StorageKey(
             bot_id=(await self.bot.me()).user_id,
             chat_id=self.chat_id,
-            user_id=self.chat_id,  # Неожиданно, но это нужно для работы в группах
+            user_id=self.chat_id,
             destiny=f"aiogd:context:{intent_id}",
         )
 
@@ -152,7 +152,7 @@ class StorageProxy:
         return StorageKey(
             bot_id=(await self.bot.me()).user_id,
             chat_id=self.chat_id,
-            user_id=self.chat_id,  # Неожиданно, но это нужно для работы в группах
+            user_id=self.chat_id,
             destiny=f"aiogd:stack:{stack_id}",
         )
 

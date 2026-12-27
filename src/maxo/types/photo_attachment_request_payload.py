@@ -14,7 +14,7 @@ class PhotoAttachmentRequestPayload(MaxoType):
         url: Любой внешний URL изображения, которое вы хотите прикрепить
     """
 
-    photos: Omittable[list[PhotoToken] | None] = Omitted()  # TODO: Проверить кто это
+    photos: Omittable[list[PhotoToken] | None] = Omitted()
     """Токены, полученные после загрузки изображений"""
     token: Omittable[str | None] = Omitted()
     """Токен существующего вложения"""

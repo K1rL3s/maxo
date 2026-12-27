@@ -41,7 +41,6 @@ class AuthMiddleware(AsyncMiddleware):
         request: HTTPRequest,
         next_handler: AsyncHandler,
     ) -> HTTPResponse[Any]:
-        # `netloc` also catches "//host/path", which urljoin resolves elsewhere
         if not urlsplit(request.url).netloc:
             headers = request.header.copy()
             headers.setdefault("Authorization", self._token)

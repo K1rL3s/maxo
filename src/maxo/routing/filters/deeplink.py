@@ -19,8 +19,6 @@ class DeeplinkFilter(BaseFilter[BotStarted]):
         except ValueError:
             return False
 
-        # ctx["args"] для работы `F.args.startswith(...)`,
-        # как при фильтрации диплинков из тг с CommandStart
         ctx["payload"] = ctx["deeplink"] = ctx["args"] = deeplink
         return True
 

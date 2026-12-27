@@ -27,13 +27,6 @@ class MediaAttachment:
         use_pipe: bool = False,
         **kwargs: Any,
     ) -> None:
-        """
-        Медиа аттачмент, которые хавают диалоги.
-
-        file_id: Алиас к `media_id`,
-                 потому что в aiogram_dialog используется `file_id`.
-                 Приоритет у `media_id`
-        """
         media_id = media_id if media_id is not None else file_id
         if not (url or path or media_id):
             raise ValueError("Neither url nor path nor media_id are provided")

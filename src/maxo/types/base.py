@@ -22,19 +22,13 @@ class _MaxoTypeMetaClass(type):
         slots: bool = True,
         **kwargs: Any,
     ) -> Any:
-        # `get`, not `pop`: `type.__new__` must fill the cell before
-        # `dataclass` runs, Python 3.14.0-3.14.4 crashes on an empty one.
         classcell = namespace.get("__classcell__")
         class_: type = super().__new__(cls, name, bases, namespace, **kwargs)
-        # `dataclass(slots=True)` re-creates the class through this metaclass
-        # with `__slots__` set: don't wrap it twice.
         if "__slots__" in namespace:
             return class_
 
         data_class: type = dataclass(slots=slots, kw_only=True)(class_)
 
-        # `slots=True` returns a new class, but `super()` in its methods still
-        # points to the old one. Python < 3.13.14 doesn't fix it itself.
         if classcell is not None:
             classcell.cell_contents = data_class
         return data_class

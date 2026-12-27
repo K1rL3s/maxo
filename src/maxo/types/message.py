@@ -59,7 +59,6 @@ class Message(FacadeMaxoType, MessageMethodsFacade):
     url: Omittable[str | None] = Omitted()
     """Публичная ссылка на пост в канале. Отсутствует для диалогов и групповых чатов"""
 
-    # Для MessageMethodsFacade
     @property
     def message(self) -> Self:
         return self

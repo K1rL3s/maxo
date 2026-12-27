@@ -76,8 +76,6 @@ def test_bot_default_text_format(default: Omittable[TextFormat | None]) -> None:
     else:
         assert data["body"]["format"] == default
 
-    # `NewMessageBody` сверху не дампится - только внутри `AnswerOnCallback`,
-    # где `apply_defaults` спускается в него отдельно.
     data = retort.dump(
         apply_defaults(
             AnswerOnCallback(callback_id="c", message=NewMessageBody()),
@@ -97,7 +95,6 @@ def test_bot_default_text_format(default: Omittable[TextFormat | None]) -> None:
 def test_bot_default_disable_link_preview(default: Omittable[bool]) -> None:
     defaults = BotDefaults(disable_link_preview=default)
     retort = get_retort()
-    # Not `== default`: 1/0 would pass it too
     expected = "true" if default else "false"
 
     for method in (SendMessage(), AnswerOnCallback(callback_id="callback")):
@@ -176,7 +173,6 @@ def test_retort_empty_message() -> None:
 def test_retort_full_message_created_loads_ok() -> None:
     retort = get_retort()
 
-    # Полный валидный message_created - убеждаемся, что регрессия не сломала happy path
     data = {
         "marker": 1,
         "updates": [
@@ -528,7 +524,6 @@ def test_update_survives_dump_load_roundtrip() -> None:
 
 @pytest.mark.parametrize(("block", "expected"), [(True, "true"), (False, "false")])
 def test_query_bool_is_dumped_as_json_literal(block: bool, expected: str) -> None:
-    # The query bool dumper is shared, so check a non-`disable_link_preview` field
     data = get_retort().dump(RemoveMember(chat_id=1, user_id=2, block=block))
 
     assert data["query"]["block"] == expected
@@ -553,8 +548,6 @@ def test_bot_default_disable_link_preview_does_not_override_explicit() -> None:
 
 
 def test_types_with_defaults_match_declared_fields() -> None:
-    # Guard: butcher may add `format`/`disable_link_preview` to a new method,
-    # and `METHODS_WITH_DEFAULTS` won't be updated by hand. Scan, don't list
     candidates = {
         obj
         for obj in (*vars(methods).values(), *vars(types).values())
@@ -571,13 +564,10 @@ def test_types_with_defaults_match_declared_fields() -> None:
         }
 
     owning = owners("format") | owners("disable_link_preview")
-    # `NewMessageBody` is reached through `AnswerOnCallback.message`;
-    # `NewCommentBody` is in no method: comment methods spread it into fields
     assert owning == {*METHODS_WITH_DEFAULTS, NewMessageBody, NewCommentBody}
 
 
 def test_retort_loads_user_without_last_activity_time() -> None:
-    # MAX omits the field when the user hides the online status
     user = get_retort().load(
         {"user_id": 1, "first_name": "Alice", "is_bot": False},
         User,

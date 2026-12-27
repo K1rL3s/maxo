@@ -39,16 +39,12 @@ DEFAULT_CHUNK_BACKOFF = BackoffConfig(
 
 
 class UploadMethod(StrEnum):
-    """Способ загрузки медиа на сервер MAX."""
-
     AUTO = "auto"
     SINGLE = "single"
     RESUMABLE = "resumable"
 
 
 class UploadConfig(MaxoType):
-    """Настройки загрузки медиа для `Bot(upload_config=...)`."""
-
     method: UploadMethod = UploadMethod.AUTO
     resumable_threshold: int = 50 * _MIB
 
@@ -105,11 +101,6 @@ async def resumable_upload(
     config: UploadConfig | None = None,
     size: int | None = None,
 ) -> UploadMediaResult | None:
-    """
-    Загружает файл частями через выделенную keep-alive сессию.
-
-    `size` - заранее известный размер файла в байтах
-    """
     if config is None:
         config = UploadConfig()
 
@@ -124,8 +115,6 @@ async def resumable_upload(
 
     offset = 0
     final_body = b""
-    # aclosing: при ошибке `async for` не закрывает генератор, а у
-    # `FSInputFile.stream` внутри него остаётся открытый файл.
     async with aclosing(file.stream(config.chunk_size)) as chunks:
         async for chunk in chunks:
             end = offset + len(chunk) - 1
@@ -145,7 +134,6 @@ async def resumable_upload(
             offset += len(chunk)
 
     if offset != size:
-        # Файл изменился между замером размера и чтением
         msg = f"Размер файла изменился во время загрузки: {size} -> {offset} байт"
         raise ValueError(msg)
 
@@ -168,13 +156,11 @@ async def _send_chunk(
                 body = await response.read()
                 if response.status < _CLIENT_ERROR_STATUS:
                     return body
-                # 4xx считаем неретраибельными, ретраим только 5xx.
                 if (
                     response.status < _SERVER_ERROR_STATUS
                     or backoff.counter >= config.chunk_retries
                 ):
                     _raise_upload_error(response.status, body, json_loads)
-        # aiohttp кидает голый TimeoutError, он не наследник ClientError.
         except (ClientError, TimeoutError) as error:
             if backoff.counter >= config.chunk_retries:
                 raise to_network_error(error) from error

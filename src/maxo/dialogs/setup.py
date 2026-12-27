@@ -130,7 +130,6 @@ def _register_middleware(
         access_validator=stack_access_validator,
         events_isolation=events_isolation,
     )
-    # delayed configuration of middlewares
     router.after_startup.handler(_startup_callback(registry))
 
     dialog_updates_handler = router.observers[DialogUpdateEvent]

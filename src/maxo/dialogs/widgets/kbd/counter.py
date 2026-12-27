@@ -33,13 +33,6 @@ DEFAULT_COUNTER_TEXT = Format("{value:g}")
 
 
 class Counter(Keyboard):
-    """
-    Counter widget.
-
-    Used to represent number with increment/decrement buttons
-    To remove any button set its text to `None`
-    """
-
     def __init__(
         self,
         id: str,
@@ -56,25 +49,6 @@ class Counter(Keyboard):
         on_value_changed: OnCounterEventVariant = None,
         when: WhenCondition = None,
     ) -> None:
-        """
-        Init counter widget.
-
-        :param id: ID of widget
-        :param plus: Text to render `+`-button. Set `None` to disable
-        :param minus: Text to render `-`-button. Set `None` to disable
-        :param text: Text to render button with current value. \
-        Set `None` to disable
-        :param min_value: Minimal allowed value
-        :param max_value: Maximum allowed value
-        :param increment: Step used to increment
-        :param default: Default value
-        :param cycle: Whether cycle values on overflow
-        :param on_click: Callback to process any click
-        :param on_text_click: Callback to process click on `text`-button
-        :param on_value_changed: Callback to process value changes, \
-        regardless of the reason
-        :param when: Condition when to show widget
-        """
         super().__init__(id=id, when=when)
         self.plus = plus
         self.minus = minus
@@ -173,9 +147,7 @@ class Counter(Keyboard):
 
 class ManagedCounter(ManagedWidget[Counter]):
     def get_value(self) -> float:
-        """Get current value set in counter."""
         return self.widget.get_value(self.manager)
 
     async def set_value(self, value: float) -> None:
-        """Change current counter value."""
         await self.widget.set_value(self.manager, value)

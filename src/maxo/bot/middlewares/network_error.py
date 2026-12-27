@@ -22,7 +22,6 @@ def translate_network_errors() -> Iterator[None]:
     except NetworkError as error:
         raise MaxBotNetworkError(_text(error)) from error
     except UniHTTPError as error:
-        # NonRetryableError and the rest: not a network failure, don't retry
         raise MaxBotRequestError(_text(error)) from error
 
 
@@ -31,8 +30,6 @@ def _text(error: Exception) -> str:
 
 
 class NetworkErrorMiddleware(AsyncMiddleware):
-    """Переводит транспортные ошибки unihttp в ошибки `maxo`."""
-
     async def handle(
         self,
         request: HTTPRequest,

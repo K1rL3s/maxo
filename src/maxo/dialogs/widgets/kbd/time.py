@@ -49,8 +49,6 @@ BUTTON_SELECTED_TEXT = Format("[{value}]")
 
 
 class TimeSelect(Keyboard):
-    """Виджет выбора времени с отдельными клавиатурами для часов и минут."""
-
     widget_id: str
 
     def __init__(
@@ -117,7 +115,6 @@ class TimeSelect(Keyboard):
         )
 
     def _own_payload(self) -> str:
-        """`id` обязателен для `TimeSelect`, поэтому payload всегда строка."""
         return self.widget_id
 
     async def _render_keyboard(

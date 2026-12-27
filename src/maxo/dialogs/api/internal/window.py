@@ -17,7 +17,6 @@ class WindowProtocol(Protocol):
         dialog: "DialogProtocol",
         manager: DialogManager,
     ) -> bool:
-        """Return True if message in handled."""
         raise NotImplementedError
 
     @abstractmethod
@@ -27,7 +26,6 @@ class WindowProtocol(Protocol):
         dialog: "DialogProtocol",
         manager: DialogManager,
     ) -> bool:
-        """Return True if callback in handled."""
         raise NotImplementedError
 
     @abstractmethod

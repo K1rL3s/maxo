@@ -24,7 +24,6 @@ def test_find_dialog_by_state(registry: DialogRegistry) -> None:
 
 
 def test_find_dialog_by_states_group_name(registry: DialogRegistry) -> None:
-    # раньше строка уходила в `state.group` и падала с AttributeError
     assert registry.find_dialog("SG").states_group() is SG
 
 

@@ -93,11 +93,6 @@ def render_transitions(
     filename: str = "maxo_dialog",
     format: str = "png",
 ) -> None:
-    """
-    Render a PNG state-transition diagram for all dialogs in the router.
-
-    Requires: pip install maxo[preview] and system graphviz (brew install graphviz).
-    """
     try:
         diagrams_module = importlib.import_module("diagrams")
         diagrams_custom_module = importlib.import_module("diagrams.custom")

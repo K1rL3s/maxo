@@ -2,7 +2,6 @@ class DialogsError(RuntimeError):
     pass
 
 
-# intents and stack
 class InvalidStackIdError(DialogsError):
     pass
 
@@ -29,7 +28,6 @@ class StackAccessDeniedError(DialogsError):
     pass
 
 
-# manager
 class IncorrectBackgroundError(DialogsError):
     pass
 
@@ -38,7 +36,6 @@ class NoContextError(DialogsError):
     pass
 
 
-# navigation
 class UnregisteredDialogError(DialogsError):
     pass
 
@@ -47,7 +44,6 @@ class UnregisteredWindowError(DialogsError):
     pass
 
 
-# widgets
 class InvalidWidgetIdError(DialogsError):
     pass
 

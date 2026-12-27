@@ -1,10 +1,3 @@
-"""
-Фильтры maxo. Алиас `maxo.routing.filters` для портирования ботов с `aiogram`.
-
-`MagicFilter` и `MagicData` живут в `maxo.integrations.magic_filter`,
-потому что `magic_filter` - опциональная зависимость.
-"""
-
 from maxo.routing.filters.always import AlwaysFalseFilter, AlwaysTrueFilter
 from maxo.routing.filters.base import BaseFilter
 from maxo.routing.filters.chat_admin_permission import ChatAdminPermissionFilter

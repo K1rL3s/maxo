@@ -121,9 +121,6 @@ class StatesGroupMeta(type):
         cls.__all_childs__ = cls._get_all_childs()
         cls.__all_states__ = cls._get_all_states()
 
-        # In order to ensure performance, we calculate this parameter
-        # in advance already during the production of the class.
-        # Depending on the relationship, it should be recalculated
         cls.__all_states_names__ = cls._get_all_states_names()
 
         return cls
@@ -135,16 +132,6 @@ class StatesGroupMeta(type):
         return cls.__name__
 
     def _prepare_child(cls, child: type["StatesGroup"]) -> type["StatesGroup"]:
-        """
-        Prepare child.
-
-        While adding `cls` for its children, we also need to recalculate
-        the parameter `__all_states_names__` for each child
-        `StatesGroup`. Since the child class appears before the
-        parent, at the time of adding the parent, the child's
-        `__all_states_names__` is already recorded without taking into
-        account the name of current parent.
-        """
         child.__parent__ = cls  # type: ignore[assignment]
         child.__all_states_names__ = child._get_all_states_names()  # noqa: SLF001
         return child

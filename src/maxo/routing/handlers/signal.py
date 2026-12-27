@@ -73,5 +73,4 @@ class SignalHandler(Handler[_SignalT, _ReturnT_co], Generic[_SignalT, _ReturnT_c
         wrapped = partial(self._handler_fn, **self._prepare_kwargs(ctx))
         if self._awaitable:
             return await wrapped()
-        # В этой ветке хендлер синхронный, несмотря на async-сигнатуру протокола.
         return await asyncio.to_thread(wrapped)  # type: ignore[arg-type]

@@ -1,5 +1,3 @@
-# `MagicFilter` and `MagicData` in maxo.integrations.magic_filter
-
 from .always import AlwaysFalseFilter, AlwaysTrueFilter
 from .base import BaseFilter
 from .chat_admin_permission import ChatAdminPermissionFilter

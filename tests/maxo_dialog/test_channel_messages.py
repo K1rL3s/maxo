@@ -1,5 +1,3 @@
-"""Тесты обработки сообщений из каналов (без sender.user) - закрывает issue #111."""
-
 from datetime import UTC, datetime
 from typing import Any
 
@@ -77,7 +75,6 @@ async def test_storage_proxy_channel_message_created(
     channel_client: BotClient,
     captured_ctx: dict[str, Any],
 ) -> None:
-    """MessageCreated без sender.user не должен падать в storage_proxy."""
     await channel_client.send_channel_post("Привет канал")
 
     ev_ctx: EventContext = captured_ctx["event_context"]
@@ -90,14 +87,12 @@ async def test_storage_proxy_channel_message_created(
 async def test_storage_proxy_channel_message_edited(
     channel_client: BotClient,
 ) -> None:
-    """MessageEdited без sender тоже не падает (smoke - feed_update не кидает AttributeError)."""
     await channel_client.send_channel_message_edited("Edited", mid="42")
 
 
 async def test_storage_proxy_channel_message_removed(
     channel_client: BotClient,
 ) -> None:
-    """MessageRemoved без user тоже не падает."""
     await channel_client.send_channel_message_removed(mid="42")
 
 
@@ -105,7 +100,6 @@ async def test_event_context_user_none_visible_in_handler(
     channel_client: BotClient,
     captured_ctx: dict[str, Any],
 ) -> None:
-    """Хендлер видит EventContext с user=None при channel-посте."""
     await channel_client.send_channel_post("end-to-end")
 
     ev_ctx: EventContext = captured_ctx["event_context"]
@@ -118,7 +112,6 @@ async def test_event_context_user_none_visible_in_handler(
 async def test_access_validator_allows_when_no_settings(
     event_message_created: MessageCreated,
 ) -> None:
-    """Если access_settings отсутствуют - доступ разрешён даже без user."""
     validator = DefaultAccessValidator()
     stack = Stack(_id="default", access_settings=None)
     ctx = Ctx({EVENT_FROM_USER_KEY: None})
@@ -136,7 +129,6 @@ async def test_access_validator_allows_when_no_settings(
 async def test_access_validator_allows_in_dialog_chat(
     event_message_created: MessageCreated,
 ) -> None:
-    """В приватном чате (DIALOG) доступ разрешён даже при заданных user_ids."""
     validator = DefaultAccessValidator()
     stack = Stack(
         _id="default",
@@ -162,7 +154,6 @@ async def test_access_validator_allows_in_dialog_chat(
 async def test_access_validator_denies_when_user_required_but_missing(
     event_message_created: MessageCreated,
 ) -> None:
-    """В канале без user и при заданных user_ids - доступ запрещён (не AttributeError)."""
     validator = DefaultAccessValidator()
     stack = Stack(
         _id="default",

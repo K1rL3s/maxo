@@ -34,7 +34,6 @@ class TextWidget(Widget, Protocol):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> str:
-        """Create text."""
         raise NotImplementedError
 
 
@@ -46,7 +45,6 @@ class LinkPreviewWidget(Widget, Protocol):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> LinkPreviewOptions | None:
-        """Create link preview."""
         raise NotImplementedError
 
 
@@ -62,7 +60,6 @@ class KeyboardWidget(Widget, Protocol):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> RawKeyboard:
-        """Create Inline keyboard contents."""
         raise NotImplementedError
 
     @abstractmethod
@@ -72,13 +69,6 @@ class KeyboardWidget(Widget, Protocol):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        """
-        Handle user click on some inline button.
-
-        Invoked regardless if callback belongs to current widget.
-
-        returns True if callback processed and should not be propagated
-        """
         raise NotImplementedError
 
 
@@ -90,7 +80,6 @@ class MediaWidget(Widget, Protocol):
         data: dict[Any, Any],
         manager: DialogManager,
     ) -> list[MediaAttachment]:
-        """Create media attachment."""
         raise NotImplementedError
 
 
@@ -103,13 +92,6 @@ class InputWidget(Widget, Protocol):
         dialog: DialogProtocol,
         manager: DialogManager,
     ) -> bool:
-        """
-        Handle incoming message from user.
-
-        Invoked regardless if callback belongs to current widget.
-
-        returns True if callback processed and should not be propagated
-        """
         raise NotImplementedError
 
 
@@ -125,5 +107,4 @@ class MarkupFactory(Protocol):
         manager: DialogManager,
         keyboard: RawKeyboard,
     ) -> MarkupVariant:
-        """Render reply_markup using prepared keyboard."""
         raise NotImplementedError

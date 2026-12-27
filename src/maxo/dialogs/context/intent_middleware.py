@@ -57,7 +57,6 @@ FORBIDDEN_STACK_KEY = "aiogd_stack_forbidden"
 
 
 def event_context_from_callback(event: MessageCallback, ctx: Ctx) -> EventContext:
-    # Сообщение могли удалить до того, как бот получил колбэк
     if (message := event.message) is not None:
         chat_id, chat_type = message.recipient.chat_id, message.recipient.chat_type
     else:
@@ -190,7 +189,6 @@ class IntentMiddlewareFactory:
         )
 
     def _check_outdated(self, intent_id: str, stack: Stack) -> None:
-        """Check if intent id is outdated for stack."""
         if stack.empty():
             raise OutdatedIntent(
                 stack.id,
@@ -382,7 +380,6 @@ class IntentMiddlewareFactory:
             await self._load_default_context(update, ctx, event_context)
         result = await next(ctx)
         if result is UNHANDLED and ctx.get(FORBIDDEN_STACK_KEY):
-            # Гасим "часики" на кнопке: чужой/протухший стек хендлер не обработает.
             await update.callback_answer(notification="")
         return result
 
@@ -551,7 +548,6 @@ class IntentErrorMiddleware(BaseMiddleware[ErrorEvent[Any, Any]]):
             return False
         if UPDATE_CONTEXT_KEY not in ctx:
             return False
-        # Апдейт может нести только user_id, без объекта пользователя
         return EVENT_FROM_USER_KEY in ctx or ctx[UPDATE_CONTEXT_KEY].user_id is not None
 
     async def _fix_broken_stack(
@@ -640,10 +636,6 @@ class IntentErrorMiddleware(BaseMiddleware[ErrorEvent[Any, Any]]):
         finally:
             stored_proxy: StorageProxy | None = ctx.get(STORAGE_KEY)
             if stored_proxy is not None:
-                # Сначала сохраняем, потом снимаем лок, как в
-                # context_saver_middleware + context_unlocker_middleware.
-                # Иначе параллельный апдейт того же пользователя захватит лок
-                # и прочитает ещё не сохранённые context/stack.
                 context = ctx.get(CONTEXT_KEY)
                 if context is not None:
                     await stored_proxy.save_context(context)
@@ -655,7 +647,6 @@ def event_context_from_bot_admin_permissions_changed(
     event: BotAdminPermissionsChanged,
     ctx: Ctx,
 ) -> EventContext:
-    # В апдейте только user_id, объект пользователя есть, лишь если его подгрузил enrich
     return EventContext(
         bot=ctx["bot"],
         user=ctx.get(EVENT_FROM_USER_KEY),

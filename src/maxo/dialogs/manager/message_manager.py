@@ -98,9 +98,7 @@ class MessageManager(MessageManagerProtocol):
         if (
             (new_message.text != old_message.text)
             or new_message.keyboard
-            or
-            # we do not know if link preview changed
-            new_message.link_preview_options
+            or new_message.link_preview_options
         ):
             return True
 
@@ -138,7 +136,6 @@ class MessageManager(MessageManagerProtocol):
 
         if not self._message_changed(new_message, old_message):
             loggers.dialogs.debug("Message did not change")
-            # nothing changed: text, keyboard or media
             return old_message
 
         if not self._can_edit(new_message, old_message):
@@ -148,7 +145,6 @@ class MessageManager(MessageManagerProtocol):
         sent_message = await self.edit_message_safe(bot, new_message, old_message)
         return _combine(new_message, sent_message)
 
-    # Clear
     async def remove_kbd(
         self,
         bot: Bot,
@@ -193,7 +189,7 @@ class MessageManager(MessageManagerProtocol):
             )
         except MaxBotBadRequestError as err:
             if "message is not modified" in err.message:
-                return  # клавиатуры уже не было
+                return
             if (
                 "message can't be edited" in err.message
                 or "message to edit not found" in err.message

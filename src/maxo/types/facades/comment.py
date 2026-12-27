@@ -19,7 +19,7 @@ class CommentMethodsFacade(MessageMethodsFacade):
     __slots__ = ()
 
     if TYPE_CHECKING:
-        # Type-only, see `BotMethodsFacade`.
+
         @property
         def message(self) -> "CommentMessage | None": ...
 
@@ -58,7 +58,6 @@ class CommentMethodsFacade(MessageMethodsFacade):
         )
         return result.message
 
-    # Алиас сужает результат Message до CommentMessage
     answer = send_message  # type: ignore[mutable-override]
 
     async def edit_message(

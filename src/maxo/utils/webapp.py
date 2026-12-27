@@ -70,10 +70,8 @@ def check_webapp_signature(token: str, init_data: str) -> bool:
             parse_qsl(init_data, keep_blank_values=True, strict_parsing=True),
         )
     except ValueError:
-        # Init data is not a valid query string
         return False
     if "hash" not in parsed_data:
-        # Hash is not present in init data
         return False
     hash_ = parsed_data.pop("hash")
 

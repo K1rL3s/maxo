@@ -33,7 +33,7 @@ class BaseFilter(ABC, Filter[_UpdateT], Generic[_UpdateT]):
         return InvertFilter(self)
 
     def update_handler_flags(self, flags: dict[str, Any]) -> None:
-        """Дополняет флаги хендлера при регистрации."""
+        pass
 
     def _signature_to_string(self, *args: Any, **kwargs: Any) -> str:
         items = [repr(arg) for arg in args]

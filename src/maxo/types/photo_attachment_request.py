@@ -24,7 +24,7 @@ class PhotoAttachmentRequest(AttachmentRequest):
         *,
         url: Omittable[str | None] = Omitted(),
         token: Omittable[str | None] = Omitted(),
-        photos: Omittable[list[str] | None] = Omitted(),  # TODO: Проверить кто это
+        photos: Omittable[list[str] | None] = Omitted(),
     ) -> Self:
         """
         Фабричный метод.

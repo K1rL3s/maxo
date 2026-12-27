@@ -99,11 +99,6 @@ async def test_chat_members_iterator_with_user_ids(bot: Bot) -> None:
 
 
 async def test_chat_members_iterator_stops_on_none_marker(bot: Bot) -> None:
-    """`marker=None` - последняя страница, запрашивать следующую нельзя.
-
-    Для апи `marker: null` означает первую страницу, поэтому такой запрос
-    вернул бы участников по кругу.
-    """
     bot.get_members = AsyncMock(
         side_effect=[
             ChatMembersList(members=[create_chat_member(1)], marker=None),

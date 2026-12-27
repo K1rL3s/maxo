@@ -177,4 +177,4 @@ class CallbackAnswerMiddleware(BaseMiddleware[MessageCallback]):
             await update.answer(notification=answer.notification)
         else:
             await update.answer()
-        answer._answered = True  # noqa: SLF001 - объект принадлежит мидлвари
+        answer._answered = True  # noqa: SLF001
