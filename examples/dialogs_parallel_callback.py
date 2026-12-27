@@ -1,25 +1,9 @@
-"""
-Пример параллельной обработки callback в Dialog
-
-Стандартный Dialog._callback_handler делает answer_callback() и show()
-последовательно. На больших RTT (например, Россия<->Сингапур ~220ms) это даёт
-лишнюю задержку - оба запроса независимы, можно параллелить
-
-ParallelDialog ниже оверрайдит _callback_handler через asyncio.gather.
-Семантика та же: если show() кидает исключение - оно пробрасывается,
-как и в sequential варианте (gather по умолчанию не глотает)
-
-Применять имеет смысл только если бот географически далеко от Max API
-"""
-
 import asyncio
 import dataclasses
 import logging
 import os
-from collections.abc import Awaitable
-from typing import Any
 
-from maxo import Bot, Dispatcher
+from maxo import Bot, Ctx, Dispatcher
 from maxo.dialogs import (
     Dialog,
     DialogManager,
@@ -30,17 +14,14 @@ from maxo.dialogs import (
 from maxo.dialogs.api.protocols import CancelEventProcessing
 from maxo.dialogs.utils import remove_intent_id
 from maxo.dialogs.widgets.kbd import Button, Row, SwitchTo
-from maxo.dialogs.widgets.text import Const
+from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.routing.ctx import Ctx
 from maxo.routing.filters import CommandStart
-from maxo.types import MessageCallback
+from maxo.types import BotStarted, MessageCallback, MessageCreated
 
 
 class ParallelDialog(Dialog):
-    """Dialog с параллельным answer_callback + show через asyncio.gather."""
-
     async def _callback_handler(
         self,
         callback: MessageCallback,
@@ -63,10 +44,10 @@ class ParallelDialog(Dialog):
         except CancelEventProcessing:
             processed = False
 
-        tasks: list[Awaitable[Any]] = [dialog_manager.answer_callback()]
-        if self._need_refresh(processed, old_context, dialog_manager):
-            tasks.append(dialog_manager.show())
-        await asyncio.gather(*tasks)
+        async with asyncio.TaskGroup() as tasks:
+            _ = tasks.create_task(dialog_manager.answer_callback())
+            if self._need_refresh(processed, old_context, dialog_manager):
+                _ = tasks.create_task(dialog_manager.show())
 
 
 class DialogSG(StatesGroup):
@@ -86,6 +67,10 @@ async def on_ping(
 dialog = ParallelDialog(
     Window(
         Const("Окно A"),
+        Format(
+            "Нажатий: {dialog_data[pongs]}",
+            when=lambda data, *_: "pongs" in data.get("dialog_data", {}),
+        ),
         Row(
             Button(Const("Пинг"), id="ping", on_click=on_ping),
             SwitchTo(Const("Окно Б"), id="to_b", state=DialogSG.B),
@@ -100,14 +85,15 @@ dialog = ParallelDialog(
 )
 
 
-key_builder = DefaultKeyBuilder(with_destiny=True)
-dp = Dispatcher(key_builder=key_builder)
+dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
 
-@dp.message_created(CommandStart())  # type: ignore[arg-type]
-@dp.bot_started()
-async def start(_: Any, dialog_manager: DialogManager) -> None:
+async def start(_: MessageCreated | BotStarted, dialog_manager: DialogManager) -> None:
     await dialog_manager.start(DialogSG.A, mode=StartMode.RESET_STACK)
+
+
+dp.message_created.handler(start, CommandStart())
+dp.bot_started.handler(start)
 
 
 def main() -> None:
@@ -115,8 +101,8 @@ def main() -> None:
 
     bot = Bot(os.environ["TOKEN"])
 
-    setup_dialogs(dp)
     dp.include(dialog)
+    setup_dialogs(dp)
     dp.run_polling(bot)
 
 

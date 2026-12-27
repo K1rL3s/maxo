@@ -16,14 +16,12 @@ from maxo.dialogs.widgets.kbd import Back, Next, SwitchTo
 from maxo.dialogs.widgets.text import Const, Format, Multi
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
 from maxo.types import MessageCreated
 
 
 class StartSG(StatesGroup):
     first = State()
     second = State()
-    third = State()
 
 
 async def get_username(**__: Any) -> dict[str, Any]:
@@ -34,7 +32,6 @@ async def get_phone(**__: Any) -> dict[str, Any]:
     return {"phone": "+78005553535"}
 
 
-# Getter подставляет данные в окно; SwitchTo/Back/Next - переходы между состояниями
 start_dialog = Dialog(
     Window(
         Multi(Const("Привет,"), Format("{username} {phone}!"), sep=" "),
@@ -63,7 +60,6 @@ async def start(
     message: MessageCreated,
     dialog_manager: DialogManager,
 ) -> None:
-    # RESET_STACK - сброс стека при старте; data передаётся в диалог
     await dialog_manager.start(
         state=StartSG.first,
         show_mode=ShowMode.SEND,
@@ -75,18 +71,10 @@ async def start(
 def main() -> None:
     bot = Bot(os.environ["TOKEN"])
 
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    storage = MemoryStorage(key_builder=key_builder)
-    events_isolation = SimpleEventIsolation(key_builder=key_builder)
-
-    dp = Dispatcher(
-        storage=storage,
-        events_isolation=events_isolation,
-        key_builder=key_builder,
-    )
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
 
     dp.include(start_router, start_dialog)
-    setup_dialogs(dp, events_isolation=events_isolation)
+    setup_dialogs(dp)
 
     dp.run_polling(bot)
 

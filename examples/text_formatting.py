@@ -3,7 +3,8 @@ import os
 
 from maxo import Bot, Dispatcher
 from maxo.enums import TextFormat
-from maxo.routing.filters import Command
+from maxo.omit import is_defined
+from maxo.routing.filters import CommandStart
 from maxo.types import MessageCreated
 from maxo.utils.formatting import (
     BlockQuote,
@@ -22,12 +23,15 @@ from maxo.utils.formatting import (
     as_numbered_list,
 )
 
-bot = Bot(os.environ["TOKEN"])
 dp = Dispatcher()
 
 
-@dp.message_created(Command("start"))
+@dp.message_created(CommandStart())
 async def start_handler(update: MessageCreated) -> None:
+    sender = update.message.sender
+    if not is_defined(sender):
+        return
+
     text = Text(
         Heading("Привет, это демонстрация возможностей форматирования текста."),
         "\n\n",
@@ -44,10 +48,7 @@ async def start_handler(update: MessageCreated) -> None:
         Link("Это ссылка на библиотеку maxo.", url="https://github.com/K1rL3s/maxo"),
         "\n",
         "Это упоминание пользователя: ",
-        Mention(
-            update.message.unsafe_sender.fullname,
-            user_id=update.message.unsafe_sender.id,
-        ),
+        Mention(sender.fullname, user_id=sender.id),
         "\n",
         Highlighted("Это выделенный текст"),
         "\n",
@@ -84,6 +85,7 @@ async def start_handler(update: MessageCreated) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
+    bot = Bot(os.environ["TOKEN"])
     dp.run_polling(bot)
 
 

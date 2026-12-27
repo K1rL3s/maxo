@@ -4,11 +4,10 @@ import os
 from maxo import Bot, Dispatcher
 from maxo.errors import MaxoError
 from maxo.routing.events import ErrorEvent
-from maxo.routing.filters import Command, ExceptionTypeFilter
+from maxo.routing.filters import Command, CommandObject, ExceptionTypeFilter
 from maxo.types import MessageCreated
 
 logger = logging.getLogger(__name__)
-
 dp = Dispatcher()
 
 
@@ -24,70 +23,37 @@ class InvalidName(ValueError):
 async def handle_invalid_age_exception(
     event: ErrorEvent[InvalidAge, MessageCreated],
 ) -> None:
-    """Сюда попадают только ошибки с типом InvalidAge."""
-    assert isinstance(event.error, InvalidAge)  # noqa: S101
-    logger.error("Error caught: %r while processing %r", event.error, event.update)
-    text = f"Поймана ошибка: {event.error!r}"
-    await event.event.answer_text(text)
+    await event.event.answer_text(event.error.message)
 
 
 @dp.error()
 async def handle_invalid_exceptions(
     event: ErrorEvent[Exception, MessageCreated],
 ) -> None:
-    """Обработчик всех остальных ошибок (без фильтра по типу)."""
-    logger.error(
-        "Unhandled error caught: %r while processing %r",
-        event.error,
-        event.update,
-    )
-    text = f"Произошла неизвестная ошибка: {event.error!r}"
-    await event.event.answer_text(text)
+    logger.error("Ошибка обработки сообщения", exc_info=event.error)
+    await event.event.answer_text("Не удалось выполнить команду. Проверь аргументы.")
 
 
 @dp.message_created(Command("age"))
-async def handle_set_age(message: MessageCreated) -> None:
-    """
-    Обрабатывает только сообщения с командой /age.
-    Если пользователь отправил /age с неверным возрастом, выбрасывается InvalidAge -
-    его ловит handle_invalid_age_exception.
-    Объект команды: keyword `command`, тип CommandObject; аргументы: command.args.
-    """
-    age = (
-        message.message.body.text.split(" ", 1)[1]
-        if message.message.body.text and " " in message.message.body.text
-        else None
-    )
+async def handle_set_age(message: MessageCreated, command: CommandObject) -> None:
+    age = (command.args or "").strip()
     if not age:
-        msg = "Возраст не указан. Пожалуйста, укажи свой возраст аргументом команды."
-        raise InvalidAge(msg)
-    if not age.isdigit():
-        msg = "Возраст должен быть числом"
-        raise InvalidAge(msg)
-    age_value = int(age)
-    await message.reply_text(text=f"Твой возраст: {age_value}")
+        raise InvalidAge("Укажи возраст после команды, например /age 20")
+    if not age.isdecimal():
+        raise InvalidAge("Возраст должен быть числом")
+    await message.reply_text(text=f"Твой возраст: {int(age)}")
 
 
 @dp.message_created(Command("name"))
-async def handle_set_name(message: MessageCreated) -> None:
-    """
-    Обрабатывает только сообщения с командой /name.
-    Объект команды: аргумент keyword `command` с типом CommandObject.
-    Аргументы команды: свойство command.args.
-    """
-    name = (
-        message.message.body.text.split(" ", 1)[1]
-        if message.message.body.text and " " in message.message.body.text
-        else None
-    )
+async def handle_set_name(message: MessageCreated, command: CommandObject) -> None:
+    name = (command.args or "").strip()
     if not name:
-        msg = "Неверное имя. Укажи своё имя аргументом команды (например: /name Имя)."
-        raise InvalidName(msg)
+        raise InvalidName("Укажи имя после команды, например /name Анна")
     await message.reply_text(text=f"Тебя зовут {name}")
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.DEBUG)
+    logging.basicConfig(level=logging.INFO)
     bot = Bot(token=os.environ["TOKEN"])
     dp.run_polling(bot)
 

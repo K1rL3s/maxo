@@ -25,12 +25,13 @@ class RateLimitMiddleware(BaseMiddleware[MessageCreated]):
         next: NextMiddleware[MessageCreated],
     ) -> Any:
         rate_limit = get_flag(ctx, "rate_limit")
-        if rate_limit is None:
+        user_id = update.user_id
+        if rate_limit is None or user_id is None:
             return await next(ctx)
 
-        user_id = update.message.unsafe_sender.user_id
         now = asyncio.get_running_loop().time()
-        if now - self._last_call.get(user_id, 0) < rate_limit:
+        last = self._last_call.get(user_id)
+        if last is not None and now - last < rate_limit:
             await update.answer(text="Слишком часто, подожди немного")
             return None
 

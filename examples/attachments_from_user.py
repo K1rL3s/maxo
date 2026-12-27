@@ -6,7 +6,6 @@ from maxo.enums import AttachmentType
 from maxo.routing.filters import BaseFilter
 from maxo.types import MessageCreated
 
-bot = Bot(os.environ["TOKEN"])
 dp = Dispatcher()
 
 
@@ -15,15 +14,12 @@ class AttachmentFilter(BaseFilter[MessageCreated]):
         self._attachment_type = attachment_type
 
     async def __call__(self, update: MessageCreated, ctx: Ctx) -> bool:
-        for attachment in update.message.body.attachments or []:
-            if attachment.type == self._attachment_type:
-                return True
-
-        # ruff: noqa: SIM103
-        if self._attachment_type == AttachmentType.TEXT and update.message.body.text:
-            return True
-
-        return False
+        if self._attachment_type == AttachmentType.TEXT:
+            return bool(update.text)
+        return any(
+            attachment.type == self._attachment_type
+            for attachment in update.message.body.attachments or []
+        )
 
 
 @dp.message_created(AttachmentFilter(AttachmentType.AUDIO))
@@ -39,10 +35,7 @@ async def contact_handler(update: MessageCreated) -> None:
     await update.answer_text("Получил сообщение с контактом")
     contact = update.message.body.contact
     if contact is not None:
-        await update.bot.send_message(
-            chat_id=update.chat_id,
-            attachments=[contact],
-        )
+        await update.send_message(attachments=[contact.to_request()])
 
 
 @dp.message_created(AttachmentFilter(AttachmentType.FILE))
@@ -66,10 +59,7 @@ async def location_handler(update: MessageCreated) -> None:
     await update.answer_text("Получил сообщение с геопозицией")
     location = update.message.body.location
     if location is not None:
-        await update.bot.send_message(
-            chat_id=update.chat_id,
-            attachments=[location],
-        )
+        await update.send_message(attachments=[location.to_request()])
 
 
 @dp.message_created(AttachmentFilter(AttachmentType.SHARE))
@@ -77,10 +67,7 @@ async def share_handler(update: MessageCreated) -> None:
     await update.answer_text("Получил сообщение с предпросмотром ссылки")
     share = update.message.body.share
     if share is not None:
-        await update.bot.send_message(
-            chat_id=update.chat_id,
-            attachments=[share],
-        )
+        await update.send_message(attachments=[share.to_request()])
 
 
 @dp.message_created(AttachmentFilter(AttachmentType.STICKER))
@@ -88,10 +75,7 @@ async def sticker_handler(update: MessageCreated) -> None:
     await update.answer_text("Получил сообщение со стикером")
     sticker = update.message.body.sticker
     if sticker is not None:
-        await update.bot.send_message(
-            chat_id=update.chat_id,
-            attachments=[sticker],
-        )
+        await update.send_message(attachments=[sticker.to_request()])
 
 
 @dp.message_created(AttachmentFilter(AttachmentType.VIDEO))
@@ -109,6 +93,7 @@ async def text_handler(update: MessageCreated) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
+    bot = Bot(os.environ["TOKEN"])
     dp.run_polling(bot)
 
 

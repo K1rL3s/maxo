@@ -34,9 +34,7 @@ def main() -> None:
         dp,
         bot,
         web_adapter=AiohttpWebAdapter(),
-        # Укажите путь, по которому к вам будут приходить апдейты из Макса
         routing=StaticRouting(url="https://example.com/webhook"),
-        # security можно оставить None, если не используете секретный токен
         security=Security(secret_token=StaticSecretToken("pepapig")),
     )
     app = web.Application()

@@ -1,12 +1,5 @@
-"""
-Диалог со списком элементов (ListGroup): кнопки по одному на каждый item из getter;
-при клике сохраняем item_id в dialog_data и переходим в окно детали.
-Запуск: python examples/dialogs_list_group.py
-"""
-
 import logging
 import os
-from typing import Any
 
 from maxo import Bot, Dispatcher
 from maxo.dialogs import (
@@ -21,7 +14,6 @@ from maxo.dialogs.widgets.kbd import Back, Button, ListGroup
 from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.fsm.storages.memory import MemoryStorage, SimpleEventIsolation
 from maxo.routing.filters import CommandStart
 from maxo.types import MessageCallback, MessageCreated
 
@@ -38,18 +30,12 @@ ITEMS = [
 ]
 
 
-async def get_items(**__: Any) -> dict[str, Any]:
-    return {"items": ITEMS}
-
-
-async def get_detail(dialog_manager: DialogManager, **__: Any) -> dict[str, Any]:
-    selected_id = dialog_manager.dialog_data.get("selected_id", "")
-    item = {"name": "", "price": ""}
-    for i in ITEMS:
-        if i["id"] == selected_id:
-            item = i
-            break
-    return {"name": item["name"], "price": item["price"]}
+async def get_detail(dialog_manager: DialogManager, **_: object) -> dict[str, str]:
+    selected_id = dialog_manager.dialog_data.get("selected_id")
+    for item in ITEMS:
+        if item["id"] == selected_id:
+            return item
+    return {"name": "", "price": ""}
 
 
 async def on_item_click(
@@ -62,7 +48,6 @@ async def on_item_click(
     await manager.next()
 
 
-# ListGroup: кнопка на каждый item из getter; item_id_getter задаёт id для payload
 list_dialog = Dialog(
     Window(
         Const("Выбери товар:"),
@@ -74,15 +59,15 @@ list_dialog = Dialog(
             ),
             id="products",
             item_id_getter=lambda x: x["id"],
-            items=lambda d: d["items"],
+            items=ITEMS,
         ),
         state=ListSG.menu,
-        getter=get_items,
     ),
     Window(
         Format("Товар: {name}, цена {price} ₽"),
         Back(Const("← Назад")),
         getter=get_detail,
+        preview_data=ITEMS[0],
         state=ListSG.detail,
     ),
 )
@@ -95,17 +80,11 @@ async def start(message: MessageCreated, dialog_manager: DialogManager) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     bot = Bot(os.environ["TOKEN"])
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    events_isolation = SimpleEventIsolation(key_builder=key_builder)
-    dp = Dispatcher(
-        storage=MemoryStorage(key_builder=key_builder),
-        events_isolation=events_isolation,
-        key_builder=key_builder,
-    )
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
     dp.include(list_dialog)
     dp.message_created.handler(start, CommandStart())
 
-    setup_dialogs(dp, events_isolation=events_isolation)
+    setup_dialogs(dp)
     dp.run_polling(bot)
 
 

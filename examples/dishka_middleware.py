@@ -1,9 +1,3 @@
-"""
-Dishka + custom middleware: middleware reads ctx[CONTAINER_NAME], gets a service,
-puts result in ctx; handler uses ctx. Run: pip install maxo[dishka], then
-python examples/dishka_middleware.py
-"""
-
 import asyncio
 import logging
 import os
@@ -20,7 +14,7 @@ from dishka import (
 
 from maxo import Bot, Ctx, Dispatcher
 from maxo.integrations.dishka import CONTAINER_NAME, setup_dishka
-from maxo.routing.interfaces.middleware import BaseMiddleware, NextMiddleware
+from maxo.routing.interfaces import BaseMiddleware, NextMiddleware
 from maxo.types import MessageCreated
 
 
@@ -45,7 +39,6 @@ class AppProvider(Provider):
         return GreeterService()
 
 
-# После setup_dishka в ctx под ключом CONTAINER_NAME лежит request-scoped контейнер
 class GreetingMiddleware(BaseMiddleware[MessageCreated]):
     async def __call__(
         self,
@@ -60,7 +53,6 @@ class GreetingMiddleware(BaseMiddleware[MessageCreated]):
         return await next(ctx)
 
 
-# Greeting заполнен в middleware, хендлер получает его аргументом из ctx
 async def message_handler(message: MessageCreated, greeting: str) -> None:
     await message.answer_text(greeting)
 
@@ -68,15 +60,15 @@ async def message_handler(message: MessageCreated, greeting: str) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     container: AsyncContainer = make_async_container(AppProvider())
-    bot = await container.get(Bot)
-    dp = await container.get(Dispatcher)
-    setup_dishka(container, dp, auto_inject=True)
-    dp.message_created.middleware.outer(GreetingMiddleware())
-    dp.message_created.handler(message_handler)
     try:
+        bot = await container.get(Bot)
+        dp = await container.get(Dispatcher)
+        setup_dishka(container, dp, auto_inject=False)
+        dp.message_created.middleware.outer(GreetingMiddleware())
+        dp.message_created.handler(message_handler)
         await dp.start_polling(bot)
     finally:
-        await container.close()  # Обязательно закрыть контейнер при выходе
+        await container.close()
 
 
 if __name__ == "__main__":

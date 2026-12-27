@@ -5,7 +5,6 @@ import os
 from maxo import Bot
 
 
-# Отправка сообщения без Dispatcher - только Bot и API
 async def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
     token = os.environ["TOKEN"]

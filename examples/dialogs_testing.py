@@ -1,9 +1,3 @@
-"""Демонстрация maxo.dialogs.test_tools.
-
-Запуск: python examples/dialogs_testing.py
-Не требует токена бота или базы данных.
-"""
-
 import asyncio
 
 from maxo import Dispatcher
@@ -15,10 +9,14 @@ from maxo.dialogs.widgets.kbd import Back, Button
 from maxo.dialogs.widgets.text import Const
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
-from maxo.fsm.storages.memory import SimpleEventIsolation
 from maxo.routing.filters import CommandStart
-from maxo.routing.signals import AfterStartup, BeforeStartup
-from maxo.types import CallbackButton, MessageCallback, MessageCreated
+from maxo.routing.signals import (
+    AfterShutdown,
+    AfterStartup,
+    BeforeShutdown,
+    BeforeStartup,
+)
+from maxo.types import MessageCallback, MessageCreated
 
 
 class MenuSG(StatesGroup):
@@ -56,79 +54,36 @@ def make_dialog() -> Dialog:
     )
 
 
-def make_env() -> tuple[Dispatcher, BotClient, MockMessageManager]:
-    storage = JsonMemoryStorage()
-    message_manager = MockMessageManager()
-    key_builder = DefaultKeyBuilder(with_destiny=True)
-    event_isolation = SimpleEventIsolation(key_builder=key_builder)
-
-    test_dp = Dispatcher(
-        storage=storage,
-        events_isolation=event_isolation,
-        key_builder=key_builder,
+async def main() -> None:
+    dp = Dispatcher(
+        storage=JsonMemoryStorage(),
+        key_builder=DefaultKeyBuilder(with_destiny=True),
     )
-    test_dp.message_created.handler(start_handler, CommandStart())
-    test_dp.include(make_dialog())
-    setup_dialogs(
-        test_dp,
-        message_manager=message_manager,
-        events_isolation=event_isolation,
-    )
+    dp.message_created.handler(start_handler, CommandStart())
+    dp.include(make_dialog())
+    messages = MockMessageManager()
+    setup_dialogs(dp, message_manager=messages)
+    client = BotClient(dp)
 
-    client = BotClient(test_dp)
-    return test_dp, client, message_manager
-
-
-async def startup(dp: Dispatcher, client: BotClient) -> None:
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
+    try:
+        await client.send("/start")
+        menu = messages.one_message()
+        if menu.body.text != "Главное меню":
+            raise AssertionError(f"Unexpected text: {menu.body.text!r}")
+        print("Главное меню открыто")
 
-
-async def demo_render_window() -> None:
-    test_dp, client, message_manager = make_env()
-    await startup(test_dp, client)
-
-    await client.send("/start")
-
-    message = message_manager.last_message()
-    if message.body.text != "Главное меню":
-        raise AssertionError(f"Unexpected text: {message.body.text!r}")
-    if message.body.keyboard is None:
-        raise AssertionError("Keyboard is missing")
-    buttons = [
-        btn.text
-        for row in message.body.keyboard.buttons
-        for btn in row
-        if isinstance(btn, CallbackButton)
-    ]
-    if "Подробнее" not in buttons:
-        raise AssertionError(f"Button not found, got: {buttons}")
-
-    print("demo_render_window: OK")
-
-
-async def demo_render_transition() -> None:
-    test_dp, client, message_manager = make_env()
-    await startup(test_dp, client)
-
-    await client.send("/start")
-    menu_message = message_manager.last_message()
-    message_manager.reset_history()
-
-    callback_id = await client.click(menu_message, InlineButtonTextLocator("Подробнее"))
-    message_manager.assert_answered(callback_id)
-
-    detail_msg = message_manager.last_message()
-    if detail_msg.body.text != "Детальная страница":
-        raise AssertionError(f"Unexpected text: {detail_msg.body.text!r}")
-
-    print("demo_render_transition: OK")
-
-
-async def main() -> None:
-    await demo_render_window()
-    await demo_render_transition()
-    print("All demos passed.")
+        messages.reset_history()
+        callback_id = await client.click(menu, InlineButtonTextLocator("Подробнее"))
+        messages.assert_answered(callback_id)
+        detail = messages.one_message()
+        if detail.body.text != "Детальная страница":
+            raise AssertionError(f"Unexpected text: {detail.body.text!r}")
+        print("Переход по кнопке выполнен, бот ответил на колбэк")
+    finally:
+        await dp.feed_signal(BeforeShutdown(), client.bot)
+        await dp.feed_signal(AfterShutdown(), client.bot)
 
 
 if __name__ == "__main__":

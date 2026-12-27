@@ -36,15 +36,10 @@ def main() -> FastAPI:
         dp,
         bot,
         web_adapter=FastApiWebAdapter(),
-        # Укажите путь, по которому к вам будут приходить апдейты из Макса
         routing=StaticRouting(url="https://example.com/webhook"),
-        # security можно оставить None, если не используете секретный токен
         security=Security(secret_token=StaticSecretToken("pepapig")),
     )
 
-    # В реализации FastApiWebAdapter в register игнорируются переданные
-    # on_startup и on_shutdown. Разработчик должен сам определить lifespan,
-    # в котором вызовет engine.on_startup и engine.on_shutdown для корректной работы
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         engine.register(app)
@@ -57,5 +52,3 @@ def main() -> FastAPI:
 
 logging.basicConfig(level=logging.DEBUG)
 app = main()
-
-# TOKEN=f9LHod fastapi dev ./examples/webhook_fastapi.py

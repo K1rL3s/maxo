@@ -1,5 +1,3 @@
-# Кастомный фильтр - проверяет точное совпадение текста
-
 import logging
 import os
 
@@ -15,9 +13,7 @@ class MyFilter(BaseFilter[MessageCreated]):
         self.my_text = my_text
 
     async def __call__(self, update: MessageCreated, ctx: Ctx) -> bool:
-        if update.message.body.text is None:
-            return False
-        return update.message.body.text == self.my_text
+        return update.text == self.my_text
 
 
 @dp.message_created(MyFilter("привет"))

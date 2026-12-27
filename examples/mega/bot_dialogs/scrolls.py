@@ -1,5 +1,6 @@
 import calendar
 from operator import itemgetter
+from pathlib import Path
 from typing import Any, cast
 
 from maxo.dialogs import Dialog, DialogManager, Window
@@ -67,6 +68,7 @@ async def paging_getter(dialog_manager: DialogManager, **__: Any) -> dict[str, A
         "pages": 7,
         "current_page": current_page + 1,
         "day": calendar.day_name[current_page],
+        "image": Path(__file__).parent.parent / "media" / f"{current_page + 1}.png",
     }
 
 
@@ -229,7 +231,7 @@ stub_scroll_window = Window(
     Const("Stub Scroll. Getter is used to paginate\n"),
     Format("You are at page {current_page} of {pages}"),
     Format("Day by number is {day}"),
-    StaticMedia(path=Format("media/{current_page}.png")),
+    StaticMedia(path=Format("{image}")),
     StubScroll(id=ID_STUB_SCROLL, pages="pages"),
     NumberedPager(scroll=ID_STUB_SCROLL),
     SCROLLS_MAIN_MENU_BUTTON,

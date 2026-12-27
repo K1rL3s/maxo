@@ -3,12 +3,11 @@ import os
 from typing import Any
 
 from maxo import Bot, Ctx, Dispatcher
-from maxo.routing.filters.base import BaseFilter
+from maxo.routing.filters import BaseFilter
 from maxo.routing.interfaces import BaseMiddleware, NextMiddleware
 from maxo.types import MessageCreated
 
 
-# Outer выполняется всегда и до фильтров; inner - после всех фильтров, если они прошли
 class OuterMiddleware(BaseMiddleware[MessageCreated]):
     async def __call__(
         self,
@@ -55,7 +54,6 @@ dp.message_created.middleware.inner(InnerMiddleware())
 dp.message_created.middleware.outer(OuterMiddleware())
 
 
-# Фильтры можно комбинировать: & (и), | (или)
 @dp.message_created(
     (ContainsTextFilter("gojo") & ContainsTextFilter("maki"))
     | ContainsTextFilter("sukuna"),

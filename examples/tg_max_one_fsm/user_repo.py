@@ -1,10 +1,10 @@
 import uuid
-from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 import aiosqlite
 
-from .ids import DbId, MaxId, SharedId, TgId
+from .ids import MaxId, SharedId, TgId
 
 
 class ExternalType(Enum):
@@ -12,16 +12,8 @@ class ExternalType(Enum):
     MAX = "MAX"
 
 
-@dataclass
-class DbUser:
-    id: DbId
-    external_id: TgId | MaxId
-    external_type: ExternalType
-    shared_id: SharedId
-
-
 class UserRepo:
-    def __init__(self, db_path: str) -> None:
+    def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
 
     async def create_table(self) -> None:
@@ -39,77 +31,46 @@ class UserRepo:
             )
             await db.commit()
 
-    async def get_or_create_user(
+    async def get_or_create_shared_id(
         self,
         external_id: TgId | MaxId,
         external_type: ExternalType,
-    ) -> DbUser:
+    ) -> SharedId:
         async with aiosqlite.connect(self.db_path) as db:
-            cursor = await db.execute(
-                (
-                    "SELECT id, shared_id FROM users "
-                    "WHERE external_id = ? AND external_type = ?"
-                ),
-                (external_id, external_type.value),
+            identity = (external_id, external_type.value)
+            query = (
+                "SELECT shared_id FROM users "
+                "WHERE external_id = ? AND external_type = ?"
             )
+            cursor = await db.execute(query, identity)
             row = await cursor.fetchone()
-            if row:
-                db_id, shared_id = row
-                return DbUser(
-                    id=DbId(db_id),
-                    external_id=external_id,
-                    external_type=external_type,
-                    shared_id=SharedId(int(shared_id)),
+            if row is None:
+                await db.execute(
+                    """
+                    INSERT INTO users (external_id, external_type, shared_id)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(external_id, external_type) DO NOTHING
+                    """,
+                    (*identity, str(uuid.uuid4().int)),
                 )
+                await db.commit()
+                (row,) = await db.execute_fetchall(query, identity)
 
-            shared_id = str(uuid.uuid4().int)
-            cursor = await db.execute(
-                (
-                    "INSERT INTO users (external_id, external_type, shared_id) "
-                    "VALUES (?, ?, ?)"
-                ),
-                (external_id, external_type.value, shared_id),
-            )
-            await db.commit()
-
-            db_id = cursor.lastrowid
-            if db_id is None:
-                raise RuntimeError("Не удалось получить id созданного пользователя")
-            return DbUser(
-                id=DbId(db_id),
-                external_id=external_id,
-                external_type=external_type,
-                shared_id=SharedId(int(shared_id)),
-            )
+            return SharedId(int(row[0]))
 
     async def link_accounts(
         self,
-        current_user: DbUser,
-        shared_id_to_link: SharedId,
-    ) -> None:
-        async with aiosqlite.connect(self.db_path) as db:
-            await db.execute(
-                "UPDATE users SET shared_id = ? WHERE shared_id = ?",
-                (str(shared_id_to_link), str(current_user.shared_id)),
-            )
-            await db.commit()
-
-    async def get_user_by_shared_id(self, shared_id: SharedId) -> list[DbUser]:
+        source: SharedId,
+        target: SharedId,
+    ) -> bool:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                (
-                    "SELECT id, external_id, external_type, shared_id FROM users "
-                    "WHERE shared_id = ?"
-                ),
-                (str(shared_id),),
+                """
+                UPDATE users SET shared_id = :target
+                WHERE shared_id = :source
+                AND EXISTS (SELECT 1 FROM users WHERE shared_id = :target)
+                """,
+                {"source": str(source), "target": str(target)},
             )
-            rows = await cursor.fetchall()
-            return [
-                DbUser(
-                    id=DbId(row[0]),
-                    external_id=row[1],
-                    external_type=ExternalType(row[2]),
-                    shared_id=SharedId(int(row[3])),
-                )
-                for row in rows
-            ]
+            await db.commit()
+            return bool(cursor.rowcount)

@@ -1,6 +1,3 @@
-# KeyboardBuilder: callback, link, request_contact, request_geo_location;
-# adjust - кол-во кнопок в ряд
-
 import logging
 import os
 

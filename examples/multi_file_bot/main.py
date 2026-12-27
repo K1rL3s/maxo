@@ -1,15 +1,13 @@
-"""
-Бот, разнесённый по файлам: точка входа main.py и роутеры в handlers/.
-Запуск из корня репозитория: python examples/multi_file_bot/main.py
-или из этой папки: python main.py
-"""
-
 import logging
 import os
-
-from handlers import echo_router, start_router
+from typing import TYPE_CHECKING
 
 from maxo import Bot, Dispatcher
+
+if TYPE_CHECKING or __package__:
+    from .handlers import echo_router, start_router
+else:
+    from handlers import echo_router, start_router
 
 
 def main() -> None:
