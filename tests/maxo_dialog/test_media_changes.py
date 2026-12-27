@@ -1,3 +1,4 @@
+import asyncio
 import os
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -140,10 +141,19 @@ async def test_shared_cache_does_not_change_another_chats_media(bot: AsyncMock) 
     assert len(bot.edit_message.await_args.kwargs["attachments"]) == 1
 
 
-@pytest.mark.parametrize("restore_original", [False, True])
+@pytest.mark.parametrize(
+    ("restore_original", "error"),
+    [
+        (False, RuntimeError),
+        (True, RuntimeError),
+        (True, asyncio.CancelledError),
+        (True, None),
+    ],
+)
 async def test_album_reorder_is_retried_after_failed_edit(
     bot: AsyncMock,
     restore_original: bool,
+    error: type[RuntimeError | asyncio.CancelledError] | None,
 ) -> None:
     media = [
         MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
@@ -155,18 +165,22 @@ async def test_album_reorder_is_retried_after_failed_edit(
     await client.send("start")
 
     media.reverse()
+    not_modified = MaxBotBadRequestError(
+        code="400",
+        error="bad_request",
+        message="message is not modified",
+    )
     bot.edit_message.side_effect = [
         None,
-        RuntimeError("failed"),
-        MaxBotBadRequestError(
-            code="400",
-            error="bad_request",
-            message="message is not modified",
-        ),
+        error("failed") if error else not_modified,
+        not_modified,
         None,
     ]
-    with pytest.raises(RuntimeError, match="failed"):
+    if error is None:
         await refresh(client, original)
+    else:
+        with pytest.raises(error, match="failed"):
+            await refresh(client, original)
     if restore_original:
         media.reverse()
     expected = ["a", "b"] if restore_original else ["b", "a"]
@@ -293,17 +307,37 @@ async def test_url_cleared_during_send_keeps_next_album_token(bot: AsyncMock) ->
 
 
 async def test_partial_album_response_does_not_mix_up_tokens(bot: AsyncMock) -> None:
-    storage = AsyncMock(spec=MediaIdStorageProtocol)
-    sent = sent_message(1, "second")
-    bot.send_message.return_value = SendMessageResult(message=sent)
-    message = NewMessage(
-        recipient=sent.recipient,
-        media=[
-            MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
-            MediaAttachment(AttachmentType.IMAGE, url="https://a.test/2"),
-        ],
+    storage = MediaIdStorage()
+    media = [
+        MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
+        MediaAttachment(AttachmentType.IMAGE, url="https://a.test/2"),
+    ]
+    client = BotClient(dispatcher(media, storage), bot=bot)
+    bot.send_message.return_value = SendMessageResult(message=sent_message(1, "second"))
+    await client.send("start")
+    assert not storage.cache
+
+    original = sent_message(1, "first", "second")
+    bot.get_message_by_id.return_value = original
+    await refresh(client, original)
+
+    assert bot.edit_message.await_count == 2
+    assert len(storage.cache) == 2
+
+
+async def test_first_step_propagates_unexpected_bad_request(bot: AsyncMock) -> None:
+    photo = MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1")
+    client = BotClient(dispatcher([photo]), bot=bot)
+    original = sent_message(1, "first")
+    bot.send_message.return_value = SendMessageResult(message=original)
+    await client.send("start")
+
+    photo.url = "https://a.test/2"
+    bot.edit_message.side_effect = MaxBotBadRequestError(
+        code="400",
+        error="bad_request",
+        message="bad attachment",
     )
-
-    await MessageManager(storage).show_message(bot, message, old_message=None)
-
-    storage.save_media_id.assert_not_awaited()
+    with pytest.raises(MaxBotBadRequestError, match="bad attachment"):
+        await refresh(client, original)
+    bot.edit_message.assert_awaited_once()

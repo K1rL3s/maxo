@@ -667,20 +667,6 @@ class TestTwoStepMediaEdit:
 
         assert bot.edit_message.await_count == 2
 
-    async def test_first_step_propagates_unexpected_bad_request(self) -> None:
-        manager = StaticAttachmentsMessageManager(media_id_storage=AsyncMock())
-        bot = AsyncMock()
-        bot.edit_message.side_effect = _bad_request("bad attachment")
-
-        with pytest.raises(MaxBotBadRequestError, match="bad attachment"):
-            await manager.show_message(
-                bot,
-                _make_new_media_message(),
-                _make_old_media_message(),
-            )
-
-        bot.edit_message.assert_awaited_once()
-
 
 class TestSaveMediaIds:
     """Кэширование payload-токена из отправленного сообщения для path и url."""

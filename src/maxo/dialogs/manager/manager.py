@@ -1,3 +1,4 @@
+import asyncio
 import itertools
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -420,21 +421,25 @@ class ManagerImpl(DialogManager):
             self._ensure_stack_compatible(stack, new_message)
 
             try:
-                sent_message = await self.message_manager.show_message(
+                sent = await self.message_manager.show_message(
                     bot,
                     new_message,
                     old_message,
                 )
-            except MessageNotModified:
-                # nothing changed so nothing to save
-                # we do not have the actual version of message
-                loggers.dialogs.debug("MessageNotModified, not storing ids")
-            except Exception:
-                if new_message.show_mode is ShowMode.EDIT and stack.last_media_sources:
+            except (Exception, asyncio.CancelledError) as error:
+                if (
+                    new_message.show_mode is ShowMode.EDIT
+                    and stack.last_media_sources
+                    and not new_message.media_unchanged
+                ):
                     await self.storage().invalidate_media_sources(stack)
-                raise
+                if not isinstance(error, MessageNotModified):
+                    raise
+                loggers.dialogs.debug("MessageNotModified, not storing ids")
             else:
-                self._save_last_message(sent_message, media_sources)
+                if media_sources and not new_message.matches_media_types(sent.media):
+                    media_sources = None
+                self._save_last_message(sent, media_sources)
 
         except Exception as e:
             current_state = self.current_context().state
