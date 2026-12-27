@@ -8,12 +8,14 @@ from maxo.types import (
     LinkMarkup,
     MarkupElement,
     MarkupElements,
+    MessageBody,
     MonospacedMarkup,
     StrikethroughMarkup,
     StrongMarkup,
     UnderlineMarkup,
     UserMentionMarkup,
 )
+from maxo.utils.formatting import Text
 from maxo.utils.text_decorations import (
     TextDecoration,
     html_decoration,
@@ -196,17 +198,15 @@ class TestTextDecoration:
                 ),
                 "<s>strike<b>bold<u>under</u></b></s>",
             ),
-            # Когда у юзеров появятся юзернеймы, поддерживать их
-            # Сейчас есть только user_id
-            # (
-            #     html_decoration,
-            #     "@username",
-            #     (
-            #         UserMentionMarkup(from_=0, length=9),
-            #         StrongMarkup(from_=0, length=9),
-            #     ),
-            #     "<b>@username</b>",
-            # ),
+            (
+                html_decoration,
+                "@username",
+                (
+                    UserMentionMarkup(from_=0, length=9),
+                    StrongMarkup(from_=0, length=9),
+                ),
+                "<b>@username</b>",
+            ),
             (
                 html_decoration,
                 "test te👍🏿st test",
@@ -270,3 +270,43 @@ class TestMarkdownDecorationBlockquote:
     )
     def test_blockquote(self, value: str, result: str) -> None:
         assert markdown_decoration.blockquote(value) == result
+
+
+@pytest.mark.parametrize(
+    "mention",
+    [
+        UserMentionMarkup(from_=0, length=4, user_link="@ivan"),
+        UserMentionMarkup(from_=0, length=4, user_id=None),
+    ],
+)
+def test_mention_without_id_keeps_escaped_text_and_formatting(
+    mention: UserMentionMarkup,
+) -> None:
+    markup: list[MarkupElements] = [mention, StrongMarkup(from_=1, length=2)]
+    body = MessageBody(mid="1", seq=1, text="<I&*", markup=markup)
+    text = Text.from_entities("<I&*", markup)
+
+    assert body.html_text == text.as_html() == "&lt;<b>I&amp;</b>*"
+    assert body.md_text == text.as_markdown() == r"<**I&**\*"
+
+
+def test_duplicate_mention_preserves_another_style_on_the_same_span() -> None:
+    first = UserMentionMarkup(from_=0, length=4, user_id=0)
+    second = UserMentionMarkup(from_=0, length=4, user_id=0)
+    bold = StrongMarkup(from_=0, length=4)
+    markup: list[MarkupElements] = [first, bold, second]
+    body = MessageBody(mid="1", seq=1, text="Ivan", markup=markup)
+
+    assert body.html_text == '<a href="max://user/0"><b>Ivan</b></a>'
+    assert body.md_text == "[**Ivan**](max://user/0)"
+    assert Text.from_entities("Ivan", markup).render() == ("Ivan", [bold, first])
+    assert markup == [first, bold, second]
+
+
+def test_different_mention_payloads_are_preserved() -> None:
+    first = UserMentionMarkup(from_=0, length=4, user_link="@one")
+    second = UserMentionMarkup(from_=0, length=4, user_link="@two")
+
+    text = Text.from_entities("Name", [first, second])
+
+    assert text.render() == ("Name", [second, first])
