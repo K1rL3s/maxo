@@ -13,7 +13,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from ..ids import SharedId
-from ..user_repo import DbUser, UserRepo
+from ..user_repo import UserRepo
 from .current_user import CurrentUserMiddleware
 from .fsm_context import SharedFSMContextMiddleware
 
@@ -44,14 +44,14 @@ def get_keyboard() -> InlineKeyboardMarkup:
 @router.message(CommandStart())
 async def start_handler(
     message: Message,
-    current_user: DbUser,
+    shared_id: SharedId,
     state: FSMContext,
 ) -> None:
     current_state = await state.get_state() or "не задано"
 
     await message.answer(
         "Для связи аккаунтов отправьте своему боту в MAX команду\n"
-        f"/link {current_user.shared_id}\n"
+        f"/link {shared_id}\n"
         "Никому не передавайте этот ID.",
     )
     await message.answer(
@@ -71,7 +71,7 @@ async def link_handler(
     message: Message,
     command: CommandObject,
     user_repo: UserRepo,
-    current_user: DbUser,
+    shared_id: SharedId,
 ) -> None:
     try:
         target = SharedId(int(command.args or ""))
@@ -79,7 +79,7 @@ async def link_handler(
         await message.answer("Использование: /link <shared_id>")
         return
 
-    if await user_repo.link_accounts(current_user, target):
+    if await user_repo.link_accounts(shared_id, target):
         await message.answer("Аккаунты успешно связаны!")
     else:
         await message.answer("Общий ID не найден. Проверьте команду /link.")

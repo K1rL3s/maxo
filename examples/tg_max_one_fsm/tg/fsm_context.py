@@ -6,7 +6,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import BaseEventIsolation, BaseStorage, StorageKey
 from aiogram.types import TelegramObject
 
-from ..user_repo import DbUser
+from ..ids import SharedId
 
 
 class SharedFSMContextMiddleware(BaseMiddleware):
@@ -26,20 +26,9 @@ class SharedFSMContextMiddleware(BaseMiddleware):
     ) -> Any:
         data["fsm_storage"] = self.storage
 
-        current_user: DbUser | None = data.get("current_user")
-        if current_user is None:
-            return await handler(event, data)
-
-        context = self.get_context(current_user)
-        async with self.events_isolation.lock(key=context.key):
+        shared_id: SharedId = data["shared_id"]
+        key = StorageKey(bot_id=0, chat_id=shared_id, user_id=shared_id)
+        context = FSMContext(storage=self.storage, key=key)
+        async with self.events_isolation.lock(key=key):
             data.update({"state": context, "raw_state": await context.get_state()})
             return await handler(event, data)
-
-    def get_context(
-        self,
-        user: DbUser,
-    ) -> FSMContext:
-        return FSMContext(
-            storage=self.storage,
-            key=StorageKey(bot_id=0, chat_id=user.shared_id, user_id=user.shared_id),
-        )

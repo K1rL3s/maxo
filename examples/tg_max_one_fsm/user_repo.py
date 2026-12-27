@@ -1,24 +1,15 @@
 import uuid
-from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
 import aiosqlite
 
-from .ids import DbId, MaxId, SharedId, TgId
+from .ids import MaxId, SharedId, TgId
 
 
 class ExternalType(Enum):
     TG = "TG"
     MAX = "MAX"
-
-
-@dataclass(slots=True)
-class DbUser:
-    id: DbId
-    external_id: TgId | MaxId
-    external_type: ExternalType
-    shared_id: SharedId
 
 
 class UserRepo:
@@ -40,15 +31,15 @@ class UserRepo:
             )
             await db.commit()
 
-    async def get_or_create_user(
+    async def get_or_create_shared_id(
         self,
         external_id: TgId | MaxId,
         external_type: ExternalType,
-    ) -> DbUser:
+    ) -> SharedId:
         async with aiosqlite.connect(self.db_path) as db:
             identity = (external_id, external_type.value)
             query = (
-                "SELECT id, shared_id FROM users "
+                "SELECT shared_id FROM users "
                 "WHERE external_id = ? AND external_type = ?"
             )
             cursor = await db.execute(query, identity)
@@ -65,18 +56,12 @@ class UserRepo:
                 await db.commit()
                 (row,) = await db.execute_fetchall(query, identity)
 
-            db_id, shared_id = row
-            return DbUser(
-                id=DbId(db_id),
-                external_id=external_id,
-                external_type=external_type,
-                shared_id=SharedId(int(shared_id)),
-            )
+            return SharedId(int(row[0]))
 
     async def link_accounts(
         self,
-        current_user: DbUser,
-        shared_id_to_link: SharedId,
+        source: SharedId,
+        target: SharedId,
     ) -> bool:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
@@ -85,30 +70,7 @@ class UserRepo:
                 WHERE shared_id = :source
                 AND EXISTS (SELECT 1 FROM users WHERE shared_id = :target)
                 """,
-                {
-                    "source": str(current_user.shared_id),
-                    "target": str(shared_id_to_link),
-                },
+                {"source": str(source), "target": str(target)},
             )
             await db.commit()
             return bool(cursor.rowcount)
-
-    async def get_user_by_shared_id(self, shared_id: SharedId) -> list[DbUser]:
-        async with aiosqlite.connect(self.db_path) as db:
-            cursor = await db.execute(
-                (
-                    "SELECT id, external_id, external_type, shared_id FROM users "
-                    "WHERE shared_id = ?"
-                ),
-                (str(shared_id),),
-            )
-            rows = await cursor.fetchall()
-            return [
-                DbUser(
-                    id=DbId(row[0]),
-                    external_id=row[1],
-                    external_type=ExternalType(row[2]),
-                    shared_id=SharedId(int(row[3])),
-                )
-                for row in rows
-            ]

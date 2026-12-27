@@ -29,7 +29,7 @@ class CurrentUserMiddleware(BaseMiddleware):
                 await event.callback_query.answer()
             return None
 
-        data["current_user"] = await user_repo.get_or_create_user(
+        data["shared_id"] = await user_repo.get_or_create_shared_id(
             external_id=TgId(event_context.user_id),
             external_type=ExternalType.TG,
         )

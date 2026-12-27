@@ -29,7 +29,7 @@ class CurrentUserMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
                 await update.update.callback_answer()
             return None
 
-        ctx["current_user"] = await user_repo.get_or_create_user(
+        ctx["shared_id"] = await user_repo.get_or_create_shared_id(
             external_id=MaxId(update_context.user_id),
             external_type=ExternalType.MAX,
         )

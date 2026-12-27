@@ -46,7 +46,7 @@ uv run --with 'aiogram==3.34.0' --with aiosqlite python -m examples.tg_max_one_f
 ```bash
 export MAX_TOKEN
 export REDIS_URL='redis://127.0.0.1:6379/0'
-uv run --with 'aiogram==3.34.0' --with aiosqlite python -m examples.tg_max_one_fsm.max
+uv run --with aiosqlite python -m examples.tg_max_one_fsm.max
 ```
 
 ## Проверка
