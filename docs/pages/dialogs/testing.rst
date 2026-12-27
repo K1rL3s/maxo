@@ -219,6 +219,20 @@ Max API и без подключения к сети. Тесты выполня�
         msg = message_manager.last_message()
         assert "Главное меню" in msg.body.text
 
+Как проверить вложения
+======================
+
+После показа окна с ``StaticMedia`` или ``DynamicMedia`` получите последнее
+сообщение через ``MockMessageManager.last_message()``. Фото и видео доступны
+списками в ``message.body.photo`` и ``message.body.video``. Свойства
+``message.body.audio`` и ``message.body.file`` возвращают первое вложение
+нужного типа или ``None``.
+
+``MockMessageManager`` не читает файлы и не отправляет их в MAX. Имя файла
+он берёт из пути, а если пути нет, подставляет ``"file"``. В поле ``size``
+всегда стоит 0. Для проверки ``payload.token`` задайте ``media_id``
+в ``MediaAttachment``. Без него менеджер создаёт случайный токен.
+
 Полный пример
 =============
 

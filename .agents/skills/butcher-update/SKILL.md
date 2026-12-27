@@ -1,14 +1,17 @@
 ---
 name: butcher-update
-description: Используется при изменении контракта MAX Bot API в maxo: обновлении max-swagger.json или max-swagger.yaml, новом или изменённом типе, enum, методе, update либо регенерации src/maxo/types, src/maxo/enums, src/maxo/bot/methods
+description: >-
+  Используй, когда меняешь контракт MAX Bot API в maxo, правишь
+  max-swagger.json или max-swagger.yaml, добавляешь или меняешь типы, enum,
+  методы и апдейты либо заново генерируешь src/maxo/types, src/maxo/enums
+  и src/maxo/bot/methods
 ---
 
 # Обновление MAX Bot API через butcher
 
-Процедура, оверрайды и карта ручных регистраций - в `butcher/AGENTS.md`:
-прочитай его целиком перед первым шагом и иди по разделу «Обновление
-контракта». Генерация идёт только в сторону через `--output-dir`, в `src/maxo`
-переносится дельта двух снимков.
+Сначала прочитай `butcher/AGENTS.md` целиком. Следуй разделу «Обновление
+контракта». Генерируй каждый снимок в отдельный пустой каталог через
+`--output-dir`. Переноси в `src/maxo` только разницу двух снимков.
 
-Перечень ручного слоя, который генерация стирает, - в
-`references/manual-layer.md`.
+Сверь ручные правки и файлы, которые butcher не создаёт, с перечнем
+в `references/manual-layer.md`.
