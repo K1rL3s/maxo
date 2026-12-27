@@ -130,39 +130,19 @@ HTTP-клиент
 ``use_subclass=False`` фильтр на ``MaxBotNotFoundError`` не сработает
 для ``MaxBotChatNotFoundError``.
 
-.. list-table::
-   :header-rows: 1
-
-   * - HTTP
-     - Код MAX
-     - Подкласс
-   * - 400
-     - ``attachment.not.ready``
-     - ``MaxBotAttachmentNotReadyError``
-   * - 400
-     - ``proto.payload``
-     - ``MaxBotInvalidPayloadError``
-   * - 401
-     - ``verify.token``
-     - ``MaxBotInvalidTokenError``
-   * - 403
-     - ``verify.token``
-     - ``MaxBotForbiddenTokenError``
-   * - 403
-     - ``access.denied``
-     - ``MaxBotAccessDeniedError``
-   * - 403
-     - ``chat.denied``
-     - ``MaxBotChatDeniedError``
-   * - 404
-     - ``chat.not.found``
-     - ``MaxBotChatNotFoundError``
-   * - 404
-     - ``not.found``
-     - ``MaxBotResourceNotFoundError``
-   * - 500
-     - ``internal.error``
-     - ``MaxBotInternalError``
+====  ========================  ===================================
+HTTP  Код MAX                   Подкласс
+====  ========================  ===================================
+400   ``attachment.not.ready``  ``MaxBotAttachmentNotReadyError``
+400   ``proto.payload``         ``MaxBotInvalidPayloadError``
+401   ``verify.token``          ``MaxBotInvalidTokenError``
+403   ``verify.token``          ``MaxBotForbiddenTokenError``
+403   ``access.denied``         ``MaxBotAccessDeniedError``
+403   ``chat.denied``           ``MaxBotChatDeniedError``
+404   ``chat.not.found``        ``MaxBotChatNotFoundError``
+404   ``not.found``             ``MaxBotResourceNotFoundError``
+500   ``internal.error``        ``MaxBotInternalError``
+====  ========================  ===================================
 
 Код ``verify.token`` при HTTP 401 даёт подкласс ``MaxBotUnauthorizedError``,
 а при HTTP 403 - подкласс ``MaxBotForbiddenError``. Если код неизвестен или
