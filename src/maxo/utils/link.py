@@ -56,7 +56,11 @@ def create_max_http_link(*path: str, **kwargs: Any) -> str:
 
 
 def id_to_message_url(sequence_id: int, chat_id: int) -> str:
-    """Преобразует числовой ID сообщения в ссылку на сообщение."""
+    """
+    Создаёт ссылку на сообщение в группе или канале по номеру `message.body.seq`.
+
+    В личных чатах такие ссылки не работают
+    """
     bytes_data = sequence_id.to_bytes(_MESSAGE_ID_BYTE_LENGTH, byteorder="big")
 
     base64_std = base64.b64encode(bytes_data).decode("ascii")
