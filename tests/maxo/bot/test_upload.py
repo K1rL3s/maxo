@@ -262,6 +262,7 @@ async def test_non_json_error_status_raises_base_error() -> None:
 
     error = exc_info.value
     assert error.error == "upload failed with status 406"
+    assert error.status_code == 406
     assert error.message == "plain error"
     assert error.raw_data == b"plain error"
 
@@ -274,6 +275,7 @@ async def test_json_non_dict_error_status_raises_base_error() -> None:
 
     error = exc_info.value
     assert error.error == "upload failed with status 406"
+    assert error.status_code == 406
     assert error.message == "['plain error']"
     assert error.raw_data == ["plain error"]
 
@@ -433,6 +435,7 @@ async def test_server_error_is_raised_after_retries() -> None:
         await _run(session, b"hello", 1024, chunk_retries=1)
 
     assert exc_info.value.error == "upload failed with status 500"
+    assert exc_info.value.status_code == 500
     assert len(session.calls) == 2
 
 

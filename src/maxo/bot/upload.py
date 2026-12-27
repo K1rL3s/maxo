@@ -202,6 +202,7 @@ def _raise_upload_error(
         error=f"upload failed with status {status}",
         message=message,
         raw_data=data,
+        status_code=status,
     )
 
 
