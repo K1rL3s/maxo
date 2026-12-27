@@ -22,6 +22,7 @@ from maxo.types import (
     SimpleQueryResult,
     Subscription,
 )
+from maxo.warnings import MaxoDeprecationWarning
 from tests.constants import BOT_ID, NOW, TOKEN
 from tests.factories import make_bot, make_bot_info
 
@@ -381,6 +382,7 @@ async def test_deprecated_method_warns_at_caller(
     ):
         await getattr(bot, method_name)(**kwargs)
 
+    assert record[0].category is MaxoDeprecationWarning
     assert record[0].filename == __file__
 
 
@@ -514,8 +516,11 @@ async def test_deprecated_start_returns_cached_bot_info(
 ) -> None:
     mock_client.call_method.return_value = bot_info
 
-    with pytest.warns(DeprecationWarning, match=r"bot\.me"):
+    with pytest.warns(DeprecationWarning, match=r"bot\.me") as record:
         assert await mock_bot.start() is bot_info  # type: ignore[deprecated]
+
+    assert record[0].category is MaxoDeprecationWarning
+    assert record[0].filename == __file__
 
 
 class ReadMeMiddleware(AsyncMiddleware):

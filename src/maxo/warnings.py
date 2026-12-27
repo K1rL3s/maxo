@@ -5,13 +5,10 @@ __all__ = (
 )
 
 
-class MaxoWarning(Warning):
-    pass
+class MaxoWarning(Warning): ...
 
 
-class MaxoDeprecationWarning(MaxoWarning, DeprecationWarning):
-    pass
+class MaxoDeprecationWarning(MaxoWarning, DeprecationWarning): ...
 
 
-class MaxoRuntimeWarning(MaxoWarning, RuntimeWarning):
-    pass
+class MaxoRuntimeWarning(MaxoWarning, RuntimeWarning): ...
