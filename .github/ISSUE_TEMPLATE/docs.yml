@@ -1,0 +1,28 @@
+name: Улучшить документацию
+description: Расскажите, что исправить или добавить в документации и примерах кода
+labels:
+  - "area: docs"
+body:
+  - type: input
+    attributes:
+      label: Страница, раздел или пример
+      description: Если страницы ещё нет, укажите тему
+      placeholder: Например, «Сигналы в дочерних роутерах»
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Ссылка на страницу в Read the Docs
+
+  - type: textarea
+    attributes:
+      label: Что не так или чего не хватает?
+      description: Приведите фрагмент с ошибкой или вопрос, на который не нашли ответа
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Как улучшить документацию?
+      description: Предложите формулировку или пример кода
