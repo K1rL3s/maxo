@@ -1,10 +1,13 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from copy import deepcopy
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from examples import (
     all_updates,
     bot_middlewares,
+    dialogs_form,
     dialogs_preview,
     errors_handling,
     fsm_basic,
@@ -30,7 +33,7 @@ from maxo.routing.signals import (
     BeforeShutdown,
     BeforeStartup,
 )
-from maxo.types import Callback, MessageCallback
+from maxo.types import Callback, Message, MessageBody, MessageCallback, Recipient
 from tests.constants import NOW, TOKEN
 
 type Api = tuple[Bot, list[HTTPRequest]]
@@ -193,19 +196,15 @@ async def test_retries_are_bounded_and_do_not_repeat_sends() -> None:
             request.assert_awaited_once()
 
 
-async def test_preview_returns_to_catalog_from_settings() -> None:
+async def test_preview_returns_to_catalog_from_settings(api: Api) -> None:
+    bot, _ = api
     dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
     dp.message_created.handler(dialogs_preview.on_start, CommandStart())
     dp.include(
         dialogs_preview.make_catalog_dialog(),
         dialogs_preview.make_settings_dialog(),
     )
-    messages = MockMessageManager()
-    setup_dialogs(dp, message_manager=messages)
-    client = BotClient(dp)
-    await dp.feed_signal(BeforeStartup(), client.bot)
-    await dp.feed_signal(AfterStartup(), client.bot)
-    try:
+    async with running_dialog(dp, bot) as (client, messages):
         with patch(
             "maxo.dialogs.api.entities.stack.new_id",
             side_effect=["catalog", "settings"],
@@ -217,6 +216,59 @@ async def test_preview_returns_to_catalog_from_settings() -> None:
             )
         await client.click(messages.last_message(), InlineButtonTextLocator("← Назад"))
         assert messages.last_message().body.text == "Каталог"
+
+
+@asynccontextmanager
+async def running_dialog(
+    dp: Dispatcher,
+    bot: Bot,
+) -> AsyncIterator[tuple[BotClient, MockMessageManager]]:
+    messages = MockMessageManager()
+    setup_dialogs(dp, message_manager=messages)
+    client = BotClient(dp, bot=bot, chat_id=42, user_id=23)
+    await dp.feed_signal(BeforeStartup(), bot)
+    await dp.feed_signal(AfterStartup(), bot)
+    try:
+        yield client, messages
     finally:
-        await dp.feed_signal(BeforeShutdown(), client.bot)
-        await dp.feed_signal(AfterShutdown(), client.bot)
+        await dp.feed_signal(BeforeShutdown(), bot)
+        await dp.feed_signal(AfterShutdown(), bot)
+
+
+async def test_dialog_form_waits_for_a_name_and_finishes_once(api: Api) -> None:
+    bot, requests = api
+    dp = Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))
+    dp.message_created.handler(dialogs_form.start, CommandStart())
+    dp.include(deepcopy(dialogs_form.dialog))
+    async with running_dialog(dp, bot) as (client, messages):
+        await client.send("/start")
+        for text in ("", "   "):
+            await client.send(text)
+            assert requests[-1].body["text"] == "Ожидался текст"
+        await client.send(" Оля ")
+        assert messages.last_message().body.text == "Оля! Сколько тебе лет?"
+        await client.click(messages.last_message(), InlineButtonTextLocator("18-25"))
+        requests.clear()
+        click = await client.click(
+            messages.last_message(),
+            InlineButtonTextLocator("Готово"),
+        )
+        messages.assert_answered(click)
+        assert not requests
+
+
+async def test_callback_in_dialog_replies_to_the_user(api: Api) -> None:
+    bot, requests = api
+    client = BotClient(all_updates.dp, bot=bot, user_id=23)
+    message = Message(
+        sender=await bot.me(),
+        recipient=Recipient(chat_type=ChatType.DIALOG, chat_id=42, user_id=23),
+        body=MessageBody(mid="123", seq=1, text="Кнопка"),
+        timestamp=NOW,
+    )
+    callback = Callback(callback_id="click", user=client.user, timestamp=NOW)
+    event = MessageCallback(callback=callback, message=message, timestamp=NOW)
+    await client.dp.feed_update(MaxoUpdate(update=event), bot)
+    answer, reply = requests
+    assert answer.url == "answers"
+    assert reply.query == {"user_id": 23}

@@ -2,6 +2,7 @@ import logging
 import os
 
 from maxo import Bot, Dispatcher
+from maxo.enums import ChatType
 from maxo.types import (
     BotAddedToChat,
     BotAdminPermissionsChanged,
@@ -50,12 +51,19 @@ async def message_callback_handler(message_callback: MessageCallback) -> None:
     if message_callback.message is None:
         return
 
-    await message_callback.answer_text(
+    text = (
         f"Данные колбэка "
         f"(ID: {message_callback.callback_id}, "
         f"сообщение ID: {message_callback.message.body.mid}): "
-        f"{message_callback.payload or 'без данных'}",
+        f"{message_callback.payload or 'без данных'}"
     )
+    if message_callback.message.recipient.chat_type is ChatType.DIALOG:
+        await message_callback.bot.send_message(
+            user_id=message_callback.user.user_id,
+            text=text,
+        )
+    else:
+        await message_callback.answer_text(text)
 
 
 @dp.message_removed()

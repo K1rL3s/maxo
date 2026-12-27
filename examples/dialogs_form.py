@@ -5,7 +5,6 @@ from typing import Any
 
 from maxo import Bot, Dispatcher
 from maxo.dialogs import (
-    ChatEvent,
     Dialog,
     DialogManager,
     StartMode,
@@ -13,7 +12,7 @@ from maxo.dialogs import (
     setup_dialogs,
 )
 from maxo.dialogs.widgets.input import ManagedTextInput, MessageInput, TextInput
-from maxo.dialogs.widgets.kbd import Back, Button, Row, Select, SwitchTo
+from maxo.dialogs.widgets.kbd import Back, Cancel, Row, Select, SwitchTo
 from maxo.dialogs.widgets.media import StaticMedia
 from maxo.dialogs.widgets.text import Const, Format, Multi
 from maxo.fsm import State, StatesGroup
@@ -33,7 +32,7 @@ class DialogSG(StatesGroup):
 
 
 async def get_data(dialog_manager: DialogManager, **__: Any) -> dict[str, Any]:
-    age = dialog_manager.dialog_data.get("age", None)
+    age = dialog_manager.dialog_data.get("age")
     return {
         "name": dialog_manager.dialog_data.get("name", ""),
         "age": age,
@@ -47,14 +46,9 @@ async def name_handler(
     dialog_manager: DialogManager,
     name: str,
 ) -> None:
-    if dialog_manager.is_preview():
-        await dialog_manager.next()
-        return
-
-    dialog_manager.dialog_data["name"] = name
-
-    await message.answer_text(f"Привет, {name}")
-
+    if not dialog_manager.is_preview():
+        dialog_manager.dialog_data["name"] = name
+        await message.answer_text(f"Привет, {name}")
     await dialog_manager.next()
 
 
@@ -66,23 +60,9 @@ async def other_type_handler(
     await message.answer_text("Ожидался текст")
 
 
-async def on_finish(
-    callback: MessageCallback,
-    button: Button,
-    dialog_manager: DialogManager,
-) -> None:
-    if dialog_manager.is_preview():
-        await dialog_manager.done()
-        return
-
-    await callback.answer_text("Спасибо. Чтобы начать заново - /start")
-
-    await dialog_manager.done()
-
-
 async def on_age_changed(
-    callback: ChatEvent,
-    select: Any,
+    callback: MessageCallback,
+    select: Select[str],
     dialog_manager: DialogManager,
     item_id: str,
 ) -> None:
@@ -95,7 +75,12 @@ dialog = Dialog(
         Const("Привет! Представься, пожалуйста:"),
         StaticMedia(path=BASE_DIR / "files" / "watermelon.jpg"),
         StaticMedia(path=BASE_DIR / "files" / "naked-watermelon.png"),
-        TextInput(id="name_handler", on_success=name_handler),
+        TextInput(
+            id="name_handler",
+            filter=lambda message: not message.text.isspace(),
+            type_factory=str.strip,
+            on_success=name_handler,
+        ),
         MessageInput(other_type_handler),
         state=DialogSG.greeting,
     ),
@@ -116,12 +101,13 @@ dialog = Dialog(
         Multi(
             Format("{name}! Спасибо за ответы."),
             Const("Надеюсь, не куришь", when="can_smoke"),
+            Const("Чтобы начать заново, отправь /start."),
             sep="\n\n",
         ),
         Row(
             Back(),
             SwitchTo(Const("Заново"), id="restart", state=DialogSG.greeting),
-            Button(Const("Готово"), on_click=on_finish, id="finish"),
+            Cancel(Const("Готово"), id="finish"),
         ),
         getter=get_data,
         state=DialogSG.finish,

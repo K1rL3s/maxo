@@ -12,7 +12,7 @@ from maxo.dialogs import (
     setup_dialogs,
 )
 from maxo.dialogs.widgets.kbd import Button, ConfirmButton
-from maxo.dialogs.widgets.text import Const
+from maxo.dialogs.widgets.text import Const, Format
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.routing.filters import CommandStart
@@ -28,8 +28,7 @@ async def on_pizza(
     widget: ConfirmButton,
     manager: DialogManager,
 ) -> None:
-    await callback.unsafe_message.answer("Пицца заказана, жди курьера 🍕")
-    manager.show_mode = ShowMode.SEND
+    manager.middleware_data["order_status"] = "Пицца заказана, жди курьера 🍕"
 
 
 async def on_pizza_cancel(
@@ -37,8 +36,7 @@ async def on_pizza_cancel(
     widget: ConfirmButton,
     manager: DialogManager,
 ) -> None:
-    await callback.unsafe_message.answer("Пицца уже в печи, жаль =(")
-    manager.show_mode = ShowMode.SEND
+    manager.middleware_data["order_status"] = "Заказ пиццы отменён"
 
 
 async def on_sushi(
@@ -46,13 +44,16 @@ async def on_sushi(
     widget: ConfirmButton,
     manager: DialogManager,
 ) -> None:
-    await callback.unsafe_message.answer("Роллы заказаны, жди рыбу 🐡")
-    manager.show_mode = ShowMode.SEND
+    manager.middleware_data["order_status"] = "Роллы заказаны, жди рыбу 🐡"
 
 
 confirm_dialog = Dialog(
     Window(
         Const("Нажми на любой заказ, чтобы посмотреть работу ConfirmButton"),
+        Format(
+            "{middleware_data[order_status]}",
+            when=lambda data, *_: "order_status" in data["middleware_data"],
+        ),
         ConfirmButton(
             primary_text=Const("🍕 Заказать пиццу"),
             confirm_text=Const("✅ Точно"),

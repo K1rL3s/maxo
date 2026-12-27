@@ -1,4 +1,4 @@
-from maxo.dialogs import Dialog, LaunchMode, Window
+from maxo.dialogs import Dialog, LaunchMode, ShowMode, Window
 from maxo.dialogs.widgets.kbd import Start
 from maxo.dialogs.widgets.text import Const
 
@@ -48,6 +48,7 @@ main_dialog = Dialog(
             text=Const("🔗 Link Preview"),
             id="linkpreview",
             state=states.LinkPreview.MAIN,
+            show_mode=ShowMode.SEND,
         ),
         about_maxo_dialogs_button(),
         state=states.Main.MAIN,
