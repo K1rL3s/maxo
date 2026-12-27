@@ -12,13 +12,16 @@ permissions:
 
 jobs:
   tests:
-    name: ${{ matrix.python-version }} ${{ matrix.dependency-resolution }}
-    runs-on: ubuntu-latest
+    name: >-
+      ${{ matrix.os }} ${{ matrix.python-version }}
+      ${{ matrix.dependency-resolution }}
+    runs-on: ${{ matrix.os }}
     env:
       UV_RESOLUTION: ${{ matrix.dependency-resolution }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
         python-version: [ "3.12", "3.13", "3.14" ]
         dependency-resolution: [ "lowest-direct", "highest" ]
 
@@ -28,11 +31,11 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: 0.11.28
           python-version: ${{ matrix.python-version }}
-          cache-suffix: ${{ matrix.dependency-resolution }}
+          cache-suffix: ${{ matrix.os }}-${{ matrix.dependency-resolution }}
 
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0
@@ -51,12 +54,14 @@ jobs:
           just butcher-test
 
       - name: Upload coverage.xml artifact
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-${{ matrix.python-version }}-${{ matrix.dependency-resolution }}
           path: coverage.xml
 
       - name: Upload coverage to Codecov
+        if: runner.os == 'Linux'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
