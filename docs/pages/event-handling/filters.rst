@@ -29,16 +29,20 @@
 - ``CommandStart`` - то же самое, но сразу для ``/start``.
 - ``StateFilter`` - фильтрует по текущему состоянию FSM (например, ``StateFilter(MyStates.waiting_name)``).
 - ``Payload`` (алиас ``CallbackData``) - типизированный payload инлайн-кнопки (см. ниже).
-- ``DeeplinkFilter`` - диплинк в ``BotStarted``; значение попадает в ``ctx`` под
-  ключами ``deeplink``, ``payload`` и ``args``.
+- ``DeeplinkFilter`` пропускает ``BotStarted`` с непустым параметром
+  :doc:`диплинка <../utils/link>`. Фильтр записывает значение в ``ctx`` под ключами
+  ``deeplink``, ``payload`` и ``args``. При ``deep_link_encoded=True`` в ``ctx``
+  попадёт декодированная строка.
 - ``ChatAdminPermissionFilter`` - проверяет права бота в апдейте
   ``BotAdminPermissionsChanged`` (см. ниже).
 - ``ExceptionTypeFilter`` и ``ExceptionMessageFilter`` - для обработчиков ошибок,
   см. :doc:`errors`.
 - ``SyncFilter`` - оборачивает синхронную функцию-предикат, чтобы её можно было использовать как фильтр (см. ниже).
-- ``AlwaysTrueFilter`` и ``AlwaysFalseFilter`` - заглушки, удобные в тестах.
-- ``AndFilter``, ``OrFilter``, ``InvertFilter`` и функции ``and_f``, ``or_f``,
-  ``invert_f`` - то же, что операторы ``&``, ``|`` и ``~``.
+- ``AlwaysTrueFilter`` пропускает любое событие, ``AlwaysFalseFilter``
+  отклоняет все события. Оба оставляют ``ctx`` без изменений.
+- ``AndFilter`` и ``OrFilter`` (алиасы ``and_f`` и ``or_f``) объединяют несколько
+  фильтров, как операторы ``&`` и ``|``. ``InvertFilter`` (алиас ``invert_f``)
+  принимает один фильтр и инвертирует его результат, как оператор ``~``.
 - ``BaseFilter`` - база для своих фильтров (см. ниже).
 
 ``MagicFilter`` лежит отдельно, в ``maxo.integrations.magic_filter``, потому что
@@ -329,3 +333,62 @@ SyncFilter (синхронные предикаты)
         text_length: int,
     ):
         await update.answer_text(f"Длинное сообщение! ({text_length} символов)")
+
+Разобранная команда
+-------------------
+
+Когда срабатывает фильтр ``Command``, обработчик может получить
+:class:`~maxo.routing.filters.CommandObject` через параметр ``command``.
+В примере команда ``/length`` считает символы в аргументе.
+
+.. code-block:: python
+
+    from maxo import Router
+    from maxo.routing.filters import Command, CommandObject
+    from maxo.types import MessageCreated
+
+    router = Router()
+
+    @router.message_created(Command("length"))
+    async def length(update: MessageCreated, command: CommandObject) -> None:
+        if command.args is None:
+            await update.answer_text("Добавьте текст после команды")
+            return
+        await update.answer_text(str(len(command.args)))
+
+Для сообщения ``@bot /length два слова`` фильтр выделит префикс ``/`` (``prefix``),
+имя команды ``length`` (``command``) и весь остаток строки ``два слова`` (``args``).
+В ``mention`` попадёт ``bot`` без знака ``@``, а ``mentioned`` вернёт ``True``.
+Свойство ``text`` собирает команду заново и ставит упоминание после имени
+команды (``/length@bot два слова``).
+
+Для проверки упоминания фильтру нужен бот в ``ctx``. Если у бота задан
+``username``, фильтр сверяет с ним упоминание без учёта регистра.
+При несовпадении обработчик не сработает. Чтобы пропустить проверку,
+передайте ``ignore_mention=True``.
+
+Без упоминания ``mention`` равен ``None``, без аргументов ``args`` равен ``None``.
+Если фильтр принял команду по регулярному выражению, ``regexp_match``
+содержит результат ``re.Pattern.match()``. В остальных случаях там ``None``.
+
+API фильтров
+------------
+
+.. automodule:: maxo.routing.filters
+   :members:
+   :imported-members:
+   :exclude-members: CommandObject, ExceptionTypeFilter, StateFilter, commands,
+                     ignore_case, ignore_mention, magic, prefix
+
+.. autoclass:: CommandObject
+   :members:
+
+.. py:class:: ExceptionTypeFilter(*errors, use_subclass=True)
+
+   Передайте один или несколько классов исключений. По умолчанию фильтр
+   принимает и их подклассы. Для точного совпадения укажите ``use_subclass=False``.
+
+.. py:class:: StateFilter(*states)
+
+   Передайте хотя бы одно состояние. Фильтр пропустит событие, если текущее
+   состояние совпадёт с любым из указанных. ``None`` означает отсутствие состояния.
