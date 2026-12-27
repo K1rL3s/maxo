@@ -1,7 +1,8 @@
 from typing import Any
 
+from maxo import Bot
 from maxo.fsm.context import FSMContext
-from maxo.fsm.key_builder import StorageKey
+from maxo.fsm.key_builder import DESTINY_DEFAULT, StorageKey
 from maxo.fsm.storages.base import BaseEventIsolation, BaseStorage
 from maxo.fsm.strategy import FSMStrategy
 from maxo.routing.ctx import Ctx
@@ -65,3 +66,31 @@ class FSMContextMiddleware(BaseMiddleware[MaxoUpdate[Any]]):
             return None
 
         return StorageKey(bot_id, *ids)
+
+    async def get_context(
+        self,
+        bot: Bot,
+        chat_id: int,
+        user_id: int,
+        destiny: str = DESTINY_DEFAULT,
+    ) -> FSMContext:
+        key = StorageKey(
+            bot_id=(await bot.me()).user_id,
+            chat_id=chat_id,
+            user_id=user_id,
+            destiny=destiny,
+        )
+        return FSMContext(storage=self._storage, key=key)
+
+    async def resolve_context(
+        self,
+        bot: Bot,
+        chat_id: int | None,
+        user_id: int | None,
+        destiny: str = DESTINY_DEFAULT,
+    ) -> FSMContext | None:
+        ids = self._strategy.resolve_ids(chat_id, user_id)
+        if ids is None:
+            return None
+
+        return await self.get_context(bot, *ids, destiny=destiny)
