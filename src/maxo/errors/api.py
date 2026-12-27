@@ -123,7 +123,7 @@ def raise_api_error(
         reason = error
     if error_type is None:
         error_type = api_error_type(status_code)
-    error_type = _ERRORS_BY_CODE.get(error_type, {}).get(reason, error_type)
+    error_type = _ERRORS_BY_CODE.get((error_type, reason), error_type)
     raise error_type(
         code=code,
         error=error,
@@ -180,24 +180,17 @@ class MaxBotInvalidTokenError(MaxBotUnauthorizedError): ...
 class MaxBotResourceNotFoundError(MaxBotNotFoundError): ...
 
 
-_ERRORS_BY_CODE: dict[type[MaxBotApiError], dict[str, type[MaxBotApiError]]] = {
-    MaxBotBadRequestError: {
-        MaxBotErrorCode.ATTACHMENT_NOT_READY: MaxBotAttachmentNotReadyError,
-        MaxBotErrorCode.PROTO_PAYLOAD: MaxBotInvalidPayloadError,
-    },
-    MaxBotUnauthorizedError: {
-        MaxBotErrorCode.VERIFY_TOKEN: MaxBotInvalidTokenError,
-    },
-    MaxBotForbiddenError: {
-        MaxBotErrorCode.ACCESS_DENIED: MaxBotAccessDeniedError,
-        MaxBotErrorCode.CHAT_DENIED: MaxBotChatDeniedError,
-        MaxBotErrorCode.VERIFY_TOKEN: MaxBotForbiddenTokenError,
-    },
-    MaxBotNotFoundError: {
-        MaxBotErrorCode.CHAT_NOT_FOUND: MaxBotChatNotFoundError,
-        MaxBotErrorCode.NOT_FOUND: MaxBotResourceNotFoundError,
-    },
-    MaxBotUnknownServerError: {
-        MaxBotErrorCode.INTERNAL_ERROR: MaxBotInternalError,
-    },
+_ERRORS_BY_CODE: dict[tuple[type[MaxBotApiError], str], type[MaxBotApiError]] = {
+    (
+        MaxBotBadRequestError,
+        MaxBotErrorCode.ATTACHMENT_NOT_READY,
+    ): MaxBotAttachmentNotReadyError,
+    (MaxBotBadRequestError, MaxBotErrorCode.PROTO_PAYLOAD): MaxBotInvalidPayloadError,
+    (MaxBotUnauthorizedError, MaxBotErrorCode.VERIFY_TOKEN): MaxBotInvalidTokenError,
+    (MaxBotForbiddenError, MaxBotErrorCode.ACCESS_DENIED): MaxBotAccessDeniedError,
+    (MaxBotForbiddenError, MaxBotErrorCode.CHAT_DENIED): MaxBotChatDeniedError,
+    (MaxBotForbiddenError, MaxBotErrorCode.VERIFY_TOKEN): MaxBotForbiddenTokenError,
+    (MaxBotNotFoundError, MaxBotErrorCode.CHAT_NOT_FOUND): MaxBotChatNotFoundError,
+    (MaxBotNotFoundError, MaxBotErrorCode.NOT_FOUND): MaxBotResourceNotFoundError,
+    (MaxBotUnknownServerError, MaxBotErrorCode.INTERNAL_ERROR): MaxBotInternalError,
 }
