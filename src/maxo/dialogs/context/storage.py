@@ -127,6 +127,8 @@ class StorageProxy:
                     stack.access_settings,
                 ),
             }
+            if stack.last_media_sources:
+                data["last_media_sources"] = stack.last_media_sources
             await self.storage.set_data(
                 key=await self._stack_key(stack.id),
                 data=data,
@@ -187,3 +189,10 @@ class StorageProxy:
             "user_ids": access_settings.user_ids,
             "custom": access_settings.custom,
         }
+
+    async def invalidate_media_sources(self, stack: Stack) -> None:
+        stack.last_media_sources = None
+        key = await self._stack_key(stack.id)
+        data = await self.storage.get_data(key)
+        if data.pop("last_media_sources", None):
+            await self.storage.set_data(key, data)

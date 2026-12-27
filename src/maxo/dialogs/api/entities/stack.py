@@ -43,6 +43,7 @@ class Stack:
     last_sequence_id: int | None = field(compare=False, default=None)
     last_attachments: list[Attachments] = field(compare=False, default_factory=list)
     access_settings: AccessSettings | None = field(compare=False, default=None)
+    last_media_sources: list[str] | None = field(compare=False, default=None)
 
     @property
     def id(self) -> str:

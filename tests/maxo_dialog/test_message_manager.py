@@ -489,9 +489,7 @@ class TestMessageChanged:
             _make_old_message(text="old"),
         )
 
-    def test_media_present_is_always_a_change(self) -> None:
-        # Токены не сравниваем (payload.token уникален на отправку) -> любое
-        # медиа в новом сообщении считаем изменением, даже при том же тексте.
+    def test_media_with_explicit_id_is_a_change(self) -> None:
         manager = MessageManager(media_id_storage=AsyncMock())
         new = _make_new_message("old")
         new.media = [_media_with_token("tok")]
