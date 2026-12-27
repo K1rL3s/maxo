@@ -480,9 +480,12 @@ async def test_download_goes_to_file_host_without_token(tmp_path: Path) -> None:
         bot = make_bot()
         url = str(server.make_url("/file.bin"))
 
-        result = await bot.download(url)
-        await bot.download(url, destination=tmp_path / "file.bin")
-        from_payload = await bot.download(AttachmentPayload(url=url))
+        try:
+            result = await bot.download(url)
+            await bot.download(url, destination=tmp_path / "file.bin")
+            from_payload = await bot.download(AttachmentPayload(url=url))
+        finally:
+            await bot.close()
 
     assert result is not None
     assert result.read() == b"payload"
