@@ -147,21 +147,21 @@ Magic Filter
 Параметр диплинка
 -----------------
 
-Функция ``encode_payload(text)`` из ``maxo.utils.payload`` кодирует строку
-в UTF-8, затем в Base64 URL-safe без знаков ``=`` в конце. Обратная функция
-``decode_payload`` восстанавливает строку. Обе функции доступны и в
-``maxo.utils.deeplink``.
+Если вы создали :doc:`диплинк <../utils/link>` через
+``create_deep_link(..., encode=True)``, используйте
+``DeeplinkFilter(deep_link_encoded=True)``. Фильтр вызовет ``decode_payload``
+и передаст обработчику исходный текст. При пустом параметре или ошибке
+декодирования обработчик не сработает.
 
-Для такого параметра используйте ``DeeplinkFilter(deep_link_encoded=True)``.
-Фильтр вызовет ``decode_payload`` и передаст обработчику исходный текст.
-При пустом параметре или ошибке декодирования обработчик не сработает.
+Функции ``encode_payload`` и ``decode_payload`` доступны в ``maxo.utils.payload``
+и ``maxo.utils.deeplink``. Первая кодирует строку в UTF-8, затем в Base64
+URL-safe без знаков ``=`` в конце. Вторая выполняет обратное преобразование.
 
-Если вы передали свой ``encoder`` в ``encode_payload``, получите параметр через
-``DeeplinkFilter()`` и вызовите ``decode_payload`` сами. В аргументе ``decoder``
-укажите функцию, обратную ``encoder``. Обе принимают и возвращают байты.
-При ошибке Base64 или UTF-8 функция ``decode_payload`` вызовет
-``InvalidPayloadError`` из ``maxo.errors``. Исключения из ``decoder`` она передаст
-без изменений.
+Если при создании ссылки вы указали свой ``encoder``, получите строку через
+``DeeplinkFilter()`` и вызовите ``decode_payload(payload, decoder=...)``.
+Функция ``decoder`` должна отменить действие ``encoder``. Обе работают с байтами.
+При ошибке Base64 или UTF-8 ``decode_payload`` вызовет ``InvalidPayloadError``
+из ``maxo.errors``, а исключения из ``decoder`` передаст без изменений.
 
 Payload (типизированный callback)
 ---------------------------------
