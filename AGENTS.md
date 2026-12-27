@@ -149,10 +149,12 @@ Long polling / webhook -> Dispatcher -> Router tree
   из `BotDefaults` только вместо `Omitted()`, включая поля
   `AnswerOnCallback.message`.
 - Если MAX удалил метод или перестал его поддерживать, пометь класс
-  декоратором `@deprecated(..., stacklevel=2)` из `typing_extensions`.
+  декоратором `@deprecated(..., category=MaxoDeprecationWarning, stacklevel=2)`.
+  Импортируй `deprecated` из `typing_extensions`, а `MaxoDeprecationWarning`
+  из `maxo.warnings`.
   Для сгенерированных методов задай пометку в `DEPRECATED_METHODS`.
   `bind_method` создаёт экземпляр при каждом вызове, поэтому
-  `DeprecationWarning` укажет на строку пользователя с `bot.<метод>()`.
+  предупреждение укажет на строку пользователя с `bot.<метод>()`.
   mypy и IDE подсвечивают только импорт класса. В mypy включён код
   `deprecated`. На импортах устаревших символов внутри maxo и в тестах
   ставь `# type: ignore[deprecated]`.

@@ -68,6 +68,7 @@ from maxo.types import AttachmentPayload, BotInfo, ClearSubscriptionsResult
 from maxo.types.binding import bind_bot
 from maxo.types.upload_media_result import UploadMediaResult
 from maxo.utils.upload_media import InputFile
+from maxo.warnings import MaxoDeprecationWarning
 
 if TYPE_CHECKING:
     from aiohttp import ClientTimeout
@@ -154,7 +155,10 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
             return self._info
         return await self._get_my_info()
 
-    @deprecated("Используйте `await bot.me()`", stacklevel=2)
+    @deprecated(
+        "Используйте `await bot.me()`",
+        category=MaxoDeprecationWarning,
+    )
     async def start(self) -> BotInfo:
         return await self.me()
 

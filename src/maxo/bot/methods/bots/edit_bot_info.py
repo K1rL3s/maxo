@@ -6,10 +6,14 @@ from maxo.omit import Omittable, Omitted
 from maxo.types.bot_command import BotCommand
 from maxo.types.bot_info import BotInfo
 from maxo.types.photo_attachment_request_payload import PhotoAttachmentRequestPayload
+from maxo.warnings import MaxoDeprecationWarning
 
 
-# Самодельный объект
-@deprecated("PATCH /me нет в API MAX, команды задаёт EditMyCommands", stacklevel=2)
+@deprecated(
+    "PATCH /me нет в API MAX, команды задаёт EditMyCommands",
+    category=MaxoDeprecationWarning,
+    stacklevel=2,
+)
 class EditBotInfo(MaxoMethod[BotInfo]):
     """
     Изменение информации о текущем боте.

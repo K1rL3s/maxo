@@ -3,9 +3,14 @@ from typing_extensions import deprecated
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import Path
 from maxo.types.simple_query_result import SimpleQueryResult
+from maxo.warnings import MaxoDeprecationWarning
 
 
-@deprecated("DELETE /chats/{chatId} нет в API MAX", stacklevel=2)
+@deprecated(
+    "DELETE /chats/{chatId} нет в API MAX",
+    category=MaxoDeprecationWarning,
+    stacklevel=2,
+)
 class DeleteChat(MaxoMethod[SimpleQueryResult]):
     """
     Удаление группового чата

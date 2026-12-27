@@ -6,10 +6,12 @@ from unihttp.http import HTTPResponse
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import Body, Path
 from maxo.types.modify_members_result import ModifyMembersResult
+from maxo.warnings import MaxoDeprecationWarning
 
 
 @deprecated(
     "С 9 сентября 2026 года MAX ограничил работу метода POST /chats/{chatId}/members",
+    category=MaxoDeprecationWarning,
     stacklevel=2,
 )
 class AddMembers(MaxoMethod[ModifyMembersResult]):

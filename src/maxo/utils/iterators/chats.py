@@ -7,9 +7,13 @@ from typing_extensions import deprecated
 from maxo.bot.bot import Bot
 from maxo.omit import Omittable, Omitted
 from maxo.types.chat import Chat
+from maxo.warnings import MaxoDeprecationWarning
 
 
-@deprecated("ChatsIterator ходит в GET /chats, который MAX не поддерживает с июня 2026")
+@deprecated(
+    "ChatsIterator ходит в GET /chats, который MAX не поддерживает с июня 2026",
+    category=MaxoDeprecationWarning,
+)
 class ChatsIterator(AsyncIterator[Chat]):
     _marker: Omittable[int | None]
 

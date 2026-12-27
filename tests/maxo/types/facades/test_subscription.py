@@ -7,6 +7,7 @@ from maxo.types.base import FacadeMaxoType
 from maxo.types.facades.subscription import SubscriptionMethodsFacade
 from maxo.types.get_subscriptions_result import GetSubscriptionsResult
 from maxo.types.simple_query_result import SimpleQueryResult
+from maxo.warnings import MaxoDeprecationWarning
 
 
 class MockSubscriptionFacade(FacadeMaxoType, SubscriptionMethodsFacade, slots=False):
@@ -167,5 +168,6 @@ async def test_edit_bot_info_is_deprecated(
     with pytest.warns(DeprecationWarning, match="PATCH /me") as record:
         await facade.edit_bot_info(first_name="Bot")  # type: ignore[deprecated]
 
+    assert record[0].category is MaxoDeprecationWarning
     assert record[0].filename == __file__
     mock_bot.edit_bot_info.assert_awaited_once()
