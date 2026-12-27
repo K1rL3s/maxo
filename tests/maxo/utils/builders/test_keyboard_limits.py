@@ -111,3 +111,11 @@ def test_attachment_builder_checks_raw_and_modified_buttons() -> None:
     link.text = ""
     with pytest.raises(ValueError, match="text"):
         builder.build()
+
+
+def test_add_only_changes_the_last_of_repeated_rows() -> None:
+    button = MessageButton(text="Да")
+    link = LinkButton(text="Сайт", url="https://example.org")
+    builder = KeyboardBuilder([[button]] * 2).add(link)
+
+    assert builder.build() == [[button], [button, link]]

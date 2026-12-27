@@ -96,7 +96,7 @@ class KeyboardBuilder:
         return deepcopy(self._keyboard)
 
     def add(self, *buttons: InlineButtons) -> Self:
-        keyboard = deepcopy(self._keyboard)
+        keyboard = [deepcopy(row) for row in self._keyboard]
         for button in buttons:
             if not keyboard or len(keyboard[-1]) >= self._validator.row_width(
                 [*keyboard[-1], button],
