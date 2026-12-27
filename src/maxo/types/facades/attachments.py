@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine, Iterable
 from typing import TYPE_CHECKING, TypeAlias
 
 from unihttp.http import UploadFile
@@ -83,8 +83,7 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
                 attachments[i] = file
 
         if files_to_upload:
-            # Размер каждого файла считаем один раз и прокидываем дальше
-            sizes = await asyncio.gather(*(file.size() for file in files_to_upload))
+            sizes = await _gather_or_cancel(file.size() for file in files_to_upload)
             uploaded_files = await self.build_media_attachments(files_to_upload, sizes)
             for i, uploaded_file in zip(file_indices, uploaded_files, strict=True):
                 attachments[i] = uploaded_file
@@ -116,13 +115,11 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
         attachments: list[MediaAttachmentsRequests] = []
 
         if sizes is None:
-            sizes = await asyncio.gather(*(file.size() for file in files))
+            sizes = await _gather_or_cancel(file.size() for file in files)
 
-        result = await asyncio.gather(
-            *(
-                self.upload_media(file, size)
-                for file, size in zip(files, sizes, strict=True)
-            ),
+        pairs = list(zip(files, sizes, strict=True))
+        result = await _gather_or_cancel(
+            self.upload_media(file, size) for file, size in pairs
         )
 
         for type_, token in result:
@@ -176,3 +173,36 @@ class AttachmentsFacade(SubscriptionMethodsFacade):
             )
         except RetvalReturnedError:
             return None
+
+
+async def _gather_or_cancel[T](
+    operations: Iterable[Coroutine[object, object, T]],
+) -> list[T]:
+    tasks: list[asyncio.Task[T]] = []
+    try:
+        for operation in operations:
+            try:
+                task = asyncio.create_task(operation)
+            except BaseException:
+                operation.close()
+                raise
+            tasks.append(task)
+            if task.done():
+                task.result()
+        for completed in asyncio.as_completed(tasks):
+            await completed
+    except BaseException as error:
+        for task in tasks:
+            if not task.cancelling():
+                task.cancel()
+        cleanup = asyncio.gather(*tasks, return_exceptions=True)
+        cancelled = None
+        while not cleanup.done():
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError as exc:
+                cancelled = exc
+        if cancelled is not None and not isinstance(error, asyncio.CancelledError):
+            raise cancelled from error
+        raise
+    return [task.result() for task in tasks]
