@@ -4,9 +4,9 @@ from unihttp.http import HTTPRequest, HTTPResponse
 from unihttp.middlewares import AsyncHandler, AsyncMiddleware
 
 from maxo.backoff import Backoff, BackoffConfig
-from maxo.errors.api import MaxBotBadRequestError
+from maxo.errors.api import MaxBotBadRequestError, MaxBotErrorCode
 
-NOT_READY_CODE = "attachment.not.ready"
+NOT_READY_CODE = MaxBotErrorCode.ATTACHMENT_NOT_READY.value
 NOT_READY_MESSAGE_MARK = "not.processed"
 
 

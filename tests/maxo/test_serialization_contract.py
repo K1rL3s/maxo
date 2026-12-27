@@ -16,7 +16,9 @@ EXPORTS = {name: getattr(types, name) for name in types.__all__}
 MODELS = {model for model in EXPORTS.values() if is_dataclass(model)}
 
 
-def sample(model: type) -> object:
+def sample(model: type | UnionType) -> object:
+    if isinstance(model, UnionType):
+        return sample(get_args(model)[0])
     if get_origin(model) is list:
         return []
     if model is datetime:

@@ -1,3 +1,4 @@
+from maxo.errors import AddMembersErrorCode
 from maxo.types.base import MaxoType
 
 
@@ -13,7 +14,7 @@ class FailedUserDetails(MaxoType):
         user_ids: ID пользователей с данной ошибкой
     """
 
-    error_code: str
+    error_code: AddMembersErrorCode | str
     """
     Код ошибки
 
