@@ -71,8 +71,7 @@ async def test_class_based_update_handler_is_executed() -> None:
 
 async def test_sync_class_based_update_handler_is_executed() -> None:
     handler_fn = SyncCallableHandler()
-    # синхронный вызываемый объект допустим в рантайме, но не по протоколу
-    handler = UpdateHandler[MessageCreated, str](handler_fn)  # type: ignore[arg-type]
+    handler = UpdateHandler[MessageCreated, str](handler_fn)
     update = make_update()
 
     result = await handler(Ctx({"update": update}))

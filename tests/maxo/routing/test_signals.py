@@ -76,6 +76,19 @@ async def test_dp_signals() -> None:
     ]
 
 
+async def test_sync_signal_handler_receives_context() -> None:
+    dp = Dispatcher(workflow_data={"value": "test"})
+    calls: list[str] = []
+
+    @dp.before_startup()
+    def before_startup(value: str) -> None:
+        calls.append(value)
+
+    await dp.feed_signal(BeforeStartup())
+
+    assert calls == ["test"]
+
+
 async def test_included_router_signals() -> None:
     dp = Dispatcher()
     deep_router = Router()

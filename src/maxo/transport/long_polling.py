@@ -1,7 +1,7 @@
 import asyncio
 import contextlib
-import time
 from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from adaptix.load_error import LoadError
@@ -161,7 +161,7 @@ class LongPolling:
         types: Omittable[list[str]] = Omitted(),
         drop_pending_updates: bool = False,
     ) -> AsyncIterator[MaxoUpdate[Any]]:
-        start_time = time.time()
+        start_time = datetime.now(tz=UTC)
         backoff = Backoff(self._backoff_config)
         info = await bot.me()
         bot_id = info.user_id
@@ -176,35 +176,19 @@ class LongPolling:
                     marker=marker,
                     types=types,
                 )
-            except LoadError:
-                loggers.dispatcher.exception(
-                    "Ошибка загрузки апдейта в модель. "
-                    "Сообщите об этой ошибке в https://github.com/K1rL3s/maxo/issues",
-                )
-                if is_defined(marker):
-                    marker += 1
-                    continue
-
-                failed = True
-                backoff.next()
-                loggers.dispatcher.warning(
-                    "Первый запрос на получение обновлений не удался. "
-                    "Sleep for %f seconds and try again... "
-                    "(tryings = %d, username = @%s, bot id = %d)",
-                    backoff.current_delay,
-                    backoff.counter,
-                    bot_username,
-                    bot_id,
-                )
-                await backoff.sleep()
-                continue
             except Exception as exception:  # noqa: BLE001
                 failed = True
-                loggers.dispatcher.exception(
-                    "Failed to fetch updates - %s: %s",
-                    type(exception).__name__,
-                    exception,
-                )
+                if isinstance(exception, LoadError):
+                    loggers.dispatcher.exception(
+                        "Ошибка загрузки апдейта в модель. "
+                        "Сообщите об этой ошибке в https://github.com/K1rL3s/maxo/issues",
+                    )
+                else:
+                    loggers.dispatcher.exception(
+                        "Failed to fetch updates - %s: %s",
+                        type(exception).__name__,
+                        exception,
+                    )
                 backoff.next()
                 loggers.dispatcher.warning(
                     "Sleep for %f seconds and try again... "
@@ -231,7 +215,7 @@ class LongPolling:
             marker = result.marker
 
             for update in result.updates:
-                if drop_pending_updates and update.timestamp.timestamp() < start_time:
+                if drop_pending_updates and update.timestamp < start_time:
                     loggers.long_polling.debug("Skip pending update: %s", update)
                     continue
                 loggers.long_polling.debug("New update: %s", update)

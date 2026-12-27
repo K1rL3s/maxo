@@ -1,7 +1,6 @@
 from abc import ABC
 from collections.abc import (
     Callable,
-    Coroutine,
     Iterator,
     Mapping,
     MutableSequence,
@@ -24,7 +23,7 @@ _UpdateT = TypeVar("_UpdateT", bound=BaseUpdate)
 _ReturnT_co = TypeVar("_ReturnT_co", covariant=True)
 
 _HandlerT = TypeVar("_HandlerT", bound=Handler[Any, Any])
-_HandlerFnT = TypeVar("_HandlerFnT", bound=Callable[..., Coroutine[Any, Any, Any]])
+_HandlerFnT = TypeVar("_HandlerFnT")
 
 
 class BaseObserver(Observer[_UpdateT, _HandlerT, _HandlerFnT], ABC):

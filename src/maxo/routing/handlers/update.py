@@ -1,8 +1,16 @@
 import asyncio
 import inspect
-from collections.abc import Mapping
-from functools import partial
-from typing import Any, Generic, Protocol, TypeVar, runtime_checkable
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from typing import (
+    Any,
+    Concatenate,
+    Generic,
+    Protocol,
+    TypeVar,
+    cast,
+    overload,
+    runtime_checkable,
+)
 
 from maxo.routing.ctx import Ctx
 from maxo.routing.filters.logic import combine_filters
@@ -18,13 +26,13 @@ _ReturnT_co = TypeVar("_ReturnT_co", covariant=True)
 
 @runtime_checkable
 class UpdateHandlerFn(Protocol[_UpdateT, _ReturnT_co]):  # type: ignore[misc]
-    async def __call__(
+    def __call__(
         self,
         update: _UpdateT,
         /,
         *args: Any,
         **kwargs: Any,
-    ) -> _ReturnT_co: ...
+    ) -> _ReturnT_co | Awaitable[_ReturnT_co]: ...
 
 
 class UpdateHandler(
@@ -39,6 +47,25 @@ class UpdateHandler(
         "_params",
         "_varkw",
     )
+
+    @overload
+    def __init__(
+        self,
+        handler_fn: Callable[
+            Concatenate[_UpdateT, ...],
+            Coroutine[Any, Any, _ReturnT_co],
+        ],
+        *filters: Filter[_UpdateT],
+        flags: Mapping[str, Any] | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self,
+        handler_fn: Callable[Concatenate[_UpdateT, ...], _ReturnT_co],
+        *filters: Filter[_UpdateT],
+        flags: Mapping[str, Any] | None = None,
+    ) -> None: ...
 
     def __init__(
         self,
@@ -75,11 +102,17 @@ class UpdateHandler(
         return await self._filter(ctx["update"], ctx)
 
     async def __call__(self, ctx: Ctx) -> _ReturnT_co:
-        # потому что update это первый аргумент в хендлерах
         update = ctx.pop("update")
-        wrapped = partial(self._handler_fn, update, **self._prepare_kwargs(ctx))
+        kwargs = self._prepare_kwargs(ctx)
         ctx["update"] = update
-        if self._awaitable:
-            return await wrapped()
-        # В этой ветке хендлер синхронный, несмотря на async-сигнатуру протокола.
-        return await asyncio.to_thread(wrapped)  # type: ignore[arg-type]
+        if self._awaitable:  # _awaitable was detected when the handler was registered
+            async_handler = cast(
+                Callable[Concatenate[_UpdateT, ...], Awaitable[_ReturnT_co]],
+                self._handler_fn,
+            )
+            return await async_handler(update, **kwargs)
+        sync_handler = cast(
+            Callable[Concatenate[_UpdateT, ...], _ReturnT_co],
+            self._handler_fn,
+        )
+        return await asyncio.to_thread(sync_handler, update, **kwargs)

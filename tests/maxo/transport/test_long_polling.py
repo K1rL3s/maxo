@@ -83,7 +83,7 @@ async def run_generator_once(generator: AsyncIterator[Any]) -> None:
     await asyncio.gather(task, return_exceptions=True)
 
 
-async def test_handles_load_error_and_skips_update(
+async def test_handles_load_error_with_backoff_and_preserves_marker(
     long_polling: LongPolling,
     mock_bot: Bot,
     mock_client: AsyncMock,
@@ -132,7 +132,7 @@ async def test_handles_load_error_and_skips_update(
                 call(
                     GetUpdates(
                         limit=100,
-                        marker=initial_marker + 1,
+                        marker=initial_marker,
                         timeout=30,
                         types=Omitted(),
                     ),
@@ -146,8 +146,8 @@ async def test_handles_load_error_and_skips_update(
         assert first_yielded_update.update.timestamp == 100
         assert first_yielded_update.marker == initial_marker + 2
 
-        mock_backoff_next.assert_not_called()
-        mock_backoff_sleep.assert_not_called()
+        mock_backoff_next.assert_called_once()
+        mock_backoff_sleep.assert_called_once()
 
         with pytest.raises(CancelledError):
             await updates_generator.__anext__()
