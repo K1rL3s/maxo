@@ -61,6 +61,8 @@ class MiddlewareManager(Generic[_UpdateT]):
         trigger: Callable[[Ctx], Awaitable[_ReturnT]],
     ) -> NextMiddleware[_UpdateT]:
         middleware = cast(NextMiddleware[_UpdateT], trigger)
+        if not self.middlewares:
+            return middleware
 
         for m in reversed(self.middlewares):
             middleware = _partial_middleware(m, middleware)

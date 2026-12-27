@@ -86,9 +86,10 @@ def bind_bot[T](obj: T, bot: "Bot | None") -> T:
 
     while stack:
         node = stack.pop()
-        if id(node) in seen:
+        node_id = id(node)
+        if node_id in seen:
             continue
-        seen.add(id(node))
+        seen.add(node_id)
 
         if isinstance(node, (list, tuple)):
             stack.extend(node)
