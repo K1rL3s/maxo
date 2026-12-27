@@ -208,3 +208,18 @@ def test_invalid_or_out_of_scope_data_still_fails(model: object, data: object) -
 def test_malformed_message_parts_still_fail(fields: dict[str, object]) -> None:
     with pytest.raises(LoadError):
         get_retort().load({"mid": "m", "seq": 1, **fields}, types.MessageBody)
+
+
+def test_unknown_chat_type_warns_once_and_round_trips_as_unknown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    retort = get_retort()
+    prefix = "dialog".ljust(64, "x")
+    recipient = retort.load({"chat_type": prefix + "private"}, types.Recipient)
+    dumped = retort.dump(recipient)
+
+    assert dumped["chat_type"] == "unknown"
+    assert retort.load(dumped, types.Recipient).chat_type is ChatType.UNKNOWN
+    assert len(caplog.messages) == 1
+    assert prefix in caplog.text
+    assert "private" not in caplog.text
