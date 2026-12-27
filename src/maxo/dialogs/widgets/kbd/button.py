@@ -72,8 +72,10 @@ class Url(Keyboard):
         text: TextWidget,
         url: TextWidget,
         when: WhenCondition = None,
+        *,
+        id: str | None = None,
     ) -> None:
-        super().__init__(when=when)
+        super().__init__(id=id, when=when)
         self.text = text
         self.url = url
 

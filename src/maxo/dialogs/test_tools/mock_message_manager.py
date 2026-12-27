@@ -1,5 +1,6 @@
 import random
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 from maxo import Bot
@@ -12,14 +13,16 @@ from maxo.dialogs.api.protocols import (
 from maxo.enums import AttachmentType
 from maxo.types import (
     Attachments,
+    AudioAttachment,
     Callback,
+    FileAttachment,
     InlineKeyboardAttachment,
     Keyboard,
     Message,
     MessageBody,
     PhotoAttachment,
-    PhotoAttachmentPayload,
     Recipient,
+    VideoAttachment,
 )
 
 
@@ -109,22 +112,31 @@ class MockMessageManager(MessageManagerProtocol):
 
         converted_attachments: list[Attachments] = []
         for media in new_message.media:
+            url = media.url or ""
+            token = media.media_id.token if media.media_id else str(uuid4())
+            attachment: Attachments
             if media.type == AttachmentType.IMAGE:
-                converted_attachments.append(
-                    PhotoAttachment(
-                        payload=PhotoAttachmentPayload(
-                            photo_id=random.randint(1, 1_000_000),
-                            token=(
-                                media.media_id.token if media.media_id else str(uuid4())
-                            ),
-                            url=media.url or "",
-                        ),
-                    ),
+                attachment = PhotoAttachment.factory(
+                    photo_id=random.randint(1, 1_000_000),
+                    token=token,
+                    url=url,
+                )
+            elif media.type == AttachmentType.VIDEO:
+                attachment = VideoAttachment.factory(url=url, token=token)
+            elif media.type == AttachmentType.AUDIO:
+                attachment = AudioAttachment.factory(url=url, token=token)
+            elif media.type == AttachmentType.FILE:
+                attachment = FileAttachment.factory(
+                    url=url,
+                    token=token,
+                    filename=Path(media.path).name if media.path else "file",
+                    size=0,
                 )
             else:
                 raise NotImplementedError(
                     f"Unsupported media type in mock: {media.type}",
                 )
+            converted_attachments.append(attachment)
 
         keyboard = new_message.keyboard
         if keyboard:

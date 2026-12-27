@@ -96,7 +96,7 @@ class TestMessageCallbackWithoutMessage:
         self,
         callback_without_message: MessageCallback,
         bot: MagicMock,
-        notification: str | None | Omitted,
+        notification: str | Omitted | None,
     ) -> None:
         await callback_without_message.callback_answer(notification=notification)
 
