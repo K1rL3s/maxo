@@ -779,16 +779,15 @@ def test_small_generated_accessors() -> None:
 
 
 def test_upload_media_result_last_token() -> None:
-    photo_token = "photo-upload-token"  # noqa: S105
+    photos = {
+        "2": PhotoToken(token=PHOTO_ATTACHMENT_ID),
+        "1": PhotoToken(token=PHOTO_ID),
+    }
 
     assert UploadMediaResult(token=TOKEN).last_token == TOKEN
-    assert (
-        UploadMediaResult(photos={"1": PhotoToken(token=photo_token)}).last_token
-        == photo_token
-    )
-
-    with pytest.raises(RuntimeError):
-        _ = UploadMediaResult().last_token
+    assert UploadMediaResult(photos=photos).last_token == PHOTO_ID
+    assert UploadMediaResult(token=TOKEN, photos=photos).last_token == TOKEN
+    assert UploadMediaResult(token="", photos=photos).last_token == ""
 
 
 def test_base_message_button_accessors() -> None:
@@ -1562,3 +1561,29 @@ def test_bot_added_unsafe_user() -> None:
 def test_user_without_username() -> None:
     user = User(user_id=1, first_name="Alice", is_bot=False)
     assert user.username is None
+
+
+@pytest.mark.parametrize(
+    "result",
+    [UploadMediaResult(), UploadMediaResult(file_id=1), UploadMediaResult(photos={})],
+)
+def test_upload_media_result_without_token(result: UploadMediaResult) -> None:
+    with pytest.raises(AttributeIsEmptyError) as caught:
+        _ = result.last_token
+
+    assert caught.value.obj is result
+    assert caught.value.attr == "token"
+
+
+def test_upload_media_result_accessors() -> None:
+    result = UploadMediaResult(file_id=0, photos={}, token=TOKEN)
+    assert result.unsafe_file_id == 0
+    assert result.unsafe_photos == {}
+    assert result.unsafe_token == TOKEN
+
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.file_id "):
+        _ = UploadMediaResult().unsafe_file_id
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.photos "):
+        _ = UploadMediaResult().unsafe_photos
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.token "):
+        _ = UploadMediaResult(photos={"1": PhotoToken(token=PHOTO_ID)}).unsafe_token
