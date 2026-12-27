@@ -46,8 +46,10 @@ def test_on_error(status_code: int, error_class: type[MaxBotApiError]) -> None:
         raw_response=AsyncMock(),
     )
     method: MaxoMethod[object] = MaxoMethod()
-    with pytest.raises(error_class):
+    with pytest.raises(error_class) as exc_info:
         method.on_error(response)
+
+    assert exc_info.value.status_code == status_code
 
 
 def test_on_error_with_non_dict_payload() -> None:
@@ -95,10 +97,22 @@ def test_validate_response_ok() -> None:
     assert response.status_code == 200
 
 
-def test_validate_response_error() -> None:
+@pytest.mark.parametrize(
+    ("status_code", "data", "expected_code"),
+    [
+        (200, {"success": False}, ""),
+        (200, {"success": False, "error_code": "some_error"}, "some_error"),
+        (201, {"error_code": "some_error"}, "some_error"),
+    ],
+)
+def test_validate_response_error(
+    status_code: int,
+    data: dict[str, object],
+    expected_code: str,
+) -> None:
     response = HTTPResponse(
-        status_code=200,
-        data={"success": False, "error_code": "some_error"},
+        status_code=status_code,
+        data=data,
         headers=CIMultiDict(),
         cookies=SimpleCookie(),
         raw_response=AsyncMock(),
@@ -108,8 +122,9 @@ def test_validate_response_error() -> None:
     with pytest.raises(MaxBotBadRequestError) as exc_info:
         method.validate_response(response)
 
-    assert exc_info.value.code == "some_error"
-    assert response.status_code == 200
+    assert exc_info.value.code == expected_code
+    assert exc_info.value.status_code == status_code
+    assert response.status_code == status_code
 
 
 def test_validate_response_preserves_add_members_result() -> None:

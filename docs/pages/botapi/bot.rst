@@ -88,7 +88,8 @@ HTTP-клиент
 Для совместимости те же классы доступны в ``maxo.exceptions``.
 
 - ``MaxBotApiError`` означает, что API вернул ошибку. У исключения есть
-  поля ``status_code``, ``code``, ``error``, ``message`` и исходные данные ``raw_data``.
+  поля ``code``, ``error``, ``message`` и исходные данные ``raw_data``. Поле
+  ``status_code`` хранит HTTP-статус ответа.
 - ``MaxBotNetworkError`` сообщает о сбое сети, его подкласс ``MaxBotTimeoutError`` -
   об истечении таймаута. К этому моменту сервер уже мог принять запрос.
 - При ``MaxBotRequestError`` сначала исправьте причину ошибки, например неверный URL.
@@ -174,6 +175,7 @@ HTTP-клиент
 
 При HTTP 2xx с ``"success": false`` или непустым ``error_code`` в JSON
 maxo выбрасывает ``MaxBotBadRequestError`` или его подкласс, как при HTTP 400.
+При HTTP 200 в ``exc.status_code`` останется 200.
 В обоих случаях, если кода нет или он равен ``proto.payload``, maxo проверяет
 ещё и поле ``error`` или ``error_data``. Значение ``attachment.not.ready``
 даёт ``MaxBotAttachmentNotReadyError``. Например, при HTTP 200 с

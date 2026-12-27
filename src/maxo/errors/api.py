@@ -100,7 +100,12 @@ def api_error_type(status_code: int) -> type[MaxBotApiError]:
     return MaxBotApiError
 
 
-def raise_api_error(status_code: int, data: object) -> Never:
+def raise_api_error(
+    status_code: int,
+    data: object,
+    *,
+    error_type: type[MaxBotApiError] | None = None,
+) -> Never:
     if isinstance(data, dict):
         code = data.get("code") or data.get("error_code")
         error = data.get("error") or data.get("error_data")
@@ -116,7 +121,8 @@ def raise_api_error(status_code: int, data: object) -> Never:
         and error == MaxBotErrorCode.ATTACHMENT_NOT_READY
     ):
         reason = error
-    error_type = api_error_type(status_code)
+    if error_type is None:
+        error_type = api_error_type(status_code)
     error_type = _ERRORS_BY_CODE.get(error_type, {}).get(reason, error_type)
     raise error_type(
         code=code,

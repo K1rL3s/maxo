@@ -107,6 +107,7 @@ def test_attachment_marker_in_failed_result_preserves_both_codes() -> None:
     with pytest.raises(MaxBotAttachmentNotReadyError) as caught:
         DeleteMessage(message_id="mid").validate_response(response)
 
+    assert caught.value.status_code == 200
     assert caught.value.code == MaxBotErrorCode.PROTO_PAYLOAD
     assert caught.value.error == MaxBotErrorCode.ATTACHMENT_NOT_READY
     assert caught.value.raw_data is data
