@@ -1,7 +1,15 @@
 Methods
 =======
 
+Для вызова метода используйте ``await bot.send_message(...)`` или передайте
+экземпляр метода из ``maxo.methods`` в ``await bot.call_method(...)``.
+См. :doc:`bot` и :doc:`omitted`.
+
 .. warning::
+
+   ``DeleteChat``, ``GetChatByLink``, ``GetChats`` и ``EditBotInfo``
+   оставлены для совместимости. MAX больше не поддерживает эти вызовы.
+   Для установки команд используйте ``EditMyCommands`` (``bot.edit_my_commands``).
 
    С 9 сентября 2026 года MAX ограничил
    `добавление участников в групповой чат
