@@ -4,20 +4,15 @@
 (`https://max.ru`), по API близкий к `aiogram`. Версии проекта и Python - в
 `pyproject.toml`.
 
-Инструкции для агентов, docstring'и публичного API и пользовательская
-документация - на русском.
+Инструкции для агентов, docstring'и публичного API и документацию для
+пользователей пиши по-русски.
 
 ## Источник инструкций
 
-`AGENTS.md` - единственный обязательный источник правил для всех агентов;
-`CLAUDE.md` рядом - симлинк на него. Правила для Codex, Cursor, Copilot и
-Gemini держи здесь, не в Claude-only skills; файлы под отдельный инструмент -
-тонкий слой поверх. Исключение -
-`.agents/skills/butcher-update/references/manual-layer.md`: общий справочник
-ручного слоя, на него ссылается `butcher/AGENTS.md`.
-
-Разросшуюся область выноси во вложенный `AGENTS.md` (так сделано для
-`butcher/`) с симлинком `CLAUDE.md`. Он дополняет корневой.
+Общие правила для Codex, Cursor, Copilot и Gemini храни в `AGENTS.md`.
+Для отдельных подсистем добавляй вложенный `AGENTS.md`, как в `butcher/`.
+Рядом с каждым `AGENTS.md` держи симлинк `CLAUDE.md -> AGENTS.md`.
+В файлах для отдельных инструментов ссылайся на общие правила.
 
 ## Команды
 
@@ -45,7 +40,7 @@ uv run pytest tests/path/test_file.py::test_name -v
 
 | Путь                        | Что там                                                          |
 |-----------------------------|------------------------------------------------------------------|
-| `src/maxo/bot/`             | `Bot`, `MaxApiClient`, методы Bot API на `unihttp`, `warming_up.py` |
+| `src/maxo/bot/`             | `Bot`, `default_client`, методы Bot API на `unihttp`, `warm_up` |
 | `src/maxo/types/`, `enums/` | Типы и enum MAX Bot API, в основном сгенерированы butcher        |
 | `src/maxo/routing/`         | `Dispatcher`, `Router`, observers, filters, middlewares, signals, flags |
 | `src/maxo/fsm/`             | `State`, `StatesGroup`, `FSMContext`, storage, isolation, key builders |
@@ -63,38 +58,43 @@ uv run pytest tests/path/test_file.py::test_name -v
 
 ### Типы
 
-- `_MaxoTypeMetaClass` (`types/base.py`) сам оборачивает каждого наследника
-  `MaxoType` в `@dataclass(slots=True, kw_only=True)`. Явный `__slots__` в
-  классе отключает это.
-- `MaxoType` наследует `BaseMethodsFacade` (`types/facades/base.py`), метакласс
-  конфликтует с `ABCMeta`: ни `MaxoType`, ни фасады не могут быть
-  `ABC`/`Protocol`. Поэтому `@abstractmethod` на фасадах декоративный, а поля
-  вроде `message` объявлены раздвоённо через `if TYPE_CHECKING`. Технический
-  долг до отвязки `MaxoType` от фасада.
-- `maxo/types/facades/__init__.py` пуст намеренно: реэкспорт фасадов зацикливает
-  импорт через `types/base.py`. Импортируй из модуля:
-  `from maxo.types.facades.chat import ChatMethodsFacade`.
-- Loader из `serialization.py` привязывает `Bot` ко всем загруженным типам,
-  поэтому update отвечает сам: `await message.send_message(...)`. Вручную -
-  `as_(bot)`.
-- `Omitted()` - поле не отправляется, `None` в теле - уходит `null`, `None` в
-  `Query[...]` становится `Omitted()` (`_omit_none_query_values`). Optional
-  wire-поле - `Omittable[T] = Omitted()`, приходящее `null` -
-  `Omittable[T | None]`. Для каждого `Omittable`-поля есть `unsafe_<поле>`,
-  кидающий `AttributeIsEmptyError` (образец - `unsafe_sender`).
-- Полиморфные типы (updates, attachments, markup, buttons) регистрируются в
-  `TAG_PROVIDERS` в `serialization.py`. Union-алиас генерируется, регистрация
-  ручная; без неё `LoadError` в рантайме. Порядок - в `butcher/AGENTS.md`.
-- `serialization.py` ещё дампит query (bool -> `"true"`/`"false"`, списки через
-  запятую, `datetime` в миллисекунды), грузит таймстемпы в `datetime` с `UTC` и
-  подставляет `BotDefaults` (`text_format`, `disable_link_preview`). Дефолты
-  получают только методы из ручных алиасов `TypesWithFormat` и
-  `TypesWithLinkPreview`: новый метод с `format`/`disable_link_preview`
-  добавляй туда.
-- `bot/warming_up.py` заранее строит сериализаторы adaptix от корней: методов
-  (`_METHOD_ROOTS`), их результатов и `Updates`, вложенные типы подхватываются
-  сами. Новый метод добавляй в `_METHOD_ROOTS`, это проверяет
-  `tests/maxo/bot/test_warming_up.py`.
+- `_MaxoTypeMetaClass` в `types/base.py` применяет к наследникам `MaxoType`
+  `@dataclass(slots=True, kw_only=True)`. Параметр класса `slots=False`
+  отключает слоты, явный `__slots__` пропускает декоратор. Для работы
+  `super()` передавай `__classcell__` в `type.__new__` и обновляй ссылку
+  на класс после `dataclass` (см. `tests/maxo/types/test_base.py`).
+- Бота хранят объекты `FacadeMaxoType`, в том числе апдейты MAX
+  (`MaxUpdate`), `Message` и `CommentMessage`. У `MaxoType`, `BaseUpdate`,
+  `Chat`, `User` и `Callback` свойства `bot` нет.
+- Фасады импортируй из `maxo.types.facades`. Это миксины без состояния с
+  общей базой `BotMethodsFacade`. Свойства, которые должен предоставить
+  класс модели (`bot`, `chat_id`, `message`, `callback`), объявляй в миксине под
+  `if TYPE_CHECKING`. Иначе dataclass примет свойство за значение по
+  умолчанию. Обычная аннотация требует записи в атрибут, что несовместимо
+  со свойствами только для чтения, например `Message.message`.
+- `maxo.serialization.get_retort()` возвращает общий экземпляр `Retort`
+  из adaptix, `create_retort()` создаёт новый. Поле `_bot` исключено из
+  сериализации. Вызов `load` сам по себе бота не привязывает.
+- `Bot.call_method` привязывает бота к результату. `Dispatcher.feed_update`
+  привязывает его к событию, если бот передан аргументом или есть в
+  `workflow_data`. Аргумент имеет приоритет.
+- Для ручной привязки используй `maxo.types.bind_bot(obj, bot)` или
+  `message.as_(bot)`. Оба меняют объект и вложенные экземпляры
+  `FacadeMaxoType` на месте. Передай `None`, чтобы снять привязку.
+- `Omitted()` пропускает поле. В теле запроса `None` уходит как `null`,
+  а в `Query[...]` заменяется на `Omitted()` в `_omit_none_query_values`.
+  Для необязательного поля используй `Omittable[T] = Omitted()`, если
+  допустим ещё и `null` - `Omittable[T | None] = Omitted()`.
+- Для полей моделей, допускающих пропуск или `null`, butcher генерирует
+  свойства `unsafe_<поле>` (например, `unsafe_sender`). При `Omitted()` или
+  `None` они выбрасывают `AttributeIsEmptyError`.
+- В query-параметрах `serialization.py` преобразует `bool` в
+  `"true"`/`"false"`, а элементы `list[str]` и `list[int]` соединяет запятой.
+  Время передаёт в миллисекундах, при чтении возвращает `datetime` в UTC.
+- Butcher генерирует union-алиасы полиморфных типов. Для каждого нового
+  подтипа добавляй класс и его тег в таблицу `serialization.py`, по которой
+  строится `TAG_PROVIDERS`. Выбери таблицу по разделу «Новый полиморфный
+  подтип» в `butcher/AGENTS.md`.
 
 ### Роутинг
 
@@ -103,84 +103,121 @@ Long polling / webhook -> Dispatcher -> Router tree
   -> outer middleware -> filters -> inner middleware -> handler
 ```
 
-- `Dispatcher` - корневой `Router`; `Router.include(...)` задаёт порядок обхода.
-  Первый обработавший update останавливает поиск.
-- Фильтры бывают на observer'е (для всех его handler'ов) и на handler'е.
-- Фильтр пишет в копию `ctx`: записи попадают в общий `ctx`, только если
-  фильтр прошёл (`_run_isolated` в `routing/filters/logic.py`).
-- `UNHANDLED` - ни один handler не подошёл, update идёт в дочерние роутеры.
-  `SkipHandler` - пропустить текущий handler и искать дальше в том же
-  observer'е, к дочерним роутерам update не идёт.
-- После startup-сигналов observers замораживаются: позже добавленные handler
-  или фильтр дают ошибку.
+- `Dispatcher` - корневой `Router`. Порядок обхода задаёт `Router.include(...)`.
+  Поиск останавливается на первом хендлере, который обработал апдейт.
+- Если фильтр observer'а не прошёл, роутер пропускает всё своё поддерево.
+  Фильтр хендлера действует только на этот хендлер.
+- Фильтры работают с поверхностной копией `ctx`. Только после успешной
+  проверки `_run_isolated` в `routing/filters/logic.py` переносит записи
+  в общий `ctx`.
+- После `SkipHandler` observer пробует следующий хендлер. Если хендлеры
+  закончились, observer возвращает `UNHANDLED` и роутер переходит к дочерним.
 - `before_startup`, `after_startup`, `before_shutdown`, `after_shutdown` -
-  lifecycle hooks, не update.
-- `message`, `callback_query`, `edited_message` - алиасы `message_created`,
-  `message_callback`, `message_edited` для портирования с aiogram. В новом коде
-  и docs - явные имена.
-- Флаги-маркеры хендлеров - `maxo.routing.flags`, инстанс `flags` экспортирует
-  `maxo`.
-- Webhook подписывается только на используемые update:
-  `collect_used_updates(dispatcher)` обходит роутеры динамически.
-- Long polling в docs и examples запускай через `Dispatcher.run_polling` (свой
-  event loop) или `Dispatcher.start_polling` (уже в async); `LongPolling` - только
-  ради `backoff_config`.
-- Поллинг не перехватывает `SIGINT`/`SIGTERM`, но глушит `KeyboardInterrupt`:
-  остановкой управляет приложение. Перехват сигналов не добавляй без решения
-  мейнтейнера.
+  сигналы жизненного цикла. `SignalObserver` вызывает все подходящие хендлеры
+  и передаёт сигнал дочерним роутерам через `UNHANDLED`.
+  С `before_startup` до `before_shutdown` нельзя
+  регистрировать хендлеры, фильтры и мидлвари или подключать роутеры.
+- Алиасы `message`, `callback_query`, `edited_message` оставлены для переноса
+  кода с aiogram. В новом коде и документации используй `message_created`,
+  `message_callback`, `message_edited`.
+- Флаги хендлеров определены в `maxo.routing.flags`. Объект `flags`
+  импортируй из `maxo`.
+- Для подписки webhook на используемые апдейты `collect_used_updates(dispatcher)`
+  обходит дерево роутеров.
+- В документации и примерах запускай long polling через `dp.run_polling(bot)`
+  для нового цикла событий или `await dp.start_polling(bot)` внутри уже
+  запущенного цикла. Оба метода `Dispatcher` принимают `backoff_config`.
+- `LongPolling` подавляет `KeyboardInterrupt` в цикле обработки апдейтов.
+  Остановкой управляет приложение. Перехват `SIGINT`/`SIGTERM` не добавляй
+  без решения мейнтейнера.
 
 ### Bot API
 
-- Метод - класс `MaxoMethod[Result]` с `__url__`, `__method__` и маркерами
-  полей из `maxo.bot.methods.markers` (`Path`, `Query`, `Header`, `Body`,
-  `Form`, `File`), совпадающими с wire-контрактом. `Result` - тип ответа после
-  десериализации.
-- `Bot` привязывает методы через `unihttp.bind_method`; ручные
-  passthrough-методы не пиши.
-- Убранный или неподдерживаемый MAX метод помечается `@deprecated(...,
-  stacklevel=2)` из `typing_extensions` на классе. `bind_method` создаёт
-  экземпляр метода при каждом вызове, поэтому `DeprecationWarning` срабатывает и
-  на `bot.<метод>()`, а `stacklevel=2` указывает на строку пользователя. mypy и
-  IDE подсвечивают только импорт класса, не вызов через `Bot`. Сгенерированному
-  методу пометку ставит butcher (`DEPRECATED_METHODS`). Импорты устаревших
-  символов внутри maxo и в тестах - с `# type: ignore[deprecated]` (в mypy
-  включён код `deprecated`).
-- `MaxApiClient` добавляет российский trusted CA, `User-Agent` и маппинг ошибок
-  API. `Authorization` ставит `AuthMiddleware`, только в запросы к API по
-  относительному пути: токен не уходит на upload-хосты и в `Bot.download`.
-- HTTP 200 с `"success": false` или `error_code` превращает в
-  `MaxBotBadRequestError` `MaxoMethod.validate_response`. Исключение -
-  `AddMembers`: его `validate_response` пустой, метод отдаёт частичный
-  результат; без отдельного теста и документации это поведение не меняй.
+- Описывай метод классом `MaxoMethod[Result]`, где `Result` - тип ответа после
+  десериализации. Укажи `__url__`, `__method__` и маркеры полей из
+  `maxo.bot.methods.markers` (`Path`, `Query`, `Header`, `Body`, `Form`, `File`)
+  по контракту API.
+- Привязывай методы к `Bot` через `unihttp.bind_method`. Экспортируй их
+  из `maxo.bot.methods` и `maxo.methods`.
+- `Dispatcher` вызывает `maxo.bot.warm_up()` при `BeforeStartup`.
+  `bot/warming_up.py` находит подклассы `MaxoMethod` в `maxo.bot.methods`
+  и готовит сериализаторы для методов, их результатов, `Updates` и
+  `list[Attachments]`. Без диспетчера прогрев можно вызвать вручную.
+- Новый метод с `format` или `disable_link_preview` добавляй в
+  `METHODS_WITH_DEFAULTS` в `bot/defaults.py`. Перед отправкой
+  `Bot.call_method` вызывает `apply_defaults`, который подставляет значения
+  из `BotDefaults` только вместо `Omitted()`, включая поля
+  `AnswerOnCallback.message`.
+- Если MAX удалил метод или перестал его поддерживать, пометь класс
+  декоратором `@deprecated(..., stacklevel=2)` из `typing_extensions`.
+  Для сгенерированных методов задай пометку в `DEPRECATED_METHODS`.
+  `bind_method` создаёт экземпляр при каждом вызове, поэтому
+  `DeprecationWarning` укажет на строку пользователя с `bot.<метод>()`.
+  mypy и IDE подсвечивают только импорт класса. В mypy включён код
+  `deprecated`. На импортах устаревших символов внутри maxo и в тестах
+  ставь `# type: ignore[deprecated]`.
+- `await bot.me()` кеширует сведения о боте, `await bot.get_my_info()`
+  обновляет кеш. Метод `bot.start()` устарел.
+- По умолчанию при первом обращении к `bot.client` бот вызывает
+  `maxo.bot.default_client()` и закрывает этот клиент в `Bot.close`.
+  Переданный в `Bot(..., client=...)` клиент закрывай сам.
+  Для своего клиента unihttp задай
+  `base_url=maxo.bot.client.BASE_URL` и передай `get_retort()` в
+  `request_dumper` и `response_loader`. Функция `maxo.bot.build_ssl_context()`
+  добавляет корневой сертификат Минцифры.
+- Мидлвари HTTP-клиента, заданные через `default_client(middleware=...)`,
+  выполняются первыми. Затем идут мидлвари отдельного вызова,
+  пользовательские мидлвари бота, `AuthMiddleware`, `UserAgentMiddleware`,
+  `AttachmentNotReadyRetryMiddleware` и `NetworkErrorMiddleware`.
+  `AuthMiddleware` добавляет `Authorization` только для URL без хоста.
+- Ошибки API обрабатывают `MaxoMethod.on_error` и `validate_response` через
+  `maxo.errors.api.raise_api_error`. При HTTP 200 с `"success": false` или
+  непустым `error_code` стандартный `validate_response` выбрасывает
+  `MaxBotBadRequestError`. У `AddMembers` этот метод пустой, чтобы вернуть
+  частичный результат. Без отдельного теста и документации это не меняй.
 - Заголовки `X-Max-Client-Name`, `X-Max-Client-Version`, `X-Max-Client-Runtime`
   повторяют телеметрию официальных Go- и TS-клиентов
   (max-messenger/max-bot-api-client-go#173,
-  max-messenger/max-bot-api-client-ts#321), в документации MAX их нет. Как и
-  `User-Agent`, они не перезаписывают заголовки пользовательской
-  `ClientSession`.
-- `Bot.download` принимает URL или `AttachmentPayload` и пишет в файл либо
-  возвращает `BinaryIO`.
+  max-messenger/max-bot-api-client-ts#321), в документации MAX их нет.
+  `UserAgentMiddleware` устанавливает их и `User-Agent` через
+  `request.header.setdefault`.
+- `upload_media` использует `bot.client`. Для `upload_media_resumable` и
+  `download` бот открывает отдельные сессии aiohttp. `Bot.download`
+  принимает URL или `AttachmentPayload` и пишет в файл либо возвращает
+  `BinaryIO`.
 
 ### FSM и dialogs
 
 - FSM включена в `Dispatcher` по умолчанию: `MemoryStorage`,
   `SimpleEventIsolation`, `DefaultKeyBuilder`. Для нескольких процессов - Redis
   storage/isolation.
-- Ключ FSM: `{bot_id}:{chat_id}:{user_id}:{destiny}`. Dialogs держат несколько
-  стеков через `destiny`, им нужен `DefaultKeyBuilder(with_destiny=True)`; без
-  него `destiny != "default"` даёт `ValueError`. `setup_dialogs` ставит такую
-  изоляцию сам, при кастомной FSM проверяй совместимость ключей.
+- `DefaultKeyBuilder` по умолчанию строит из `StorageKey` строку
+  `fsm:{chat_id}:{user_id}`. При `with_bot_id=True` добавляет `bot_id`,
+  при `with_destiny=True` - `destiny`, в конце - `type_`, если он передан.
+  Без `with_destiny=True` значение `destiny != "default"` даёт `ValueError`.
+- Диалоги разделяют стеки по `destiny`. Для встроенного хранилища используй
+  `Dispatcher(key_builder=DefaultKeyBuilder(with_destiny=True))`. Если
+  передаёшь готовое хранилище, настрой ключи в нём. `setup_dialogs` включает
+  `with_destiny=True` только для своей стандартной изоляции событий.
 - `setup_dialogs(dp)` вызывай после подключения диалогов к роутерам.
-- `Dialog` наследует `Router`, но `include()` кидает `TypeError`; свои update
-  диалог ловит через `IntentFilter`.
-- Callback payload виджета - `{intent_id}:{widget_id}:{data}`, по `intent_id`
-  грузится контекст. Widget `id` в окне и диалоге стабильны и уникальны.
-- `manager.find(widget_id)` возвращает `ManagedWidget`, проксирующий атрибуты
-  виджета и знающий `manager`; виджет расширяет его через `managed(manager)`.
-- Стек - не больше 100 диалогов (`_STACK_LIMIT`).
-- `new_int_id()` (время в мс + random) кодируется в короткую строку ради лимита
-  длины payload. ID двух диалогов в одну миллисекунду могут совпасть - известное
-  ограничение: обход коллизии требует изменить публичный контракт.
+- `Dialog` наследует `Router`, но его `include()` выбрасывает `TypeError`.
+  Свои апдейты диалог отбирает через `IntentFilter`.
+- Для колбэков используй `intent_payload` и `remove_intent_id` из
+  `dialogs/utils.py`. Они отделяют `intent_id` от данных виджета (`widget_id`
+  или `widget_id:data`) символом `CB_SEP = "\x1d"`. По `intent_id` загружается
+  контекст. ID виджета в окне и диалоге должны быть стабильны и уникальны.
+- `manager.find(widget_id)` возвращает результат `widget.managed(manager)`
+  или `None`, если в диалоге нет такого виджета.
+- В `IntentErrorMiddleware`, если доступ к стеку разрешён, сначала сохрани
+  контекст (если есть), затем стек и только потом сними блокировку. Иначе
+  следующий апдейт может прочитать устаревшие данные. При отказе в доступе
+  блокировка снимается сразу.
+- В `bg().fg()` сохрани обработчик завершения задачи `_fail_entered`. Если
+  событие не дойдёт до хендлера, без него ожидание `entered` не завершится.
+- В стеке не больше 100 диалогов (`_STACK_LIMIT`). Для ограничения длины
+  payload результат `new_int_id()` кодируется в короткую строку. В ID входят
+  время в миллисекундах и случайное число. В одну миллисекунду ID двух
+  диалогов могут совпасть. Устранение коллизий меняет публичный контракт.
 
 ## Публичный API
 
@@ -188,9 +225,12 @@ Long polling / webhook -> Dispatcher -> Router tree
   `Ctx`, `BaseMiddleware`, `flags`, `html`, `md`, модули `enums`, `methods`,
   `types`, `__version__`. Не расширяй без причины, остальное импортируется из
   своих модулей.
-- Канонические места: update-типы - `maxo.types`; общие и API-исключения -
-  `maxo.errors`; dialog-исключения - `maxo.dialogs.api.exceptions`; управляющие
-  исключения routing - `maxo.routing.sentinels`.
+- Апдейты MAX импортируй из `maxo.types`, обёртку `MaxoUpdate` и событие
+  `ErrorEvent` - из `maxo.routing`. Сами обёртки бота не хранят.
+  `ErrorEvent.event` возвращает исходное событие, `error` - исключение.
+- Общие и API-исключения импортируй из `maxo.errors`, исключения диалогов -
+  из `maxo.dialogs.api.exceptions`, управляющие исключения роутинга -
+  из `maxo.routing.sentinels`.
 - `maxo.methods` реэкспортирует `maxo.bot.methods`; `maxo.exceptions` и
   `maxo.filters` - постоянные алиасы `maxo.errors` и `maxo.routing.filters` для
   портирования с aiogram, без предупреждений и планов удаления (в отличие от
@@ -198,17 +238,25 @@ Long polling / webhook -> Dispatcher -> Router tree
   добавляй в `__all__` обоих модулей пары; расхождение ловит
   `tests/maxo/test_public_api.py`.
 - Новый публичный символ - в ближайший `__init__.py` и его `__all__`.
-- Docs и examples импортируют из публичных модулей, не из `maxo._internal`.
+- Задавай `__all__` кортежем. После последнего имени ставь запятую, даже
+  если имя одно. Пустой кортеж записывай как `()`.
+- В документации и примерах импортируй из публичных модулей. Пакет
+  `maxo._internal` предназначен для внутреннего кода.
 
 ## Правила кода
 
 - Без `from __future__ import annotations` в новых файлах.
-- Строки до 88 символов, двойные кавычки, отступ 4. `ruff format` и `black`
-  работают одновременно, дерево - неподвижная точка обоих. Если разошлись на
-  новом коде, перепиши код, не конфиги. Репозиторий без отдельной задачи не
-  переформатируй.
+- Инварианты, обходные решения и ограничения описывай в документации проекта.
+  В коде оставляй только директивы для инструментов и docstring'и, которые
+  используют Sphinx, CLI или генератор. В конце docstring точку не ставь.
+  Сохраняй лицензии и сведения об авторстве заимствованного кода.
+- Строки до 88 символов, двойные кавычки, отступ 4 пробела. Код должен
+  проходить и `ruff format`, и `black` без изменений. Если форматтеры
+  расходятся, перепиши новый код. Не меняй конфиги. Без отдельной задачи
+  не переформатируй весь репозиторий.
 - `mypy` `strict` для `src/maxo`, `tests`, `examples`; публичный код и тесты
-  аннотированы полностью.
+  аннотированы полностью. В том же режиме `just mypy` проверяет `butcher`
+  и `noxfile.py`.
 - `Any`, `cast`, `type: ignore` и отключение lint-правил - только с локальным
   объяснением причины; у `type: ignore` - конкретный код ошибки. В `cast` тип
   передаётся объектом (`cast(Retort, x)`), строкой - только если импортирован под
@@ -221,17 +269,18 @@ Long polling / webhook -> Dispatcher -> Router tree
 - `just lint` гоняет ещё `codespell`, `slotscheck`, `bandit`: учитывай их в
   пользовательском тексте, `__slots__`, dataclass-моделях и security-коде.
 
-## Кодогенерация: butcher
+## Кодогенерация
 
-`src/maxo/types`, `src/maxo/enums`, `src/maxo/bot/methods` генерируются из
-`max-swagger.json` и `max-swagger.yaml` - источника правды по контракту MAX Bot
-API. Изменение контракта синхронизирует метод, типы, enum, сериализацию,
-фасады, тесты и docs; изолированные ручные правки сгенерированных файлов не
-делай.
+Перед правкой `butcher/`, сгенерированных файлов или свагеров прочитай
+`butcher/AGENTS.md`. Скилл `.agents/skills/butcher-update` ссылается на тот
+же порядок действий. При сверке с генератором используй справочник
+`.agents/skills/butcher-update/references/manual-layer.md`.
 
-**Прочитай `butcher/AGENTS.md` перед правкой `butcher/`, сгенерированных файлов
-или свагеров.** Скилл `.agents/skills/butcher-update` - обёртка над ним, его
-`references/manual-layer.md` - перечень ручного слоя поверх генерации.
+Butcher генерирует часть файлов в `src/maxo/types`, `src/maxo/enums` и
+`src/maxo/bot/methods` по двум версиям контракта MAX Bot API в
+`max-swagger.json` и `max-swagger.yaml`. Меняй контракт, методы, типы,
+перечисления, сериализацию, фасады, тесты и документацию согласованно.
+Не правь сгенерированные файлы отдельно.
 
 ## Зависимости
 
@@ -246,7 +295,9 @@ API. Изменение контракта синхронизирует мето
 - `pytest` с `asyncio_mode = auto`, моки из `unittest.mock` (`AsyncMock` для
   async). Тесты зеркалят подсистемы: `tests/maxo`, `tests/maxo_dialog`,
   `tests/maxo_webhook`.
-- Без реального MAX API и сети. Тест фиксирует поведение, не реализацию.
+- Проверяй поведение через публичный API. Для запросов бота оставляй цепочку
+  мидлварей, подменяй только ответ внешнего сервиса. Моки также подходят
+  для воспроизведения редких сбоев. Без реального MAX API и внешней сети.
 - В каждой тестовой директории `__init__.py` (ruff `INP001`). Общие хелперы - в
   ближайший `conftest.py`, импорт `from .conftest import ...`.
 - Готовые хелперы: `mock_manager` в `tests/maxo_dialog/widgets/conftest.py`,
@@ -263,8 +314,13 @@ API. Изменение контракта синхронизирует мето
 
 ## Документация и примеры
 
-- Sphinx в `docs/`, страницы `rst`, changelog - `docs/pages/changelog.md`. Новые
-  страницы - в `docs/index.rst` и нужный `toctree`. `docs/_build/` не коммить.
+- Новые страницы Sphinx пиши в формате reStructuredText в `docs/pages/`.
+  Добавляй их в нужный `toctree` и `docs/_extra/llms.txt`. Проверь, что
+  до страницы можно дойти из `docs/index.rst`.
+- При сборке `docs/conf.py` обновляет `docs/pages/changelog.md` из GitHub
+  Releases. До запуска сохрани локальную копию файла, после сборки проверь
+  diff и восстанови исходное содержимое, если файл изменила только сборка.
+  `docs/_build/` не коммить.
 - Новая пользовательская возможность - обновить docs и, если уместно,
   `examples/`. README - короткие примеры, подробности - в `docs/pages/`.
 - В примерах: явные observers (`message_created`, `message_callback`), алиасы -
@@ -277,18 +333,24 @@ API. Изменение контракта синхронизирует мето
 
 ## CI
 
-- `lint.yml` (Python 3.14): `ruff check --no-fix`, `black --check`, `mypy`,
+- В `lint.yml` и `test.yml` запускай одни и те же проверки на Linux, Windows
+  и macOS. В `lint.yml` mypy проверяет типы на Python 3.12, 3.13 и 3.14.
+  На Python 3.14 также запускаются `ruff check --no-fix`, `black --check`,
   `codespell src examples`, `slotscheck -m maxo`, `bandit -c pyproject.toml src
-  -r`. `test.yml`: Python 3.12-3.14 x резолвинг `lowest-direct`/`highest`,
-  `just test --cov-report=xml`; `just test-all` (nox) в CI не используется.
+  -r`. Для шага slotscheck оставь `shell: bash`, чтобы команда с
+  `PYTHONPATH=src` работала и на Windows.
+- В `test.yml` на каждой ОС проверь все сочетания Python 3.12-3.14 с
+  `lowest-direct` и `highest`. Во всех 18 запусках выполняй
+  `just test --cov-report=xml` и `just butcher-test`. Только на Linux
+  сохраняй `coverage.xml` как артефакт и отправляй отчёт в Codecov.
+  Команда `just test-all` (nox) в CI не используется.
 - Резолвинг в `test.yml` задаёт `UV_RESOLUTION` на уровне job, не `uv sync
   --resolution`: иначе `uv run` в рецептах перерезолвил бы до `highest` и
   `lowest-direct` тестировал бы свежие версии. Локально:
   `UV_RESOLUTION=lowest-direct just test`.
 - Python ставит `setup-uv` входом `python-version`, `actions/setup-python` нет.
-  Кэш `uv` не настраивается (дефолты хватает). В `test.yml` нужен
-  `cache-suffix: ${{ matrix.dependency-resolution }}`, иначе шесть job делят одну
-  запись кэша.
+  В `test.yml` разделяй кэш `uv` по ОС и режиму подбора зависимостей через
+  `cache-suffix: ${{ matrix.os }}-${{ matrix.dependency-resolution }}`.
 - `build.yml` собирает sdist и wheel, проверяет `twine check --strict` и
   `check_dist.py`; его же через `workflow_call` зовёт `publish.yml`, так что
   публикуется проверенный артефакт. `twine` закреплён в группе `dev` и зовётся
