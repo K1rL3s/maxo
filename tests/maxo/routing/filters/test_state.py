@@ -50,3 +50,10 @@ async def test_state_filter_returns_false_on_miss() -> None:
 def test_state_filter_requires_states() -> None:
     with pytest.raises(ValueError, match="At least one state is required"):
         StateFilter()
+
+
+async def test_state_filter_skips_group_instance() -> None:
+    ctx = Ctx({RAW_STATE_KEY: "Form:name"})
+
+    assert await StateFilter(Form())(None, ctx) is False
+    assert await StateFilter(Form(), Form.name)(None, ctx) is True
