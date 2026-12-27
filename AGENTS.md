@@ -336,9 +336,9 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
 - В `lint.yml` и `test.yml` запускай одни и те же проверки на Linux, Windows
   и macOS. В `lint.yml` mypy проверяет типы на Python 3.12, 3.13 и 3.14.
   На Python 3.14 также запускаются `ruff check --no-fix`, `black --check`,
-  `codespell src examples`, `slotscheck -m maxo`, `bandit -c pyproject.toml src
-  -r`. Для шага slotscheck оставь `shell: bash`, чтобы команда с
-  `PYTHONPATH=src` работала и на Windows.
+  `codespell src examples`, `slotscheck -m maxo`, строгая сборка Sphinx
+  и `bandit -c pyproject.toml src -r`. Для шага slotscheck оставь
+  `shell: bash`, чтобы команда с `PYTHONPATH=src` работала и на Windows.
 - В `test.yml` на каждой ОС проверь все сочетания Python 3.12-3.14 с
   `lowest-direct` и `highest`. Во всех 18 запусках выполняй
   `just test --cov-report=xml` и `just butcher-test`. Только на Linux
