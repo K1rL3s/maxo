@@ -9,7 +9,7 @@
 - [Начало работы](https://maxo.readthedocs.io/ru/latest/pages/getting-started.html): Установка через uv/poetry/pip, дополнительные зависимости, быстрый старт - эхо-бот, команды, клавиатуры.
 - [Обработка событий - обзор](https://maxo.readthedocs.io/ru/latest/pages/event-handling/index.html): Архитектура цепочки обработки апдейтов в maxo.
 - [Роутеры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/routers.html): Структура бота через `Dispatcher` и `Router`, вложенность, масштабирование.
-- [Фильтры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/filters.html): Встроенные фильтры (`Command`, `CommandStart`), кастомные фильтры, комбинирование, интеграция с `magic_filter`.
+- [Фильтры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/filters.html): Встроенные фильтры (`Command`, `CommandStart`), кастомные фильтры, комбинирование, интеграция с `magic_filter`. Как декодировать параметр диплинка через `DeeplinkFilter` или `maxo.utils.payload`.
 - [Мидлвари](https://maxo.readthedocs.io/ru/latest/pages/event-handling/middlewares.html): Outer/Inner middleware, поток выполнения, типичные сценарии.
 - [Хендлеры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/handlers.html): Сигнатуры функций-обработчиков, контекст `Ctx`, внедрение зависимостей.
 - [Флаги](https://maxo.readthedocs.io/ru/latest/pages/event-handling/flags.html): Метаданные хендлеров: установка декоратором, при регистрации и фильтрами, чтение из мидлварей.
@@ -17,7 +17,7 @@
 - [Фасады](https://maxo.readthedocs.io/ru/latest/pages/event-handling/facades.html): Как отвечать на апдейты, отправлять медиа и редактировать сообщения методами фасадов.
 - [Ошибки](https://maxo.readthedocs.io/ru/latest/pages/event-handling/errors.html): Фильтры исключений и обработчики `router.error()`. Как получить исходное событие через `ErrorEvent.event` и обёртку `MaxoUpdate` через `ErrorEvent.update`.
 - [Сигналы](https://maxo.readthedocs.io/ru/latest/pages/event-handling/signals.html): Сигналы жизненного цикла (startup, shutdown).
-- [Long-polling](https://maxo.readthedocs.io/ru/latest/pages/event-handling/long-polling.html): Получение апдейтов через long-polling.
+- [Long-polling](https://maxo.readthedocs.io/ru/latest/pages/event-handling/long-polling.html): Получение обновлений, настройка пауз через `BackoffConfig` и повтор запроса с помощью `Backoff`.
 - [Webhooks](https://maxo.readthedocs.io/ru/latest/pages/event-handling/webhooks.html): Вебхуки через `aiohttp` или `fastapi`.
 - [Бот внутри типов (FacadeMaxoType)](https://maxo.readthedocs.io/ru/latest/pages/event-handling/bot-mixin.html): Привязка бота к апдейтам и сообщениям через `as_(bot)` и `maxo.types.bind_bot`, сериализация без поля `_bot`.
 

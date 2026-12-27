@@ -144,6 +144,25 @@ Magic Filter
         # Для нескольких допустимых значений короче использовать in_
         F.text.in_({"hello", "hi"})
 
+Параметр диплинка
+-----------------
+
+Для :doc:`диплинка <../utils/link>`, созданного через ``create_deep_link``
+с ``link_type="start"`` и ``encode=True``, используйте
+``DeeplinkFilter(deep_link_encoded=True)``. Фильтр вызовет ``decode_payload``
+и передаст исходный текст обработчику ``BotStarted``. При пустом параметре
+или ошибке декодирования обработчик не сработает.
+
+Функции ``encode_payload`` и ``decode_payload`` доступны в ``maxo.utils.payload``
+и ``maxo.utils.deeplink``. Первая кодирует строку в UTF-8, затем в Base64
+URL-safe без знаков ``=`` в конце. Вторая выполняет обратное преобразование.
+
+Если при создании ссылки вы указали свой ``encoder``, получите строку через
+``DeeplinkFilter()`` и вызовите ``decode_payload(payload, decoder=...)``.
+Функция ``decoder`` должна отменить действие ``encoder``. Обе работают с байтами.
+При ошибке Base64 или UTF-8 ``decode_payload`` вызовет ``InvalidPayloadError``
+из ``maxo.errors``, а исключения из ``decoder`` передаст без изменений.
+
 Payload (типизированный callback)
 ---------------------------------
 
