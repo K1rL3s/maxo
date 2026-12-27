@@ -65,15 +65,14 @@ async def test_handler_receives_context_and_initial_state(
     await storage.set_state(key, State("ready", "Form"))
 
     @dp.bot_started()
-    async def handle(_: BotStarted, state: FSMContext, ctx: Ctx) -> Ctx:
+    async def handle(_: BotStarted, state: FSMContext, ctx: Ctx) -> None:
         assert state is ctx["fsm_context"]
         assert state.storage is ctx["fsm_storage"] is storage
         assert state.key == key
+        assert ctx["raw_state"] == "Form:ready"
         await state.clear()
-        return ctx
 
-    ctx = await dp.feed_update(started(chat_id, user_id), fsm_bot)
-    assert ctx["raw_state"] == "Form:ready"
+    await dp.feed_update(started(chat_id, user_id), fsm_bot)
     assert await storage.get_state(key) is None
 
 
