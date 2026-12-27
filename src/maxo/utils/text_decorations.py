@@ -59,7 +59,8 @@ def remove_surrogates(text: bytes) -> str:
 
 class TextDecoration(ABC):
     def apply_entity(self, entity: MarkupElements, text: str) -> str:
-        if entity.type in {
+        entity_type: str = entity.type
+        if entity_type in {
             MarkupElementType.EMPHASIZED,
             MarkupElementType.MONOSPACED,
             MarkupElementType.STRIKETHROUGH,
@@ -68,18 +69,18 @@ class TextDecoration(ABC):
             MarkupElementType.HEADING,
             MarkupElementType.HIGHLIGHTED,
         }:
-            return cast(str, getattr(self, entity.type)(value=text))
+            return cast(str, getattr(self, entity_type)(value=text))
 
-        if entity.type == MarkupElementType.QUOTE:
+        if entity_type == MarkupElementType.QUOTE:
             return self.blockquote(value=text)
 
-        if entity.type == MarkupElementType.USER_MENTION:
+        if entity_type == MarkupElementType.USER_MENTION:
             mention_entity = cast(UserMentionMarkup, entity)
             if not is_defined(mention_entity.user_id):
                 return text
             return self.link(value=text, link=f"max://user/{mention_entity.user_id}")
 
-        if entity.type == MarkupElementType.LINK:
+        if entity_type == MarkupElementType.LINK:
             link_entity = cast(LinkMarkup, entity)
             return self.link(value=text, link=link_entity.url)
 

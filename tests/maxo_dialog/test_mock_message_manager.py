@@ -7,7 +7,7 @@ from maxo.enums import ChatType
 from maxo.types import Recipient
 
 
-def make_old_message(text: str | None | UnknownText) -> OldMessage:
+def make_old_message(text: str | UnknownText | None) -> OldMessage:
     return OldMessage(
         recipient=Recipient(chat_type=ChatType.CHAT, chat_id=1, user_id=2),
         message_id="mid-1",
