@@ -46,7 +46,7 @@
 - Методы, типы и апдейты генерируются по [официальной документации MAX Bot API](https://dev.max.ru/docs-api) - меньше расхождений с платформой
 - 100% аннотаций и `mypy --strict` - ошибки видно в IDE, а не в проде
 - Ошибки API типизированы: можно писать `except MaxBotTooManyRequestsError`, а не разбирать голый HTTP-ответ
-- Российский доверенный сертификат уже вшит в HTTP-клиент, настраивать SSL для API MAX вручную не нужно
+- Стандартный HTTP-клиент доверяет системным сертификатам и [корневому сертификату Минцифры](https://maxo.readthedocs.io/ru/latest/pages/botapi/bot.html)
 - Асинхронность на `aiohttp` и [`unihttp`](https://github.com/goduni/unihttp), валидация данных через [`adaptix`](https://github.com/reagento/adaptix), [документация](https://maxo.readthedocs.io) на русском
 
 ## Установка

@@ -32,6 +32,26 @@ HTTP-сессия создаётся лениво при первом запро
 
 Polling, webhook и ``async with bot`` загружают информацию сами, поэтому в хендлерах ``await bot.me()`` запроса не делает.
 
+Сертификаты TLS
+---------------
+
+По умолчанию для запросов к API и передачи файлов maxo использует
+``maxo.bot.build_ssl_context()``. Функция создаёт контекст через
+`ssl.create_default_context()`_ и добавляет к системным доверенным
+сертификатам корневой сертификат
+`НУЦ Минцифры <https://nuc.voskhod.ru/>`_ (Russian Trusted Root CA).
+
+Файл ``russiantrustedca.pem`` в пакете содержит только этот сертификат.
+Промежуточные сертификаты для `построения цепочки`_ должны быть доступны
+локально или поступить от сервера.
+
+Если передать в ``default_client()`` свой ``ssl_context`` или готовую
+``session``, maxo не добавит в них сертификат из пакета.
+
+.. _ssl.create_default_context():
+   https://docs.python.org/3/library/ssl.html#ssl.create_default_context
+.. _построения цепочки: https://docs.openssl.org/3.5/man1/openssl-verification-options/
+
 HTTP-клиент
 -----------
 

@@ -1,10 +1,11 @@
+import hashlib
 import ssl
 from typing import Any
 
 import pytest
 from aiohttp import ClientSession, ClientTimeout
 
-from maxo.bot.client import default_client
+from maxo.bot.client import CA_CERT_PATH, build_ssl_context, default_client
 
 
 @pytest.mark.parametrize(
@@ -36,3 +37,13 @@ async def test_built_session_gets_options() -> None:
         assert client._session.connector.limit == 10
     finally:
         await client.close()
+
+
+def test_ca_bundle_contains_only_russian_trusted_root_ca() -> None:
+    pem = CA_CERT_PATH.read_text(encoding="ascii")
+    assert pem.count("-----BEGIN CERTIFICATE-----") == 1
+    der = ssl.PEM_cert_to_DER_cert(pem)
+    assert hashlib.sha256(der).hexdigest() == (
+        "d26d2d0231b7c39f92cc738512ba54103519e4405d68b5bd703e9788ca8ecf31"
+    )
+    assert der in build_ssl_context().get_ca_certs(binary_form=True)
