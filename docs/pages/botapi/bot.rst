@@ -106,7 +106,16 @@ HTTP-клиент
 
 Все исключения - в ``maxo.errors``, общий предок - ``MaxoError``.
 
-- ``MaxBotApiError`` - API ответил ошибкой. Подкласс выбирается по HTTP-статусу (``MaxBotBadRequestError``, ``MaxBotNotFoundError``, ``MaxBotServerError`` и т.д.), сам статус - в ``status_code``, разобранное тело - в ``code``, ``error``, ``message``, исходное - в ``raw_data``. Ответ ``200`` с ``success: false`` или ``error_code`` в теле тоже даёт ``MaxBotBadRequestError``.
+- ``MaxBotApiError`` - API вернул ошибку. При HTTP-ошибке maxo выбирает
+  подкласс по статусу ответа, например ``MaxBotNotFoundError`` или
+  ``MaxBotServerError``. Поле ``status_code`` хранит HTTP-статус ответа,
+  ``raw_data`` - исходное тело, а ``code``, ``error`` и ``message`` - данные ошибки.
+
+  При HTTP 2xx с ``"success": false`` или непустым ``error_code`` в JSON
+  maxo выбрасывает ``MaxBotBadRequestError``, как и при HTTP 400. Проверяйте
+  ``status_code``, чтобы различить эти случаи. При HTTP 200 в нём останется 200.
+  Устаревший метод ``AddMembers`` пропускает эту проверку тела ответа и возвращает
+  частичный результат.
 - ``adaptix.load_error.LoadError`` - ответ не разобрался в модель maxo. Пробрасывается как есть, вместе с путём до поля.
 - ``MaxBotNetworkError`` (и ``MaxBotTimeoutError``) - запрос не дошёл, повтор может помочь. ``MaxBotRequestError`` - запрос не собрать или не отправить (кривой URL и т.п.), повтор не поможет.
 
