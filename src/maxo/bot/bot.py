@@ -359,7 +359,9 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         и возвращает `None`. Если несколько задач пишут по одному пути, останется
         результат последней успешной замены.
 
-        Если путь указывает на символическую ссылку, бот заменяет саму ссылку.
+        На POSIX бот сохраняет права доступа обычного файла. Символическую
+        ссылку бот заменяет, а специальный файл оставляет на месте и
+        выбрасывает `OSError`.
         При записи по пути нулевой размер блока вызывает `ValueError`.
 
         В переданный `BinaryIO` бот пишет напрямую и возвращает тот же поток.
@@ -404,19 +406,26 @@ async def _download_to_path(
 ) -> AsyncIterator[AsyncFile[bytes]]:
     if isinstance(destination, str) and os.path.split(destination)[1] in {"", "."}:
         raise IsADirectoryError(destination)
-    path = pathlib.Path(destination).absolute()
+    path = pathlib.Path(destination)
     directory = await asyncio.to_thread(path.parent.resolve, strict=True)
-    path = directory / path.name
     with NamedTemporaryFile("wb", dir=directory, delete_on_close=False) as temp:
         async with wrap_file(temp) as file:
             yield file
 
-        source = pathlib.Path(temp.name)
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            pass
-        else:
-            if stat.S_ISREG(mode):
+        _replace_download(pathlib.Path(temp.name), directory / path.name)
+
+
+def _replace_download(source: pathlib.Path, target: pathlib.Path) -> None:
+    try:
+        mode = target.lstat().st_mode
+    except FileNotFoundError:
+        pass
+    else:
+        if stat.S_ISREG(mode):
+            if os.name == "posix":
                 source.chmod(mode & 0o777)
-        source.replace(path)
+        elif stat.S_ISDIR(mode):
+            raise IsADirectoryError(target)
+        elif not stat.S_ISLNK(mode):
+            raise OSError(f"{target} - специальный файл")
+    source.replace(target)

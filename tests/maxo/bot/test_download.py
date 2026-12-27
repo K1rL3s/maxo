@@ -222,3 +222,38 @@ async def test_download_resolves_parent_but_replaces_final_symlink(
     assert target.read_bytes() == _COMPLETE
     assert original.read_bytes() == _ORIGINAL
     assert list((store / "files").iterdir()) == [store / "files" / "file.bin"]
+
+
+async def test_download_does_not_replace_fifo(
+    download_bot: Bot,
+    server: TestServer,
+    tmp_path: Path,
+) -> None:
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("FIFO unavailable")
+    target = tmp_path / "fifo"
+    os.mkfifo(target)
+
+    with pytest.raises(OSError, match=target.name):
+        await download_bot.download(str(server.make_url("/complete")), target)
+
+    assert target.is_fifo()
+    assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows read-only attribute")
+async def test_read_only_file_does_not_leave_a_read_only_temporary_file(
+    download_bot: Bot,
+    server: TestServer,
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "file.bin"
+    target.write_bytes(_ORIGINAL)
+    target.chmod(stat.S_IREAD)
+    try:
+        with pytest.raises(PermissionError):
+            await download_bot.download(str(server.make_url("/complete")), target)
+        assert target.read_bytes() == _ORIGINAL
+        assert list(tmp_path.iterdir()) == [target]
+    finally:
+        target.chmod(stat.S_IWRITE)
