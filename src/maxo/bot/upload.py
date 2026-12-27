@@ -1,10 +1,11 @@
 from collections.abc import Callable
 from contextlib import aclosing
 from enum import StrEnum
+from http import HTTPStatus
 from typing import Any, Never
 from urllib.parse import quote
 
-from aiohttp import ClientError, ClientSession
+from aiohttp import ClientError, ClientResponse, ClientSession
 from aiohttp.hdrs import CONTENT_DISPOSITION, CONTENT_RANGE, CONTENT_TYPE
 from unihttp.serialize import ResponseLoader
 
@@ -173,7 +174,7 @@ async def _send_chunk(
                     response.status < _SERVER_ERROR_STATUS
                     or backoff.counter >= config.chunk_retries
                 ):
-                    _raise_upload_error(response.status, body, json_loads)
+                    _raise_upload_error(response, body, json_loads)
         # aiohttp кидает голый TimeoutError, он не наследник ClientError.
         except (ClientError, TimeoutError) as error:
             if backoff.counter >= config.chunk_retries:
@@ -184,25 +185,23 @@ async def _send_chunk(
 
 
 def _raise_upload_error(
-    status: int,
+    response: ClientResponse,
     body: bytes,
     json_loads: Callable[[bytes], Any],
 ) -> Never:
-    raw_data: object = body
+    status = response.status
     try:
         data = json_loads(body)
     except (ValueError, TypeError):
-        message = body.decode("utf-8", "replace")
-    else:
-        raw_data = data
-        if isinstance(data, dict):
-            raise_api_error(status, data)
-        message = str(data)
+        data = body
+    if isinstance(data, dict) or status == HTTPStatus.TOO_MANY_REQUESTS:
+        raise_api_error(status, data, headers=response.headers)
+    message = data.decode("utf-8", "replace") if isinstance(data, bytes) else str(data)
     raise MaxBotApiError(
         code="",
         error=f"upload failed with status {status}",
         message=message,
-        raw_data=raw_data,
+        raw_data=data,
     )
 
 

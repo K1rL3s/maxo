@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any, Never
 
 from maxo.errors.base import MaxoError
@@ -105,6 +106,7 @@ def raise_api_error(
     data: object,
     *,
     error_type: type[MaxBotApiError] | None = None,
+    headers: Mapping[str, object] | None = None,
 ) -> Never:
     if isinstance(data, dict):
         code = data.get("code") or data.get("error_code")
@@ -116,13 +118,19 @@ def raise_api_error(
         message = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
     if error_type is None:
         error_type = api_error_type(status_code)
-    raise error_type(
+    exc = error_type(
         code=_to_str(code),
         error=_to_str(error),
         message=_to_str(message),
         raw_data=data,
         status_code=status_code,
     )
+    if isinstance(exc, MaxBotTooManyRequestsError) and headers:
+        for name, value in headers.items():
+            if name.lower() == "retry-after" and isinstance(value, str):
+                exc.retry_after = value
+                break
+    raise exc
 
 
 def _to_str(value: object) -> str:

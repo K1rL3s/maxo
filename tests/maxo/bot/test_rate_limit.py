@@ -38,18 +38,24 @@ def _response(
     )
 
 
-async def test_default_bot_exposes_retry_after_without_retrying(
+@pytest.mark.parametrize(
+    ("retry", "hint"),
+    [(None, "17"), (RateLimitRetryMiddleware(max_retries=0), None)],
+)
+async def test_retry_after_without_retrying(
     client: BaseAsyncClient,
+    retry: RateLimitRetryMiddleware | None,
+    hint: str | None,
 ) -> None:
-    bot = Bot(TOKEN, client=client)
-    response = _response(429, {"code": "busy"}, "17")
+    bot = Bot(TOKEN, client=client, middleware=[retry] if retry else None)
+    response = _response(429, {"code": "busy"}, hint)
     with (
         patch.object(client, "make_request", return_value=response) as send,
         pytest.raises(MaxBotTooManyRequestsError) as caught,
     ):
         await bot.get_my_info()
     send.assert_awaited_once()
-    assert caught.value.retry_after == "17"
+    assert caught.value.retry_after == hint
     assert caught.value.raw_data is response.data
     assert caught.value.status_code == 429
 
@@ -159,16 +165,22 @@ async def test_other_failures_are_not_retried(client: BaseAsyncClient) -> None:
 
 
 @pytest.mark.parametrize(
-    ("url", "file"),
+    ("url", "file", "form", "raw", "body"),
     [
-        ("https://cdn.invalid/file", {}),
-        ("//cdn.invalid/file", {}),
-        ("file", {"f": b"x"}),
+        ("https://cdn.invalid/file", {}, {}, None, {}),
+        ("//cdn.invalid/file", {}, {}, None, {}),
+        ("file", {"f": b"x"}, {}, None, {}),
+        ("form", {}, {"key": "value"}, None, {}),
+        ("raw", {}, {}, b"data", {}),
+        ("stream", {}, {}, None, iter([b"chunk"])),
     ],
 )
-async def test_external_requests_and_files_are_not_replayed(
+async def test_external_requests_and_non_json_bodies_are_not_replayed(
     url: str,
     file: dict[str, bytes],
+    form: dict[str, str],
+    raw: bytes | None,
+    body: object,
 ) -> None:
     request = HTTPRequest(
         url=url,
@@ -176,9 +188,10 @@ async def test_external_requests_and_files_are_not_replayed(
         header={},
         path={},
         query={},
-        body={},
+        body=body,
         file=file,
-        form={},
+        form=form,
+        raw=raw,
     )
     send = AsyncMock(side_effect=MaxBotTooManyRequestsError("", "", ""))
     with pytest.raises(MaxBotTooManyRequestsError):

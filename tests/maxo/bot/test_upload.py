@@ -27,6 +27,7 @@ _MIB = 1024 * 1024
 class _FakeResponse:
     def __init__(self, status: int, body: bytes) -> None:
         self.status = status
+        self.headers: dict[str, str] = {}
         self._body = body
 
     async def read(self) -> bytes:
@@ -484,3 +485,19 @@ def test_estimated_delay_is_capped() -> None:
     huge = config.estimated_processing_delay(UploadType.FILE, 100_000 * _MIB)
 
     assert huge == config.processing_max_delay
+
+
+@pytest.mark.parametrize("body", [b'{"code": "busy"}', b"busy"])
+async def test_rate_limited_chunk_exposes_retry_after_without_retrying(
+    body: bytes,
+) -> None:
+    response = _FakeResponse(429, body)
+    response.headers["Retry-After"] = "23"
+    session = _FakeSession([response])
+
+    with pytest.raises(MaxBotTooManyRequestsError) as caught:
+        await _run(session, b"hello", 1024)
+
+    assert caught.value.retry_after == "23"
+    assert caught.value.status_code == 429
+    assert len(session.calls) == 1
