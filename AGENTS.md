@@ -307,6 +307,8 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
   передай его в `setup_mock_manager`.
 - При изменении разметки сообщений проверяй `from_` и `length` в кодовых
   единицах UTF-16 на примере из `tests/maxo/utils/test_markup_offsets.py`.
+  `Text.render()` обходит дерево без рекурсии. Внутри класса вызывай
+  `_render_entity()` у текущего узла, чтобы сохранить поведение подклассов.
 - Dialogs: проверяй края - пустой текст, сообщение без body, фильтр с `False`,
   `on_error`, `page=0` и `page > max`, пустой `ListGroup`.
 - Hooks и transport сверяй с `tests/maxo_webhook`; секрет webhook тестируй в

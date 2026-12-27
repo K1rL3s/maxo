@@ -27,7 +27,7 @@ OR OTHER DEALINGS IN THE SOFTWARE.
 
 import dataclasses
 import textwrap
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any, ClassVar, Self, TypeAlias, cast
 
 from maxo.enums import MarkupElementType
@@ -43,7 +43,7 @@ from maxo.types.strikethrough_markup import StrikethroughMarkup
 from maxo.types.strong_markup import StrongMarkup
 from maxo.types.underline_markup import UnderlineMarkup
 from maxo.types.user_mention_markup import UserMentionMarkup
-from maxo.utils.helpers.markup import valid_markup_or_empty
+from maxo.utils.helpers.markup import unparse_markup
 from maxo.utils.text_decorations import (
     add_surrogates,
     html_decoration,
@@ -86,9 +86,14 @@ class Text(Iterable[NodeType]):
 
     @classmethod
     def from_entities(cls, text: str, entities: list[MarkupElements]) -> "Text":
-        encoded = add_surrogates(text)
-        markup = valid_markup_or_empty(encoded, entities)
-        return cls(*_unparse_entities(encoded, markup))
+        return cls(
+            *unparse_markup(
+                add_surrogates(text),
+                entities,
+                text=remove_surrogates,
+                apply=lambda entity, nodes: _apply_entity(entity, *nodes),
+            ),
+        )
 
     def render(
         self,
@@ -98,35 +103,44 @@ class Text(Iterable[NodeType]):
         _collect_entities: bool = True,
     ) -> tuple[str, list[MarkupElements]]:
         """Render elements tree as text with entities list."""
-        text = ""
-        entities = []
+        parts: list[str] = []
+        entities: list[MarkupElements] = []
         offset = _offset
-
-        for node in self._body:
-            if not isinstance(node, Text):
-                node = str(node)
-                text += node
-                offset += sizeof(node)
-            else:
-                node_text, node_entities = node.render(
-                    _offset=offset,
-                    _sort=False,
-                    _collect_entities=_collect_entities,
-                )
-                text += node_text
+        stack: list[tuple[Text, int, Iterator[NodeType]]] = [
+            (self, offset, iter(self)),
+        ]
+        while stack:
+            parent, start, children = stack[-1]
+            for node in children:
+                if isinstance(node, Text):
+                    if type(node).render is Text.render:
+                        stack.append((node, offset, iter(node)))
+                        break
+                    node_text, node_entities = node.render(
+                        _offset=offset,
+                        _sort=False,
+                        _collect_entities=_collect_entities,
+                    )
+                    if _collect_entities:
+                        entities.extend(node_entities)
+                else:
+                    node_text = str(node)
+                parts.append(node_text)
                 offset += sizeof(node_text)
-                if _collect_entities:
-                    entities.extend(node_entities)
-
-        if _collect_entities and self.type:
-            entities.append(
-                self._render_entity(offset=_offset, length=offset - _offset),
-            )
+            else:
+                stack.pop()
+                if _collect_entities and parent.type:
+                    entities.append(
+                        parent._render_entity(  # noqa: SLF001
+                            offset=start,
+                            length=offset - start,
+                        ),
+                    )
 
         if _collect_entities and _sort:
             entities.sort(key=lambda entity: (entity.offset, -entity.length))
 
-        return text, entities
+        return "".join(parts), entities
 
     def _render_entity(self, *, offset: int, length: int) -> MarkupElements:
         if self.type is None:
@@ -333,37 +347,6 @@ def _apply_entity(entity: MarkupElements, *nodes: NodeType) -> NodeType:
         *nodes,
         **entity_dict,
     )
-
-
-def _unparse_entities(
-    text: bytes,
-    entities: list[MarkupElements],
-    offset: int | None = None,
-    length: int | None = None,
-) -> Generator[NodeType, None, None]:
-    if offset is None:
-        offset = 0
-    if length is None:
-        length = len(text)
-
-    for index, entity in enumerate(entities):
-        if entity.offset * 2 < offset:
-            continue
-        if entity.offset * 2 > offset:
-            yield remove_surrogates(text[offset : entity.offset * 2])
-        start = entity.offset * 2
-        offset = entity.offset * 2 + entity.length * 2
-
-        sub_entities = list(
-            filter(lambda e: e.offset * 2 < offset, entities[index + 1 :]),
-        )
-        yield _apply_entity(
-            entity,
-            *_unparse_entities(text, sub_entities, offset=start, length=offset),
-        )
-
-    if offset < length:
-        yield remove_surrogates(text[offset:length])
 
 
 def as_line(*items: NodeType, end: str = "\n", sep: str = "") -> Text:

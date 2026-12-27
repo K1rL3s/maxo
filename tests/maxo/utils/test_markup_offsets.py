@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from maxo.serialization import get_retort
@@ -79,3 +81,22 @@ def test_shorter_span_at_same_start_is_nested_inside_longer_span() -> None:
     assert body.md_text == "**_😀_a**"
     assert Text.from_entities("😀a", entities).render() == ("😀a", [outer, inner])
     assert entities == [inner, outer]
+
+
+def test_deep_markup_preserves_every_span() -> None:
+    depth = 1100
+    text = "a" * depth + "*"
+    entities: list[MarkupElements] = [
+        StrongMarkup(from_=i, length=len(text) - i) for i in range(depth)
+    ]
+    body = MessageBody(mid="m", seq=1, text=text, markup=entities)
+
+    assert body.html_text == "<b>a" * depth + "*" + "</b>" * depth
+    assert body.md_text == "**a" * depth + r"\*" + "**" * depth
+    assert Text.from_entities(text, entities).render() == (text, entities)
+
+
+def test_nested_node_can_override_render() -> None:
+    node = Text("a", Bold("b"), Italic("c"))
+    with patch.object(Bold, "render", return_value=("😀", [])):
+        assert node.render() == ("a😀c", [EmphasizedMarkup(from_=3, length=1)])
