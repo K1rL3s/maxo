@@ -1,7 +1,7 @@
 from dataclasses import fields
 from datetime import timedelta
 from string import Formatter
-from typing import get_args, get_type_hints
+from typing import get_args
 
 import pytest
 from unihttp.http import UploadFile
@@ -269,24 +269,22 @@ _CONTRACTS: dict[str, tuple[str, str, Sections]] = {
 def test_exported_methods_have_distinct_routes_except_aliases() -> None:
     assert methods.DeleteAdmin is methods.DeleteAdmins
     assert methods.SetAdmins is methods.PostAdmins
-    assert set(methods.__all__) == _CONTRACTS.keys() | _ALIASES
-    classes = {getattr(methods, name) for name in methods.__all__}
+    assert sorted(methods.__all__) == sorted(_CONTRACTS.keys() | _ALIASES)
+    classes = [getattr(methods, name) for name in _CONTRACTS]
     assert len({(cls.__method__, cls.__url__) for cls in classes}) == len(classes)
 
 
-@pytest.mark.parametrize("name", sorted(set(methods.__all__) - _ALIASES))
+@pytest.mark.parametrize("name", _CONTRACTS)
 def test_method_request_contract(name: str) -> None:
     cls = getattr(methods, name)
     verb, url, expected = _CONTRACTS[name]
     assert cls.__method__ == verb
     assert cls.__url__ == url
 
-    hints = get_type_hints(cls, include_extras=True)
     inputs = {}
     for field in fields(cls):
-        (marker,) = [m for m in get_args(hints[field.name]) if isinstance(m, Marker)]
-        wire_name = "from" if field.name == "from_" else field.name
-        assert wire_name in expected.get(marker.name, {})
+        markers = [m for m in get_args(field.type) if isinstance(m, Marker)]
+        assert len(markers) == 1, field.name
         inputs[field.name] = _INPUTS[field.name]
 
     sections = get_retort().dump(cls(**inputs))
