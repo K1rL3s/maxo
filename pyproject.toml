@@ -175,7 +175,7 @@ disallow_subclassing_any = false
 disallow_untyped_decorators = false
 
 [tool.codespell]
-skip = "examples/mega/bot_dialogs/scrolls.py,**/graphify-out/**"
+skip = "examples/mega/bot_dialogs/scrolls.py,**/graphify-out/**,docs/pages/changelog.md,uv.lock,docs/_build"
 
 [tool.slotscheck]
 require-superclass = false

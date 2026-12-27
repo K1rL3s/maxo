@@ -44,7 +44,7 @@ jobs:
 
       - name: Run codespell
         run: |
-          uv run codespell src examples
+          uv run codespell src examples docs README.md CONTRIBUTING.md AGENTS.md .github
 
       - name: Run slotscheck
         shell: bash

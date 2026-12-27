@@ -21,7 +21,7 @@ black:
     uv run black .
 
 codespell:
-    uv run codespell src examples
+    uv run codespell src examples docs README.md CONTRIBUTING.md AGENTS.md .github
 
 [unix]
 slots:
