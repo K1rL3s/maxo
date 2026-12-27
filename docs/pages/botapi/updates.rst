@@ -3,7 +3,7 @@ Updates
 
 Импортируйте события MAX из :mod:`maxo.types`. Модуль ``maxo.routing.updates``
 удалён. Для ошибок обработки событий используйте
-:class:`~maxo.routing.events.ErrorEvent` из ``maxo.routing.events``.
+:class:`~maxo.routing.events.ErrorEvent` из ``maxo.routing``.
 
 .. autoclass:: maxo.types.BaseUpdate
    :members:

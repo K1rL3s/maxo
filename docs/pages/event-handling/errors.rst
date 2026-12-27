@@ -115,7 +115,7 @@
     import logging
 
     from maxo import Bot, Router
-    from maxo.routing.events import ErrorEvent
+    from maxo.routing import ErrorEvent
     from maxo.routing.filters import ExceptionTypeFilter
     from maxo.routing.sentinels import SkipHandler
     from maxo.types import BaseUpdate, MessageCreated

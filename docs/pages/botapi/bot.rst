@@ -143,7 +143,7 @@ HTTP-клиент
   ``bind_bot(messages, bot)`` из ``maxo.types``. При вызове метода через бота
   или передаче события диспетчеру :doc:`привязка <../event-handling/bot-mixin>`
   происходит автоматически.
-- Импортируйте ``ErrorEvent`` и ``MaxoUpdate`` из ``maxo.routing.events``,
+- Импортируйте ``ErrorEvent`` и ``MaxoUpdate`` из ``maxo.routing``,
   а ``UpdateContext`` из ``maxo.routing.middlewares.update_context``.
 
 Ошибки запросов
@@ -152,13 +152,8 @@ HTTP-клиент
 Для ответа API с ошибкой перехватывайте ``MaxBotApiError`` или нужный подкласс
 из ``maxo.errors``. Сбои сети и ошибки разбора ответа обрабатываются отдельно.
 
-При HTTP 2xx с ``"success": false`` или непустым ``error_code`` в JSON
-maxo выбрасывает ``MaxBotBadRequestError``, как и при HTTP 400. Проверяйте
-``status_code``, чтобы различить эти случаи. При HTTP 200 в нём останется 200.
-Устаревший метод ``AddMembers`` пропускает эту проверку тела ответа и возвращает
-частичный результат.
-
-См. :ref:`api-errors` и :doc:`../event-handling/errors`.
+Даже при HTTP 2xx MAX может сообщить об ошибке в теле ответа.
+См. :ref:`таблицу HTTP-кодов и правила проверки ответа <api-errors>`.
 
 API
 ---

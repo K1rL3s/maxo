@@ -20,7 +20,7 @@ cd maxo
 2. Установите зависимости для разработки:
 
 ```bash
-uv sync --all-groups --all-extras
+uv sync --all-groups
 ```
 
 Это установит все зависимости: линтеры, тесты, документацию, кодогенерацию и опциональные расширения (`magic_filter`, `dishka`, `redis`, `fastapi`, `preview`).
@@ -43,7 +43,7 @@ uv sync --all-groups --all-extras
 ```bash
 just all
 just butcher-test
-just docs -W --keep-going
+just docs -W --keep-going -E
 just check-dist
 ```
 

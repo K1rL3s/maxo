@@ -24,20 +24,6 @@
 он не подходит, поскольку оставляет кавычки без изменений.
 ``md.quote`` ставит обратную косую черту перед метасимволами Markdown.
 
-.. code-block:: python
-
-    from maxo import Router, html, md
-    from maxo.enums import TextFormat
-    from maxo.types import MessageCreated
-
-    router = Router()
-
-    @router.message_created()
-    async def show_formats(update: MessageCreated) -> None:
-        text = update.text or "Текста нет"
-        await update.answer_text(html.strong(html.quote(text)), format=TextFormat.HTML)
-        await update.answer_text(md.strong(md.quote(text)), format=TextFormat.MARKDOWN)
-
 Оба объекта поддерживают также ``emphasized``, ``underline``,
 ``strikethrough``, ``monospaced``, ``heading``, ``highlighted``,
 ``blockquote`` и ``link(value, link)``.
