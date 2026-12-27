@@ -1,8 +1,4 @@
-from collections.abc import (
-    Generator,
-    Iterable,
-    MutableSequence,
-)
+from collections.abc import Generator, Iterable, MutableSequence
 from copy import deepcopy
 from itertools import chain, cycle
 from typing import Self, TypeVar
@@ -28,16 +24,9 @@ def repeat_last(items: Iterable[T]) -> Generator[T, None, None]:
     except StopIteration:
         return
 
-    yield value
-
-    finished = False
     while True:
-        if not finished:
-            try:
-                value = next(items_iter)
-            except StopIteration:
-                finished = True
         yield value
+        value = next(items_iter, value)
 
 
 class KeyboardBuilder:

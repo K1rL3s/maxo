@@ -4,6 +4,8 @@ from typing import ClassVar
 from maxo.enums import UploadType
 from maxo.omit import is_defined
 from maxo.types.attachments import Attachments, AttachmentsRequests
+from maxo.types.audio_attachment import AudioAttachment
+from maxo.types.audio_attachment_request import AudioAttachmentRequest
 from maxo.types.buttons import InlineButtons
 from maxo.types.callback_button import CallbackButton
 from maxo.types.clipboard_button import ClipboardButton
@@ -116,11 +118,14 @@ def validate_attachments(
             if keyboards > 1:
                 raise ValueError("Допустимо только одно вложение inline_keyboard")
             KeyboardValidator().validate_keyboard(item.payload.buttons)
-        elif len(items) > 1 and isinstance(
-            item,
-            StickerAttachmentRequest | StickerAttachment,
-        ):
+        elif len(items) == 1:
+            continue
+        elif isinstance(item, StickerAttachmentRequest | StickerAttachment):
             raise ValueError("Вложение sticker должно быть единственным в сообщении")
+        elif isinstance(item, AudioAttachmentRequest | AudioAttachment) or (
+            isinstance(item, InputFile) and item.type == UploadType.AUDIO
+        ):
+            raise ValueError("Вложение audio должно быть единственным в сообщении")
         elif isinstance(item, ContactAttachmentRequest | ContactAttachment):
             only_with_keyboard = "contact"
         elif isinstance(item, FileAttachmentRequest | FileAttachment) or (

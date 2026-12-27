@@ -5,6 +5,7 @@ import pytest
 from maxo.bot.upload import UploadConfig
 from maxo.enums import AttachmentRequestType, ButtonType, ChatType, UploadType
 from maxo.types import (
+    AudioAttachment,
     BotAddedToChat,
     CommentMessage,
     CommentMessageBody,
@@ -183,3 +184,26 @@ async def test_preflight_uses_the_button_and_attachment_types_sent_to_max() -> N
     document.type = AttachmentRequestType.IMAGE
     with pytest.raises(ValueError, match="file"):
         await message.build_attachments([document, document])
+
+
+async def test_audio_must_be_sent_alone_before_upload() -> None:
+    bot = AsyncMock()
+    bot.get_upload_url.side_effect = AssertionError
+    message = make_message().as_(bot)
+    keyboard = [[MessageButton(text="Да")]]
+    with pytest.raises(ValueError, match="audio"):
+        await message.send_media(
+            BufferedInputFile.audio(b"audio", "song.mp3"),
+            keyboard=keyboard,
+        )
+
+    audio = AudioAttachment.factory("https://example.org/song.mp3", "song")
+    update = MessageCallback(callback=make_callback(), timestamp=NOW).as_(bot)
+    with pytest.raises(ValueError, match="audio"):
+        await update.callback_answer(message=NewMessageBody(attachments=[audio, audio]))
+    assert not bot.mock_calls
+
+    builder = AttachmentRequestBuilder().add_audio("song")
+    assert builder.build() == [audio.to_request()]
+    with pytest.raises(ValueError, match="audio"):
+        builder.add_video("video").build()
