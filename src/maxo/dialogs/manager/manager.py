@@ -411,12 +411,11 @@ class ManagerImpl(DialogManager):
                     and media_sources == stack.last_media_sources
                     and old_message is not None
                     and old_message.message_id == stack.last_message_id
-                    and [item.type for item in old_message.media]
-                    == [item.type for item in new_message.media]
+                    and new_message.matches_media_types(old_message.media)
                 )
                 await self._load_cached_media(new_message)
             else:
-                media_sources = []
+                media_sources = None
 
             self._ensure_stack_compatible(stack, new_message)
 
@@ -430,6 +429,10 @@ class ManagerImpl(DialogManager):
                 # nothing changed so nothing to save
                 # we do not have the actual version of message
                 loggers.dialogs.debug("MessageNotModified, not storing ids")
+            except Exception:
+                if new_message.show_mode is ShowMode.EDIT and stack.last_media_sources:
+                    await self.storage().invalidate_media_sources(stack)
+                raise
             else:
                 self._save_last_message(sent_message, media_sources)
 

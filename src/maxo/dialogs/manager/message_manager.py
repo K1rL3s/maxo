@@ -260,7 +260,11 @@ class MessageManager(MessageManagerProtocol):
         old_message: OldMessage,
     ) -> Message:
         if self._need_two_step_media_edit(new_message, old_message):
-            await self._edit(bot, new_message, old_message, media=[])
+            try:
+                await self._edit(bot, new_message, old_message, media=[])
+            except MaxBotBadRequestError as err:
+                if "message is not modified" not in err.message:
+                    raise
         await self._edit(bot, new_message, old_message, media=new_message.media)
         message = await bot.get_message_by_id(message_id=old_message.message_id)
         await self._save_media_ids(new_message, message)
@@ -346,7 +350,9 @@ class MessageManager(MessageManagerProtocol):
             for attach in (sent_message.body.attachments or [])
             if isinstance(attach, MediaAttachments)
         ]
-        for media, sent in zip(new_message.media, sent_media, strict=False):
+        if not new_message.matches_media_types(sent_media):
+            return
+        for media, sent in zip(new_message.media, sent_media, strict=True):
             if not await new_message.can_cache_media(media):
                 continue
             await self.media_id_storage.save_media_id(

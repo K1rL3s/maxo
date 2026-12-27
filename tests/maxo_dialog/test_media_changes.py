@@ -17,6 +17,7 @@ from maxo.dialogs.test_tools.memory_storage import JsonMemoryStorage
 from maxo.dialogs.widgets.media import DynamicMedia
 from maxo.dialogs.widgets.text import Const
 from maxo.enums import AttachmentType, ChatType
+from maxo.errors import MaxBotBadRequestError
 from maxo.fsm import State, StatesGroup
 from maxo.fsm.key_builder import DefaultKeyBuilder
 from maxo.routing.events import MaxoUpdate
@@ -139,7 +140,11 @@ async def test_shared_cache_does_not_change_another_chats_media(bot: AsyncMock) 
     assert len(bot.edit_message.await_args.kwargs["attachments"]) == 1
 
 
-async def test_album_reorder_is_retried_after_failed_edit(bot: AsyncMock) -> None:
+@pytest.mark.parametrize("restore_original", [False, True])
+async def test_album_reorder_is_retried_after_failed_edit(
+    bot: AsyncMock,
+    restore_original: bool,
+) -> None:
     media = [
         MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
         MediaAttachment(AttachmentType.IMAGE, url="https://a.test/2"),
@@ -150,15 +155,27 @@ async def test_album_reorder_is_retried_after_failed_edit(bot: AsyncMock) -> Non
     await client.send("start")
 
     media.reverse()
-    bot.edit_message.side_effect = [None, RuntimeError("failed"), None, None]
-    bot.get_message_by_id.return_value = sent_message(1, "new-b", "new-a")
+    bot.edit_message.side_effect = [
+        None,
+        RuntimeError("failed"),
+        MaxBotBadRequestError(
+            code="400",
+            error="bad_request",
+            message="message is not modified",
+        ),
+        None,
+    ]
     with pytest.raises(RuntimeError, match="failed"):
         await refresh(client, original)
+    if restore_original:
+        media.reverse()
+    expected = ["a", "b"] if restore_original else ["b", "a"]
+    bot.get_message_by_id.return_value = sent_message(1, *expected)
     await refresh(client, original)
 
     edits = [call.kwargs["attachments"] for call in bot.edit_message.await_args_list]
     assert [len(edit) for edit in edits] == [0, 2, 0, 2]
-    assert [item.payload.token for item in edits[-1]] == ["b", "a"]
+    assert [item.payload.token for item in edits[-1]] == expected
 
 
 @pytest.mark.parametrize("missing_between_renders", [False, True])
@@ -273,3 +290,20 @@ async def test_url_cleared_during_send_keeps_next_album_token(bot: AsyncMock) ->
         type=AttachmentType.IMAGE,
         media_id=MediaId(token=second_id),
     )
+
+
+async def test_partial_album_response_does_not_mix_up_tokens(bot: AsyncMock) -> None:
+    storage = AsyncMock(spec=MediaIdStorageProtocol)
+    sent = sent_message(1, "second")
+    bot.send_message.return_value = SendMessageResult(message=sent)
+    message = NewMessage(
+        recipient=sent.recipient,
+        media=[
+            MediaAttachment(AttachmentType.IMAGE, url="https://a.test/1"),
+            MediaAttachment(AttachmentType.IMAGE, url="https://a.test/2"),
+        ],
+    )
+
+    await MessageManager(storage).show_message(bot, message, old_message=None)
+
+    storage.save_media_id.assert_not_awaited()

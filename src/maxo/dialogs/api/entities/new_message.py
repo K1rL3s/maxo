@@ -91,6 +91,9 @@ class NewMessage(MaxoType):
         mtime = self._file_mtimes[media.path]
         return mtime is not None and mtime == await _file_mtime_ns(media.path)
 
+    def matches_media_types(self, media: list[MediaAttachments]) -> bool:
+        return [item.type for item in self.media] == [item.type for item in media]
+
 
 async def _file_mtime_ns(path: Path | str) -> int | None:
     try:
