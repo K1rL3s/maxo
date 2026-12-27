@@ -25,6 +25,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR TH
 OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
+import dataclasses
 import html
 import re
 from abc import ABC, abstractmethod
@@ -258,9 +259,8 @@ markdown_decoration = MarkdownDecoration()
 def _sorted_unique_entities(
     entities: list[MarkupElements] | None,
 ) -> list[MarkupElements]:
-    by_span: dict[tuple[int, int], list[MarkupElements]] = {}
+    unique: dict[tuple[type, tuple[object, ...]], MarkupElements] = {}
     for entity in entities or ():
-        group = by_span.setdefault((entity.offset, -entity.length), [])
-        if entity not in group:
-            group.append(entity)
-    return [entity for span in sorted(by_span) for entity in by_span[span]]
+        values = tuple(getattr(entity, f.name) for f in dataclasses.fields(entity))
+        unique.setdefault((type(entity), values), entity)
+    return sorted(unique.values(), key=lambda item: (item.offset, -item.length))

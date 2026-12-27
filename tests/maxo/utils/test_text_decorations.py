@@ -310,3 +310,13 @@ def test_different_mention_payloads_are_preserved() -> None:
     text = Text.from_entities("Name", [first, second])
 
     assert text.render() == ("Name", [second, first])
+
+
+def test_only_identical_link_payloads_are_removed() -> None:
+    first = LinkMarkup(from_=0, length=4, url="https://example.org/a")
+    second = LinkMarkup(from_=0, length=4, url="https://example.org/b")
+    duplicate = LinkMarkup(from_=0, length=4, url=first.url)
+
+    text = Text.from_entities("Name", [first, second, duplicate])
+
+    assert text.render() == ("Name", [second, first])
