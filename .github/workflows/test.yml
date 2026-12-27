@@ -40,18 +40,8 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0
 
-      - name: Install dependencies with ${{ matrix.dependency-resolution }} resolution
-        run: |
-          uv sync --all-groups
-
-      - name: Run tests with coverage
-        id: pytest
-        run: |
-          just test --cov-report=xml
-
-      - name: Run butcher tests
-        run: |
-          just butcher-test
+      - name: Run tests with coverage and butcher tests
+        run: just test-all -s test-${{ matrix.python-version }} -- --cov-report=xml
 
       - name: Upload coverage.xml artifact
         if: runner.os == 'Linux'

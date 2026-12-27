@@ -35,20 +35,33 @@ uv sync --all-groups
 
 ## Проверка кода
 
-Перед отправкой PR убедитесь, что код проходит все проверки.
+На текущей версии Python `just test` запускает основные тесты из `tests/` и
+показывает покрытие. Для тестов генератора из `butcher/tests` используйте
+`just butcher-test`. Обе команды принимают аргументы pytest и работают без
+порога покрытия. Например, `just test -k maxo_dialog` запустит тесты диалогов.
 
-С помощью `just`:
+Перед отправкой PR запустите `just all`. Команда один раз выполняет `just lint`
+и `just mypy`, затем запускает `just test-all`. На этапе `just lint` Ruff и
+Black могут изменить файлы.
 
-```bash
-just lint          # ruff, black, codespell, slotscheck, bandit
-just mypy          # строгая проверка типов
-just test          # pytest с покрытием
-just butcher-test  # тесты генератора, их гоняет CI
-just test-all      # nox - тесты на Python 3.12, 3.13, 3.14
-just all           # всё вместе
-```
+Команда `just test-all` запускает nox на Python 3.12, 3.13 и 3.14. По умолчанию
+nox создаёт новое окружение для каждой версии. Если нужный интерпретатор
+недоступен, проверка завершается с ошибкой. В каждой сессии сначала идут
+тесты из `tests/`. Они должны покрывать не меньше 90% кода в `src/`. После
+успешной проверки nox запускает `butcher/tests`.
 
-Или напрямую, теми же командами, что и CI:
+`just test-all -s test-3.14 -- --cov-report=xml` запускает сессию для
+Python 3.14 и сохраняет отчёт в `coverage.xml`. Аргументы после `--`
+получает только `pytest tests/`.
+
+Рецепты `just` разбивают аргументы с пробелами на части. В таких случаях
+запускайте `uv run --only-group tests nox`. Для выборочной проверки подойдёт
+`uv run pytest tests/ -k "test_concurrent_events or test_should_use_resumable"`.
+
+Чтобы проверить минимальные версии прямых зависимостей на всех версиях
+Python, запустите `UV_RESOLUTION=lowest-direct just test-all`.
+
+Проверить код и тесты без `just` и автоисправлений можно через `uv`.
 
 ```bash
 uv run ruff check --no-fix .
@@ -57,11 +70,11 @@ uv run mypy --config-file pyproject.toml
 uv run codespell src examples
 PYTHONPATH=src uv run slotscheck -m maxo
 uv run bandit -c pyproject.toml src -r
-uv run pytest tests/ --cov=src --cov-report=term --cov-report=xml
-uv run --group butcher pytest butcher/tests
+uv run --only-group tests nox
 ```
 
-Флаги важны: `ruff` настроен с `fix = true`, поэтому без `--no-fix` он правит файлы вместо проверки, а `bandit` без `-c pyproject.toml` не видит секцию `skips` и падает на собственном коде проекта. По той же причине `just lint` не только проверяет, но и форматирует дерево: рецепты `ruff` и `black` внутри него запускаются без `--check`. Перед PR это удобно, но если нужно именно увидеть, что найдёт CI, ничего не меняя, - берите команды выше.
+У Ruff включено `fix = true`, поэтому для проверки нужен `--no-fix`.
+Флаг `-c pyproject.toml` указывает Bandit, где искать список исключений `skips`.
 
 Если pytest встречает неизвестный маркер или неизвестную настройку в
 `[tool.pytest.ini_options]`, он завершает работу с ошибкой. Проверки
@@ -71,7 +84,7 @@ uv run --group butcher pytest butcher/tests
 
 На Linux, Windows и macOS CI запускает линтеры на Python 3.14. Проверка типов
 и тесты охватывают Python 3.12, 3.13 и 3.14. Для каждой версии Python CI
-запускает тесты maxo и генератора в режимах `lowest-direct` и `highest`.
+запускает по одной сессии nox в режимах `lowest-direct` и `highest`.
 Покрытие CI собирает на всех трёх ОС, но только на Linux сохраняет
 `coverage.xml` как артефакт и отправляет отчёт в Codecov.
 

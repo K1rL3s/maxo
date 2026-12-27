@@ -22,7 +22,7 @@
 uv sync --all-groups   # все extras, иначе падают тесты интеграций
 just lint              # ruff + black + codespell + slotscheck + bandit
 just mypy
-just test              # аргументы pytest: just test -k dialogs
+just test -k maxo_dialog
 uv run pytest tests/path/test_file.py::test_name -v
 ```
 
@@ -309,7 +309,15 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
   `on_error`, `page=0` и `page > max`, пустой `ListGroup`.
 - Hooks и transport сверяй с `tests/maxo_webhook`; секрет webhook тестируй в
   положительном и отрицательном сценарии.
-- Покрытие 90%+: `uv run pytest tests/ --cov=src --cov-report=term`.
+- Для выборочного запуска используй `just test` для `tests/` или
+  `just butcher-test` для `butcher/tests`. Обе команды принимают аргументы pytest
+  и работают без порога покрытия.
+- `just test-all` запускает nox из группы `tests`. Для Python 3.12, 3.13 и 3.14
+  nox создаёт отдельные окружения с группами `tests`, `butcher` и всеми extras.
+  В каждом сначала идут тесты из `tests/` с порогом покрытия `src/` в 90%,
+  затем тесты из `butcher/tests`.
+- `just all` один раз выполняет `just lint` с автоисправлениями и `just mypy`,
+  затем запускает `just test-all`.
 
 ## Документация и примеры
 
@@ -339,14 +347,13 @@ Butcher генерирует часть файлов в `src/maxo/types`, `src/m
   -r`. Для шага slotscheck оставь `shell: bash`, чтобы команда с
   `PYTHONPATH=src` работала и на Windows.
 - В `test.yml` на каждой ОС проверь все сочетания Python 3.12-3.14 с
-  `lowest-direct` и `highest`. Во всех 18 запусках выполняй
-  `just test --cov-report=xml` и `just butcher-test`. Только на Linux
+  `lowest-direct` и `highest`. В каждом из 18 заданий запускай одну сессию
+  nox, например `just test-all -s test-3.14 -- --cov-report=xml`.
+  Аргументы после `--` получает только `pytest tests/`. Только на Linux
   сохраняй `coverage.xml` как артефакт и отправляй отчёт в Codecov.
-  Команда `just test-all` (nox) в CI не используется.
-- Резолвинг в `test.yml` задаёт `UV_RESOLUTION` на уровне job, не `uv sync
-  --resolution`: иначе `uv run` в рецептах перерезолвил бы до `highest` и
-  `lowest-direct` тестировал бы свежие версии. Локально:
-  `UV_RESOLUTION=lowest-direct just test`.
+- Задавай `UV_RESOLUTION` на уровне задания, чтобы и `uv run`, и `uv sync`
+  в nox использовали один режим подбора зависимостей. Для локальной проверки
+  минимальных версий запусти `UV_RESOLUTION=lowest-direct just test-all`.
 - Python ставит `setup-uv` входом `python-version`, `actions/setup-python` нет.
   В `test.yml` разделяй кэш `uv` по ОС и режиму подбора зависимостей через
   `cache-suffix: ${{ matrix.os }}-${{ matrix.dependency-resolution }}`.

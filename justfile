@@ -50,8 +50,8 @@ check-dist: build
 docs *args:
     uv run sphinx-build -b html docs docs/_build/html {{ args }}
 
-test-all:
-    uv run nox
+test-all *args:
+    uv run --only-group tests nox {{ args }}
 
 butcher *args:
     uv run --group butcher python -m butcher {{ args }}
