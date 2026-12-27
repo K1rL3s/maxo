@@ -78,6 +78,7 @@ async def test_strategy_scopes_state_data_and_lock(
         saved if strategy is FSMStrategy.GLOBAL_USER else empty
     )
     assert await dispatch(-43, 18) == empty
+    assert await dispatch(0, 0) == empty
 
 
 @pytest.mark.parametrize(
