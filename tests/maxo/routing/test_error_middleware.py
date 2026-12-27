@@ -89,7 +89,7 @@ async def test_feed_max_update_logs_unhandled_exception(
 
     (record,) = [item for item in caplog.records if item.name == "maxo.dispatcher"]
     assert record.levelno == logging.ERROR
-    assert record.exc_info is not None
+    assert record.exc_info
     assert record.exc_info[1] is error
     assert "MessageRemoved" in record.getMessage()
     assert "marker=42" in record.getMessage()

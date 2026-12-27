@@ -12,15 +12,20 @@ permissions:
 
 jobs:
   lint:
-    name: Lint (Python 3.14)
-    runs-on: ubuntu-latest
+    name: Lint (${{ matrix.os }}, Python 3.14)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: 0.11.28
           python-version: "3.14"
@@ -42,6 +47,7 @@ jobs:
           uv run codespell src examples
 
       - name: Run slotscheck
+        shell: bash
         run: |
           PYTHONPATH=src uv run slotscheck -m maxo
 
@@ -50,11 +56,12 @@ jobs:
           uv run bandit -c pyproject.toml src -r
 
   mypy:
-    name: mypy (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: mypy (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
         python-version: [ "3.12", "3.13", "3.14" ]
 
     steps:
@@ -63,7 +70,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: 0.11.28
           python-version: ${{ matrix.python-version }}
