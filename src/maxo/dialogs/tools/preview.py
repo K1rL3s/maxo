@@ -343,7 +343,8 @@ async def create_button(
         )
     except Exception:
         loggers.dialogs.debug("Click %s", callback)
-    state = manager.current_context().state
+    else:
+        state = manager.current_context().state
     return RenderButton(title=title, state=state.state or "")
 
 
@@ -449,18 +450,13 @@ async def create_window(
     raw_text = message.text or ""
     text = html.escape(raw_text) if message.parse_mode is None else raw_text
 
-    if message.keyboard is not None:
-        keyboard = await render_inline_keyboard(
-            state,
-            message.keyboard,
-            manager,
-            dialog,
-            simulate_events,
-        )
-        reply_keyboard: list[list[RenderButton]] = []
-    else:
-        keyboard = []
-        reply_keyboard = []
+    keyboard = await render_inline_keyboard(
+        state,
+        message.keyboard or [],
+        manager,
+        dialog,
+        simulate_events,
+    )
 
     media = message.media[0] if message.media else None
     return RenderWindow(
@@ -469,7 +465,7 @@ async def create_window(
         state_name=state._state or "",
         photo=create_photo(media=media),
         keyboard=keyboard,
-        reply_keyboard=reply_keyboard,
+        reply_keyboard=[],
         text_input=await render_input(
             manager=manager,
             state=state,

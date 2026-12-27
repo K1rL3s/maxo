@@ -22,7 +22,7 @@ from maxo.dialogs.widgets.kbd import (
 )
 from maxo.dialogs.widgets.text import Const
 from maxo.fsm import State, StatesGroup
-from maxo.types import MessageButton
+from maxo.types import MessageButton, MessageCallback
 
 
 class Preview(StatesGroup):
@@ -112,3 +112,25 @@ async def test_preview_requires_start_to_enter_another_dialog() -> None:
 
     assert 'keyboard-button-disabled">Переключить</span>' in html
     assert 'class="keyboard-button">Запустить</a>' in html
+
+
+async def test_preview_disables_transition_after_handler_error() -> None:
+    async def fail(
+        event: MessageCallback,
+        button: Button,
+        manager: DialogManager,
+    ) -> None:
+        await manager.next()
+        raise RuntimeError
+
+    window = Window(
+        Const("Меню"),
+        Button(Const("Выбрать"), id="go", on_click=fail),
+        state=Preview.main,
+    )
+    dp = Dispatcher()
+    dp.include(Dialog(window, Window(Const("Детали"), state=Preview.details)))
+
+    html = await render_preview_content(dp, simulate_events=True)
+
+    assert 'keyboard-button-disabled">Выбрать</span>' in html
