@@ -159,9 +159,15 @@ class Router(BaseRouter):
         elif issubclass(update_type, BeforeShutdown):
             self._set_started(started=False)
 
-        observer = self.observers.get(update_type)
+        observers = self.observers
+        observer = observers.get(update_type)
         if observer is None:
-            return await self.trigger_child(ctx)
+            for base in update_type.__mro__[1:]:
+                observer = observers.get(base)
+                if observer is not None:
+                    break
+            else:
+                return await self.trigger_child(ctx)
 
         chain_middlewares = observer.middleware.outer.wrap_middlewares(
             partial(self._trigger, observer=observer),
