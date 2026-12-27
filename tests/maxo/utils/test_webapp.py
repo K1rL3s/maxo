@@ -196,15 +196,15 @@ def test_check_webapp_signature_tampered_blank_field(old: str, new: str) -> None
     assert check_webapp_signature(TOKEN, init_data.replace(old, new)) is False
 
 
-@pytest.mark.parametrize("key", ["hash", "query_id"])
+@pytest.mark.parametrize(
+    "duplicate",
+    ["hash=bad", "query_id=test_query_id", "%61uth_date="],
+)
 def test_check_webapp_signature_rejects_duplicate_keys(
     valid_init_data: str,
-    key: str,
+    duplicate: str,
 ) -> None:
-    data = dict(parse_qsl(valid_init_data))
-    duplicate = urlencode({key: data[key]})
-
-    assert not check_webapp_signature(TOKEN, f"{valid_init_data}&{duplicate}")
+    assert not check_webapp_signature(TOKEN, f"{duplicate}&{valid_init_data}")
 
 
 def test_safe_parse_webapp_init_data_uppercase_hash(valid_init_data: str) -> None:

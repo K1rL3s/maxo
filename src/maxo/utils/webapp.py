@@ -33,7 +33,6 @@ import json
 from collections.abc import Callable
 from dataclasses import fields
 from datetime import timedelta
-from operator import itemgetter
 from time import time
 from typing import Any
 from urllib.parse import parse_qsl
@@ -76,18 +75,14 @@ def check_webapp_signature(
         pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
     except ValueError:
         return False
-    parsed_data: dict[str, str] = {}
-    for key, value in pairs:
-        if key in parsed_data:
-            return False
-        parsed_data[key] = value
-    if "hash" not in parsed_data:
+    parsed_data = dict(pairs)
+    if len(parsed_data) != len(pairs):
         return False
-    hash_ = parsed_data.pop("hash")
+    hash_ = parsed_data.pop("hash", "")
+    if not hash_ or not hash_.isascii():
+        return False
 
-    data_check_string = "\n".join(
-        f"{k}={v}" for k, v in sorted(parsed_data.items(), key=itemgetter(0))
-    )
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed_data.items()))
     secret_key = hmac.new(
         key=b"WebAppData",
         msg=token.encode(),
@@ -98,10 +93,7 @@ def check_webapp_signature(
         msg=data_check_string.encode(errors="surrogatepass"),
         digestmod=hashlib.sha256,
     ).hexdigest()
-    if not hmac.compare_digest(
-        calculated_hash.encode(),
-        hash_.encode(errors="surrogatepass").lower(),
-    ):
+    if not hmac.compare_digest(calculated_hash, hash_.lower()):
         return False
     if max_age is None:
         return True
