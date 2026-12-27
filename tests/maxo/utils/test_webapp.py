@@ -1,9 +1,10 @@
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from typing import Any
-from unittest.mock import Mock
-from urllib.parse import urlencode
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qsl, urlencode
 
 import pytest
 
@@ -193,3 +194,64 @@ def test_check_webapp_signature_tampered_blank_field(old: str, new: str) -> None
     init_data = generate_test_init_data(TOKEN, {**TEST_DATA, "start_param": ""})
 
     assert check_webapp_signature(TOKEN, init_data.replace(old, new)) is False
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    ["hash=bad", "query_id=test_query_id", "%61uth_date="],
+)
+def test_check_webapp_signature_rejects_duplicate_keys(
+    valid_init_data: str,
+    duplicate: str,
+) -> None:
+    assert not check_webapp_signature(TOKEN, f"{duplicate}&{valid_init_data}")
+
+
+def test_safe_parse_webapp_init_data_uppercase_hash(valid_init_data: str) -> None:
+    data = dict(parse_qsl(valid_init_data))
+    data["hash"] = data["hash"].upper()
+
+    assert safe_parse_webapp_init_data(TOKEN, urlencode(data)).hash == data["hash"]
+
+
+@pytest.mark.parametrize(("age", "limit"), [(0, 0), (1, 60), (60, 60)])
+def test_safe_parse_webapp_init_data_within_age_limit(age: int, limit: int) -> None:
+    init_data = generate_test_init_data(TOKEN, {"auth_date": "100", "user": "Test"})
+
+    with patch("maxo.utils.webapp.time", return_value=100.5 + age):
+        parsed = safe_parse_webapp_init_data(
+            TOKEN,
+            init_data,
+            loads=lambda name: {"id": 1, "first_name": name},
+            max_age=timedelta(seconds=limit),
+        )
+
+    assert parsed.auth_date == "100"
+    assert parsed.user.first_name == "Test"
+
+
+def test_safe_parse_webapp_init_data_zero_age_limit(valid_init_data: str) -> None:
+    with (
+        patch("maxo.utils.webapp.time", return_value=int(TEST_DATA["auth_date"]) + 1),
+        pytest.raises(InvalidWebAppInitDataError),
+    ):
+        safe_parse_webapp_init_data(TOKEN, valid_init_data, max_age=timedelta())
+
+
+@pytest.mark.parametrize(
+    "auth_date",
+    [None, "", "100.0", "١٠٠", "39", "101", pytest.param("9" * 5000, id="too-long")],
+)
+def test_check_webapp_signature_invalid_auth_date(auth_date: str | None) -> None:
+    data = {"user": TEST_DATA["user"]}
+    if auth_date is not None:
+        data["auth_date"] = auth_date
+    init_data = generate_test_init_data(TOKEN, data)
+
+    assert check_webapp_signature(TOKEN, init_data)
+    with patch("maxo.utils.webapp.time", return_value=100):
+        assert not check_webapp_signature(
+            TOKEN,
+            init_data,
+            max_age=timedelta(minutes=1),
+        )

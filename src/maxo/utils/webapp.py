@@ -32,7 +32,8 @@ import hmac
 import json
 from collections.abc import Callable
 from dataclasses import fields
-from operator import itemgetter
+from datetime import timedelta
+from time import time
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -64,36 +65,43 @@ class WebAppInitData(MaxoType):
     start_param: str | None = None
 
 
-def check_webapp_signature(token: str, init_data: str) -> bool:
+def check_webapp_signature(
+    token: str,
+    init_data: str,
+    *,
+    max_age: timedelta | None = None,
+) -> bool:
     try:
-        parsed_data = dict(
-            parse_qsl(init_data, keep_blank_values=True, strict_parsing=True),
-        )
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
     except ValueError:
-        # Init data is not a valid query string
         return False
-    if "hash" not in parsed_data:
-        # Hash is not present in init data
+    parsed_data = dict(pairs)
+    if len(parsed_data) != len(pairs):
         return False
-    hash_ = parsed_data.pop("hash")
+    hash_ = parsed_data.pop("hash", "")
+    if not hash_ or not hash_.isascii():
+        return False
 
-    data_check_string = "\n".join(
-        f"{k}={v}" for k, v in sorted(parsed_data.items(), key=itemgetter(0))
-    )
-    secret_key = hmac.new(
-        key=b"WebAppData",
-        msg=token.encode(),
-        digestmod=hashlib.sha256,
-    )
-    calculated_hash = hmac.new(
-        key=secret_key.digest(),
-        msg=data_check_string.encode(errors="surrogatepass"),
-        digestmod=hashlib.sha256,
-    ).hexdigest()
-    return hmac.compare_digest(
-        calculated_hash.encode(),
-        hash_.encode(errors="surrogatepass"),
-    )
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed_data.items()))
+    secret_key = hmac.digest(b"WebAppData", token.encode(), hashlib.sha256)
+    calculated_hash = hmac.digest(
+        secret_key,
+        data_check_string.encode(errors="surrogatepass"),
+        hashlib.sha256,
+    ).hex()
+    if not hmac.compare_digest(calculated_hash, hash_.lower()):
+        return False
+    if max_age is None:
+        return True
+
+    auth_date = parsed_data.get("auth_date", "")
+    if not auth_date.isascii() or not auth_date.isdecimal():
+        return False
+    try:
+        timestamp = int(auth_date)
+    except ValueError:
+        return False
+    return 0 <= int(time()) - timestamp <= max_age.total_seconds()
 
 
 def parse_webapp_init_data(
@@ -122,8 +130,9 @@ def safe_parse_webapp_init_data(
     init_data: str,
     *,
     loads: Callable[..., Any] = json.loads,
+    max_age: timedelta | None = None,
 ) -> WebAppInitData:
-    if check_webapp_signature(token, init_data):
+    if check_webapp_signature(token, init_data, max_age=max_age):
         return parse_webapp_init_data(init_data, loads=loads)
     raise InvalidWebAppInitDataError("Invalid init data signature")
 
