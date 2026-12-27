@@ -432,10 +432,9 @@ class ManagerImpl(DialogManager):
         return bool(self.middleware_data.get(EVENT_SIMULATED))
 
     def _get_last_message(self) -> OldMessage | None:
-        if isinstance(self.event, ErrorEvent):
-            event = self.event.update.update
-        else:
-            event = self.event
+        event = self.event
+        if isinstance(event, ErrorEvent):
+            event = event.event
         if isinstance(event, MessageCallback) and event.message is not None:
             body = event.message.body
             return OldMessage(
@@ -450,16 +449,17 @@ class ManagerImpl(DialogManager):
         if not stack.last_message_id:
             return None
         event_context: EventContext = self.middleware_data[EVENT_CONTEXT_KEY]
+        user_id = (
+            event.user.id
+            if isinstance(event, MessageCallback)
+            else event_context.user_id
+        )
         return OldMessage(
             text=UnknownText.UNKNOWN,
             recipient=Recipient(
                 chat_id=event_context.chat_id,
                 chat_type=event_context.chat_type or ChatType.CHAT,
-                user_id=(
-                    event.callback.user.user_id
-                    if isinstance(event, MessageCallback)
-                    else event_context.user_id
-                ),
+                user_id=user_id,
             ),
             message_id=stack.last_message_id,
             sequence_id=stack.last_sequence_id or 0,

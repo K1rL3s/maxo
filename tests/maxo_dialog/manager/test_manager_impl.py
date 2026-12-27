@@ -26,7 +26,7 @@ from maxo.dialogs.api.exceptions import (
     NoContextError,
 )
 from maxo.dialogs.api.internal import CONTEXT_KEY, STACK_KEY, STORAGE_KEY, FakeUser
-from maxo.dialogs.api.protocols import MessageManagerProtocol, MessageNotModified
+from maxo.dialogs.api.protocols import MessageNotModified
 from maxo.dialogs.manager.bg_manager import BgManager
 from maxo.dialogs.manager.manager import ManagerImpl
 from maxo.enums import AttachmentType, ChatType
@@ -654,14 +654,44 @@ class TestLoadCachedMedia:
 
 
 class TestGetLastMessage:
-    def test_restores_from_stack_for_callback(self) -> None:
-        stack = Stack(_id=DEFAULT_STACK_ID, last_message_id="55", last_sequence_id=55)
-        manager = make_manager(stack=stack, event=make_callback(with_message=False))
+    @pytest.mark.parametrize(
+        ("chat_id", "chat_type", "expected_type"),
+        [
+            (10, ChatType.DIALOG, ChatType.DIALOG),
+            (-42, ChatType.CHANNEL, ChatType.CHANNEL),
+            (None, None, ChatType.CHAT),
+        ],
+    )
+    async def test_restores_from_stack_for_callback(
+        self,
+        chat_id: int | None,
+        chat_type: ChatType | None,
+        expected_type: ChatType,
+    ) -> None:
+        location = LocationAttachment(latitude=1.5, longitude=2.5)
+        stack = Stack(
+            _id=DEFAULT_STACK_ID,
+            last_message_id="saved",
+            last_sequence_id=55,
+            last_attachments=[location],
+        )
+        manager = make_manager(event=make_callback(with_message=False), stack=stack)
+        context: EventContext = manager.middleware_data[EVENT_CONTEXT_KEY]
+        context.chat_id = chat_id
+        context.chat_type = chat_type
+        context.user = None
+        context.user_id = None
+        messages = message_manager(manager)
 
-        old_message = manager._get_last_message()
+        await manager.reset_stack()
 
-        assert old_message is not None
-        assert old_message.message_id == "55"
+        assert messages.remove_kbd.await_args.kwargs["old_message"] == OldMessage(
+            recipient=Recipient(chat_type=expected_type, chat_id=chat_id, user_id=1),
+            message_id="saved",
+            sequence_id=55,
+            text=UnknownText.UNKNOWN,
+            attachments=[location],
+        )
 
     def test_returns_none_without_last_message(self) -> None:
         manager = make_manager(event=make_callback(with_message=False))
@@ -703,41 +733,6 @@ class TestClosedManager:
         assert info.value.__context__ is None
 
 
-@pytest.mark.parametrize(
-    ("chat_id", "chat_type", "expected_type"),
-    [(-42, ChatType.CHANNEL, ChatType.CHANNEL), (None, None, ChatType.CHAT)],
-)
-async def test_reset_stack_without_callback_message(
-    chat_id: int | None,
-    chat_type: ChatType | None,
-    expected_type: ChatType,
-) -> None:
-    location = LocationAttachment(latitude=1.5, longitude=2.5)
-    stack = Stack(
-        last_message_id="saved",
-        last_sequence_id=55,
-        last_attachments=[location],
-    )
-    manager = make_manager(event=make_callback(with_message=False), stack=stack)
-    context: EventContext = manager.middleware_data[EVENT_CONTEXT_KEY]
-    context.chat_id = chat_id
-    context.chat_type = chat_type
-    context.user = None
-    context.user_id = None
-    messages = AsyncMock(spec=MessageManagerProtocol)
-    manager.message_manager = messages
-
-    await manager.reset_stack()
-
-    assert messages.remove_kbd.await_args.kwargs["old_message"] == OldMessage(
-        recipient=Recipient(chat_type=expected_type, chat_id=chat_id, user_id=1),
-        message_id="saved",
-        sequence_id=55,
-        text=UnknownText.UNKNOWN,
-        attachments=[location],
-    )
-
-
 async def test_reset_stack_prefers_original_callback_message_on_error() -> None:
     callback = make_callback()
     callback.unsafe_message.body.text = "original"
@@ -747,8 +742,7 @@ async def test_reset_stack_prefers_original_callback_message_on_error() -> None:
         stack=Stack(last_message_id="saved"),
         chat_type=ChatType.CHANNEL,
     )
-    messages = AsyncMock(spec=MessageManagerProtocol)
-    manager.message_manager = messages
+    messages = message_manager(manager)
 
     await manager.reset_stack()
 
