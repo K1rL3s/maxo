@@ -787,6 +787,7 @@ def test_upload_media_result_last_token() -> None:
     assert UploadMediaResult(token=TOKEN).last_token == TOKEN
     assert UploadMediaResult(photos=photos).last_token == PHOTO_ID
     assert UploadMediaResult(token=TOKEN, photos=photos).last_token == TOKEN
+    assert UploadMediaResult(token="", photos=photos).last_token == ""
 
 
 def test_base_message_button_accessors() -> None:
@@ -1580,9 +1581,9 @@ def test_upload_media_result_accessors() -> None:
     assert result.unsafe_photos == {}
     assert result.unsafe_token == TOKEN
 
-    with pytest.raises(AttributeIsEmptyError):
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.file_id "):
         _ = UploadMediaResult().unsafe_file_id
-    with pytest.raises(AttributeIsEmptyError):
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.photos "):
         _ = UploadMediaResult().unsafe_photos
-    with pytest.raises(AttributeIsEmptyError):
+    with pytest.raises(AttributeIsEmptyError, match=r"UploadMediaResult\.token "):
         _ = UploadMediaResult(photos={"1": PhotoToken(token=PHOTO_ID)}).unsafe_token
