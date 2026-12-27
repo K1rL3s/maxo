@@ -236,3 +236,23 @@ async def test_error_middleware_marks_forbidden_stack(
 
     async with asyncio.timeout(1):
         assert await middleware(event, ctx, handler) == context.id
+
+
+async def test_failed_context_save_keeps_previous_stack(
+    ctx: Ctx,
+    middleware: IntentErrorMiddleware,
+    reader: StorageProxy,
+) -> None:
+    stack = Stack(_id=DEFAULT_STACK_ID, last_message_id="old")
+    await reader.save_context(stack.push(SG.first, {}))
+    await reader.save_stack(stack)
+
+    async def handler(ctx: Ctx) -> None:
+        ctx[STACK_KEY].last_message_id = "new"
+        ctx[CONTEXT_KEY].dialog_data["invalid"] = object()
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        await middleware(message_error(ValueError()), ctx, handler)
+
+    assert (await reader.load_stack()).last_message_id == "old"
+    await reader.unlock()
