@@ -32,6 +32,7 @@ from re import Pattern
 from typing import cast
 
 from maxo.enums import MarkupElementType
+from maxo.omit import is_defined
 from maxo.types.link_markup import LinkMarkup
 from maxo.types.markup_elements import MarkupElements
 from maxo.types.user_mention_markup import UserMentionMarkup
@@ -74,9 +75,9 @@ class TextDecoration(ABC):
             return self.blockquote(value=text)
 
         if entity_type == MarkupElementType.USER_MENTION:
-            # Когда у юзеров появятся юзернеймы, поддерживать их
-            # Сейчас есть только user_id
             mention_entity = cast(UserMentionMarkup, entity)
+            if not is_defined(mention_entity.user_id):
+                return text
             return self.link(value=text, link=f"max://user/{mention_entity.user_id}")
 
         if entity_type == MarkupElementType.LINK:

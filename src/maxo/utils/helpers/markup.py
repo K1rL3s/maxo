@@ -1,3 +1,4 @@
+import dataclasses
 from collections.abc import Callable
 
 from maxo.types.markup_elements import MarkupElements
@@ -12,7 +13,7 @@ def _markup_boundaries(
     size = len(utf16_le) // 2
     ends: list[int] = []
     boundaries: list[tuple[int, MarkupElements | None]] = []
-    for entity in sorted(entities or (), key=lambda item: (item.offset, -item.length)):
+    for entity in _sorted_unique_entities(entities):
         start = entity.offset
         end = start + entity.length
         if not 0 <= start <= end <= size:
@@ -53,3 +54,13 @@ def unparse_markup[T](
     if offset < len(utf16_le):
         parts.append(text(utf16_le[offset:]))
     return parts
+
+
+def _sorted_unique_entities(
+    entities: list[MarkupElements] | None,
+) -> list[MarkupElements]:
+    unique: dict[tuple[type, tuple[object, ...]], MarkupElements] = {}
+    for entity in entities or ():
+        values = tuple(getattr(entity, f.name) for f in dataclasses.fields(entity))
+        unique.setdefault((type(entity), values), entity)
+    return sorted(unique.values(), key=lambda item: (item.offset, -item.length))
