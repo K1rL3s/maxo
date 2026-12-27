@@ -640,8 +640,8 @@ class IntentErrorMiddleware(BaseMiddleware[ErrorEvent[Any, Any]]):
         finally:
             stored_proxy: StorageProxy | None = ctx.get(STORAGE_KEY)
             if stored_proxy is not None:
+                context = ctx.get(CONTEXT_KEY)
                 try:
-                    context = ctx.get(CONTEXT_KEY)
                     if context is not None:
                         await stored_proxy.save_context(context)
                     await stored_proxy.save_stack(ctx.get(STACK_KEY))
