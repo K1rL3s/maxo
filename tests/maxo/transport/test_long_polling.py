@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from itertools import pairwise
 from time import monotonic, time
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
@@ -17,7 +16,12 @@ from maxo.transport.long_polling import LongPolling
 from maxo.types import MessageCreated
 from tests.conftest import FAST_BACKOFF, bot_info_response, response
 from tests.factories import make_bot
-from tests.maxo.conftest import RETRY_BACKOFF, subscriptions_response, update_data
+from tests.maxo.conftest import (
+    RETRY_BACKOFF,
+    assert_retry_delays,
+    subscriptions_response,
+    update_data,
+)
 
 if TYPE_CHECKING:
     from unihttp.clients.base import BaseAsyncClient
@@ -119,8 +123,7 @@ async def test_polling_recovers_after_failure(
     assert received.update.message.body.text == "recovered"
     assert logged in caplog.text
     if markers[1] == markers[0]:
-        for start, end in pairwise(attempts[:3]):
-            assert end - start >= RETRY_BACKOFF.min_delay
+        assert_retry_delays(attempts[:3])
         assert "Connection established" in caplog.text
     else:
         assert "Sleep for" not in caplog.text
