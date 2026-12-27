@@ -154,9 +154,9 @@ class Router(BaseRouter):
 
     async def trigger(self, ctx: Ctx) -> Any:
         update_type = type(ctx["update"])
-        if update_type is BeforeStartup:
+        if issubclass(update_type, BeforeStartup):
             self._set_started(started=True)
-        elif update_type is BeforeShutdown:
+        elif issubclass(update_type, BeforeShutdown):
             self._set_started(started=False)
 
         observer = self.observers.get(update_type)

@@ -130,3 +130,19 @@ async def test_standalone_router_stops_at_cycle_before_filter() -> None:
 
     with pytest.raises(StateError):
         router.include(Router())
+
+
+async def test_registered_signal_subclasses_control_lifecycle() -> None:
+    class Start(BeforeStartup): ...
+
+    class Stop(BeforeShutdown): ...
+
+    dp = Dispatcher()
+    dp.observers[Start] = dp.before_startup
+    dp.observers[Stop] = dp.before_shutdown
+
+    await dp.feed_signal(Start())
+    with pytest.raises(StateError):
+        dp.include(Router())
+    await dp.feed_signal(Stop())
+    dp.include(Router())
