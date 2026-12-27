@@ -1,27 +1,39 @@
 import logging
 import os
 
-from maxo import Bot, Dispatcher
+from maxo import Bot, Dispatcher, html, md
 from maxo.enums import TextFormat
+from maxo.routing.filters import Command, CommandObject
 from maxo.types import MessageCreated
 
-bot = Bot(os.environ["TOKEN"])
 dp = Dispatcher()
 
 
-# Html_text / md_text - сырой разбор; format задаёт отображение (HTML или Markdown)
+@dp.message_created(Command("bold"))
+async def bold_handler(update: MessageCreated, command: CommandObject) -> None:
+    text = command.args
+    if not text:
+        await update.answer_text("После /bold напиши текст")
+        return
+
+    await update.reply_text(html.strong(html.quote(text)), format=TextFormat.HTML)
+    await update.reply_text(md.strong(md.quote(text)), format=TextFormat.MARKDOWN)
+
+
 @dp.message_created()
 async def text_decoration_handler(update: MessageCreated) -> None:
-    html = update.message.body.html_text
-    md = update.message.body.md_text
-    await update.reply_text(text=html)
-    await update.reply_text(text=html, format=TextFormat.HTML)
-    await update.reply_text(text=md)
-    await update.reply_text(text=md, format=TextFormat.MARKDOWN)
+    body = update.message.body
+    if not body.text:
+        await update.answer_text("Отправь текст с форматированием")
+        return
+
+    await update.reply_text(text=body.html_text, format=TextFormat.HTML)
+    await update.reply_text(text=body.md_text, format=TextFormat.MARKDOWN)
 
 
 def main() -> None:
     logging.basicConfig(level=logging.DEBUG)
+    bot = Bot(os.environ["TOKEN"])
     dp.run_polling(bot)
 
 

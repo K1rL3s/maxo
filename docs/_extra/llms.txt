@@ -49,7 +49,7 @@
 - [Omitted](https://maxo.readthedocs.io/ru/latest/pages/botapi/omitted.html): Различие «не передано» и `None` через sentinel `Omitted` и guard-функции.
 - [Enums](https://maxo.readthedocs.io/ru/latest/pages/botapi/enums.html): Перечисления и константы для типизации параметров и событий.
 - [Updates](https://maxo.readthedocs.io/ru/latest/pages/botapi/updates.html): Модели апдейтов (`MessageCreated`, `MessageCallback` и др.).
-- [Форматирование текста](https://maxo.readthedocs.io/ru/latest/pages/botapi/text_formatting.html): HTML/Markdown и программное построение текста через `maxo.utils.formatting`.
+- [Форматирование текста](https://maxo.readthedocs.io/ru/latest/pages/botapi/text_formatting.html): Экранирование HTML и Markdown через `maxo.html.quote` и `maxo.md.quote`, чтение разметки входящих сообщений и сборка текста через `maxo.utils.formatting`.
 - [Полезные заметки](https://maxo.readthedocs.io/ru/latest/pages/useful_notes.html): Особенности поведения MAX Bot API.
 - [Changelog](https://maxo.readthedocs.io/ru/latest/pages/changelog.html): История релизов, собираемая из GitHub Releases.
 
