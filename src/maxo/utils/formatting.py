@@ -86,19 +86,9 @@ class Text(Iterable[NodeType]):
 
     @classmethod
     def from_entities(cls, text: str, entities: list[MarkupElements]) -> "Text":
-        return cls(
-            *_unparse_entities(
-                text=add_surrogates(text),
-                entities=(
-                    sorted(
-                        entities,
-                        key=lambda item: (item.offset, -item.length),
-                    )
-                    if entities
-                    else []
-                ),
-            ),
-        )
+        encoded = add_surrogates(text)
+        markup = valid_markup_or_empty(encoded, entities)
+        return cls(*_unparse_entities(encoded, markup))
 
     def render(
         self,
@@ -352,7 +342,6 @@ def _unparse_entities(
     length: int | None = None,
 ) -> Generator[NodeType, None, None]:
     if offset is None:
-        entities = valid_markup_or_empty(text, entities)
         offset = 0
     if length is None:
         length = len(text)

@@ -7,12 +7,20 @@ from maxo.utils.formatting import Bold, Italic, Text
 
 @pytest.mark.parametrize(
     ("offset", "length"),
-    [(-1, 1), (2, -1), (6, 0), (4, 2), (3, 1), (2, 1)],
+    [
+        (-1, 1),
+        (2, -1),
+        (6, 0),
+        (4, 2),
+        (3, 1),
+        (2, 1),
+        pytest.param(1, 3, id="crossing"),
+    ],
 )
 def test_invalid_range_discards_all_markup(offset: int, length: int) -> None:
     text = "<&😀*"
     entities: list[MarkupElements] = [
-        StrongMarkup(from_=0, length=1),
+        StrongMarkup(from_=0, length=2),
         EmphasizedMarkup(from_=offset, length=length),
     ]
     body = MessageBody(mid="m", seq=1, text=text, markup=entities)
@@ -59,3 +67,15 @@ def test_max_markup_uses_utf16_for_offset_and_length() -> None:
             EmphasizedMarkup(from_=12, length=7),
         ],
     )
+
+
+def test_shorter_span_at_same_start_is_nested_inside_longer_span() -> None:
+    inner = EmphasizedMarkup(from_=0, length=2)
+    outer = StrongMarkup(from_=0, length=3)
+    entities: list[MarkupElements] = [inner, outer]
+    body = MessageBody(mid="m", seq=1, text="😀a", markup=entities)
+
+    assert body.html_text == "<b><i>😀</i>a</b>"
+    assert body.md_text == "**_😀_a**"
+    assert Text.from_entities("😀a", entities).render() == ("😀a", [outer, inner])
+    assert entities == [inner, outer]

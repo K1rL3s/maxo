@@ -89,12 +89,9 @@ class TextDecoration(ABC):
         return self.quote(text)
 
     def unparse(self, text: str, entities: list[MarkupElements] | None = None) -> str:
-        return "".join(
-            self._unparse_entities(
-                add_surrogates(text),
-                sorted(entities, key=lambda item: item.offset) if entities else [],
-            ),
-        )
+        encoded = add_surrogates(text)
+        markup = valid_markup_or_empty(encoded, entities)
+        return "".join(self._unparse_entities(encoded, markup))
 
     def _unparse_entities(
         self,
@@ -104,7 +101,6 @@ class TextDecoration(ABC):
         length: int | None = None,
     ) -> Generator[str, None, None]:
         if offset is None:
-            entities = valid_markup_or_empty(text, entities)
             offset = 0
         if length is None:
             length = len(text)
