@@ -255,7 +255,8 @@
                         {% for row in window.keyboard %}
                             <div class="keyboard-row">
                                 {% for button in row %}
-                                    {% if button.state == window.state %}
+                                    {% if button.state == window.state
+                                          or button.state not in states %}
                                     <span class="keyboard-button keyboard-button-disabled">{{ button.title }}</span>
                                     {% else %}
                                     <a href="#{{ button.state|replace(':', '--') }}"

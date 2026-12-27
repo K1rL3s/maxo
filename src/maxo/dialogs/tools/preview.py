@@ -21,6 +21,7 @@ from maxo.dialogs.api.entities import (
     DialogAction,
     DialogUpdateEvent,
     EventContext,
+    MarkupVariant,
     MediaAttachment,
     NewMessage,
     ShowMode,
@@ -39,6 +40,7 @@ from maxo.dialogs.utils import split_reply_callback
 from maxo.enums import AttachmentType
 from maxo.enums.chat_type import ChatType
 from maxo.fsm import State, StatesGroup
+from maxo.omit import is_defined
 from maxo.routing.ctx import Ctx
 from maxo.routing.interfaces import BaseRouter
 from maxo.routing.middlewares.update_context import (
@@ -191,6 +193,8 @@ class FakeManager(DialogManager):
         state: State,
         show_mode: ShowMode | None = None,
     ) -> None:
+        if state.group != self.current_context().state.group:
+            raise ValueError("Cannot switch to another state group")
         self.set_state(state)
 
     async def start(
@@ -307,13 +311,13 @@ def create_photo(media: MediaAttachment | None) -> str | None:
 
 async def create_button(
     title: str,
-    callback: str,
+    callback: str | None,
     manager: FakeManager,
     state: State,
     dialog: "Dialog",
     simulate_events: bool,
 ) -> RenderButton:
-    if not simulate_events:
+    if not simulate_events or callback is None:
         return RenderButton(title=title, state=state.state or "")
     fake_user = User(
         user_id=1,
@@ -339,7 +343,8 @@ async def create_button(
         )
     except Exception:
         loggers.dialogs.debug("Click %s", callback)
-    state = manager.current_context().state
+    else:
+        state = manager.current_context().state
     return RenderButton(title=title, state=state.state or "")
 
 
@@ -387,7 +392,7 @@ async def render_input(
 
 async def render_inline_keyboard(
     state: State,
-    reply_markup: list[list[CallbackButton]],
+    reply_markup: MarkupVariant,
     manager: FakeManager,
     dialog: "Dialog",
     simulate_events: bool,
@@ -395,8 +400,8 @@ async def render_inline_keyboard(
     return [
         [
             await create_button(
-                title=button.text,
-                callback=button.payload,
+                title=button.text if is_defined(button.text) else "",
+                callback=button.payload if isinstance(button, CallbackButton) else None,
                 manager=manager,
                 dialog=dialog,
                 state=state,
@@ -445,18 +450,13 @@ async def create_window(
     raw_text = message.text or ""
     text = html.escape(raw_text) if message.parse_mode is None else raw_text
 
-    if message.keyboard is not None:
-        keyboard = await render_inline_keyboard(
-            state,
-            message.keyboard,  # type: ignore[arg-type]
-            manager,
-            dialog,
-            simulate_events,
-        )
-        reply_keyboard: list[list[RenderButton]] = []
-    else:
-        keyboard = []
-        reply_keyboard = []
+    keyboard = await render_inline_keyboard(
+        state,
+        message.keyboard or [],
+        manager,
+        dialog,
+        simulate_events,
+    )
 
     media = message.media[0] if message.media else None
     return RenderWindow(
@@ -465,7 +465,7 @@ async def create_window(
         state_name=state._state or "",
         photo=create_photo(media=media),
         keyboard=keyboard,
-        reply_keyboard=reply_keyboard,
+        reply_keyboard=[],
         text_input=await render_input(
             manager=manager,
             state=state,
@@ -491,7 +491,7 @@ async def render_dialog(
 ) -> RenderDialog:
     manager.set_dialog(dialog)
     windows = []
-    for state in group.__states__:
+    for state in dialog.states():
         manager.set_state(state)
         new_message = await manager.show_raw()
         windows.append(
@@ -526,7 +526,8 @@ async def render_preview_content(
         autoescape=select_autoescape(),
     )
     template = env.get_template("message.html")
-    return template.render(dialogs=dialogs)
+    states = {window.state for dialog in dialogs for window in dialog.windows}
+    return template.render(dialogs=dialogs, states=states)
 
 
 async def render_preview(
