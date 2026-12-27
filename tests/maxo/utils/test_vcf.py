@@ -2,7 +2,7 @@ import pytest
 
 from maxo.serialization import get_retort
 from maxo.types import ContactAttachmentPayload
-from maxo.utils.vcf import parse_vcf_info
+from maxo.utils import parse_vcf_info
 
 
 def test_contact_properties_keep_wire_data_unchanged() -> None:
@@ -84,11 +84,16 @@ def test_vcf_does_not_combine_contacts() -> None:
 
 def test_vcf_skips_encoded_fields_and_keeps_plain_values() -> None:
     info = parse_vcf_info(
-        "BEGIN:VCARD\nFN;encoding=quoted-printable:=4A=61=6E=65\nTEL:123\nEND:VCARD",
+        "BEGIN:VCARD\n"
+        "FN;encoding=quoted-printable:=4A=61=6E=65=\n"
+        "TEL:999\n"
+        "TEL; ENCODING = b:MTIz\n"
+        "TEL:123\n"
+        "END:VCARD",
     )
 
     assert info.full_name is None
-    assert info.phone == "123"
+    assert info.phones == ["123"]
 
 
 def test_vcf_distinguishes_quoted_text_from_encoding_parameter() -> None:

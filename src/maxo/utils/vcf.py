@@ -3,7 +3,10 @@ from dataclasses import dataclass
 
 from maxo.omit import Omittable, is_defined
 
-_FIELD = re.compile(r'(?:[a-zA-Z0-9-]+\.)?([a-zA-Z0-9-]+)(;(?:[^":]|"[^"]*")*)?:(.*)')
+_LINE = re.compile(r"^.*(?:\n[ \t].*)*+", re.MULTILINE)
+_FIELD = re.compile(
+    r'(?:[a-zA-Z0-9-]+\.)?([a-zA-Z0-9-]+)(;(?:[^":]++|"[^"]*")*+)?:(.*)',
+)
 
 
 @dataclass(slots=True)
@@ -31,8 +34,12 @@ def parse_vcf_info(vcf_info: Omittable[str | None]) -> VcfInfo:
 
     fields: dict[str, list[str]] = {}
     in_card = False
-    unfolded = re.sub(r"\n[ \t]", "", vcf_info.replace("\r\n", "\n"))
-    for line in unfolded.split("\n"):
+    continued = False
+    for folded in _LINE.finditer(vcf_info):
+        line = re.sub(r"\r?\n[ \t]", "", folded[0].removesuffix("\r"))
+        if continued:
+            continued = line.endswith("=")
+            continue
         marker = line.upper()
         if not in_card:
             in_card = marker == "BEGIN:VCARD"
@@ -46,7 +53,8 @@ def parse_vcf_info(vcf_info: Omittable[str | None]) -> VcfInfo:
         if not match:
             continue
         name, params, value = match.groups("")
-        if params and ";ENCODING=" in re.sub(r'"[^"]*"', '""', params).upper():
+        if params and (encoding := _encoding(params)) is not None:
+            continued = encoding == "QUOTED-PRINTABLE" and value.endswith("=")
             continue
         name = name.upper()
         value = value.strip()
@@ -62,3 +70,11 @@ def parse_vcf_info(vcf_info: Omittable[str | None]) -> VcfInfo:
             fields.setdefault(name, []).append(value)
 
     return VcfInfo({})
+
+
+def _encoding(params: str) -> str | None:
+    for param in re.finditer(r';((?:[^";]++|"[^"]*")*+)', params):
+        name, _, value = param[1].partition("=")
+        if name.strip().upper() == "ENCODING":
+            return value.strip().strip('"').upper()
+    return None
