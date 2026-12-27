@@ -8,11 +8,11 @@ from types import TracebackType
 from typing import TYPE_CHECKING, BinaryIO, NoReturn, Self
 
 from typing_extensions import deprecated
-from unihttp.bind_method import bind_method
 from unihttp.clients.base import BaseAsyncClient
 from unihttp.method import BaseMethod, ResponseType, StreamMethod
 from unihttp.middlewares import AsyncMiddleware
 
+from maxo.bot._binding import bind_method
 from maxo.bot.client import _file_host_session, default_client
 from maxo.bot.defaults import BotDefaults, apply_defaults
 from maxo.bot.methods import (  # type: ignore[deprecated]
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     from aiohttp import ClientTimeout
 
 
-class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
+class Bot:
     def __init__(
         self,
         token: str,
@@ -172,7 +172,7 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
             client, self._client = self._client, None
             await client.close()
 
-    async def call_method(  # for unihttp bind_method
+    async def call_method(
         self,
         method: BaseMethod[ResponseType],
         *,
@@ -194,7 +194,6 @@ class Bot(BaseAsyncClient):  # BaseAsyncClient for mypy
         middleware: Sequence[AsyncMiddleware] | None = None,
     ) -> NoReturn:
         """Не поддерживается: API MAX не стримит ответы. Файлы - `bot.download()`."""
-        # Inherited from `BaseAsyncClient` for mypy, but `Bot` sets up no transport
         msg = "Bot не стримит ответы API, скачивайте файлы через bot.download()"
         raise NotImplementedError(msg)
 

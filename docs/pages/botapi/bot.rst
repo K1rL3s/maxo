@@ -113,6 +113,18 @@ HTTP-клиент
 API
 ---
 
+Перед отправкой запроса ``Bot.call_method`` подставляет значения из
+``BotDefaults`` и передаёт клиенту мидлвари бота.
+
+Если функция принимает ``BaseAsyncClient`` из unihttp, передайте ей
+``bot.client``. Методы ``make_request`` и ``validate_response`` доступны у клиента.
+
+Чтобы дать методу другое имя в подклассе ``Bot``, напишите ``lookup = Bot.get_chat``.
+Для ``await bot.lookup(chat_id=1)`` mypy проверит аргумент и выведет тип ``Chat``.
+С ``lookup = bind_method(GetChat)`` из unihttp 0.4.0 вызов тоже работает,
+но mypy его отклоняет. В этой версии аннотации ``MethodBinder`` требуют
+``BaseAsyncClient`` для асинхронных вызовов.
+
 .. autoclass:: maxo.Bot
    :members:
    :undoc-members:
