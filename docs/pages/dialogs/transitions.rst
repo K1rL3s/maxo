@@ -59,7 +59,9 @@ NEW_STACK
 
 Менеджер создаёт отдельный стек и оставляет текущий без изменений.
 Например, уведомление можно открыть независимо от формы, которую заполняет
-пользователь.
+пользователь. Кнопки ``MessageButton`` доступны только в стеке по умолчанию.
+Если добавить такую кнопку в отдельный стек, при показе окна менеджер
+выбросит ``InvalidKeyboardType``.
 
 .. code-block:: python
 
@@ -113,54 +115,52 @@ NEW_STACK
 Пример: основной диалог и вложенный
 ------------------------------------
 
+Кнопка ``Start`` открывает диалог выбора цвета через ``manager.start()``.
+Обе кнопки ``Cancel`` в этом диалоге вызывают ``manager.done(result)``
+и возвращают выбранный цвет в главное меню.
+
 .. code-block:: python
 
-    from maxo.dialogs import Dialog, DialogManager, StartMode, Window
-    from maxo.dialogs.widgets.kbd import Button
+    from maxo.dialogs import Data, Dialog, DialogManager, Window
+    from maxo.dialogs.widgets.kbd import Cancel, Start
     from maxo.dialogs.widgets.text import Const, Format
     from maxo.fsm import State, StatesGroup
-    from maxo.types import MessageCallback
+
 
     class ColorSG(StatesGroup):
         pick = State()
 
-    async def on_red(callback: MessageCallback, button: Button, manager: DialogManager):
-        await manager.done(result="red")
-
-    async def on_blue(callback: MessageCallback, button: Button, manager: DialogManager):
-        await manager.done(result="blue")
-
-    color_dialog = Dialog(
-        Window(
-            Const("Выберите цвет:"),
-            Button(Const("🔴 Красный"), id="red", on_click=on_red),
-            Button(Const("🔵 Синий"), id="blue", on_click=on_blue),
-            state=ColorSG.pick,
-        ),
-    )
 
     class MainSG(StatesGroup):
         menu = State()
 
-    async def on_pick_color(
-        callback: MessageCallback,
-        button: Button,
-        manager: DialogManager,
-    ):
-        await manager.start(ColorSG.pick, mode=StartMode.NORMAL)
 
-    async def on_color_chosen(start_data, result, manager: DialogManager):
+    async def on_color_chosen(
+        start_data: Data,
+        result: str | None,
+        manager: DialogManager,
+    ) -> None:
         if result:
             manager.dialog_data["color"] = result
 
-    async def main_getter(dialog_manager: DialogManager, **kwargs):
-        color = dialog_manager.dialog_data.get("color", "не выбран")
-        return {"color": color}
+
+    async def main_getter(dialog_manager: DialogManager, **_: object) -> dict[str, str]:
+        return {"color": dialog_manager.dialog_data.get("color", "не выбран")}
+
+
+    color_dialog = Dialog(
+        Window(
+            Const("Выберите цвет"),
+            Cancel(Const("🔴 Красный"), id="red", result="red"),
+            Cancel(Const("🔵 Синий"), id="blue", result="blue"),
+            state=ColorSG.pick,
+        ),
+    )
 
     main_dialog = Dialog(
         Window(
             Format("Текущий цвет: {color}"),
-            Button(Const("Выбрать цвет"), id="pick", on_click=on_pick_color),
+            Start(Const("Выбрать цвет"), id="pick", state=ColorSG.pick),
             state=MainSG.menu,
             getter=main_getter,
         ),
