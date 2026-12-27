@@ -56,6 +56,7 @@ uv run black --check .
 uv run mypy --config-file pyproject.toml
 uv run codespell src examples
 PYTHONPATH=src uv run slotscheck -m maxo
+uv run sphinx-build -b html docs docs/_build/html -W --keep-going -E
 uv run bandit -c pyproject.toml src -r
 uv run pytest tests/ --cov=src --cov-report=term --cov-report=xml
 uv run --group butcher pytest butcher/tests
@@ -69,9 +70,10 @@ uv run --group butcher pytest butcher/tests
 запуске `uv run pytest`. В итоговой сводке (`-ra`) видны причины
 пропуска тестов.
 
-На Linux, Windows и macOS CI запускает линтеры на Python 3.14. Проверка типов
-и тесты охватывают Python 3.12, 3.13 и 3.14. Для каждой версии Python CI
-запускает тесты maxo и генератора в режимах `lowest-direct` и `highest`.
+На Linux, Windows и macOS CI запускает линтеры и собирает документацию на
+Python 3.14. Проверка типов и тесты охватывают Python 3.12, 3.13 и 3.14.
+На каждой версии CI запускает тесты maxo и генератора в режимах
+`lowest-direct` и `highest`.
 Покрытие CI собирает на всех трёх ОС, но только на Linux сохраняет
 `coverage.xml` как артефакт и отправляет отчёт в Codecov.
 
@@ -98,9 +100,10 @@ just butcher-test  # тесты самого генератора
 
 Документация лежит в `docs/`, собирается Sphinx, пишется на русском языке. Публичные docstring тоже русскоязычные.
 
-```bash
-just docs
-```
+Для локального просмотра соберите HTML командой `just docs`. Чтобы повторить
+проверку из `lint.yml`, запустите `just docs -W --keep-going -E`. Sphinx
+заново прочитает все страницы. Если он выдаст хотя бы одно предупреждение,
+проверка завершится с ошибкой.
 
 Сборка кладёт результат в `docs/_build/` - это локальный артефакт, не коммитьте его. `docs/pages/changelog.md` генерируется из GitHub Releases при сборке, править его руками не нужно.
 
