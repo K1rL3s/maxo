@@ -36,7 +36,7 @@ uv run python examples/echo_bot.py
 | Пример | Что попробовать |
 | --- | --- |
 | [keyboards.py](keyboards.py) | Отправьте `/start` и нажмите «Колбэк». Бот ответит на нажатие. Раскладку кнопок задаёт `KeyboardBuilder.adjust`. |
-| [html_markdown.py](html_markdown.py) | Выделите часть текста жирным и отправьте сообщение. Сравните два ответа с разметкой HTML и Markdown. |
+| [html_markdown.py](html_markdown.py) | Выделите часть текста жирным и отправьте сообщение. Сравните, как бот воспроизводит исходную разметку в HTML и Markdown. |
 | [text_formatting.py](text_formatting.py) | По `/start` бот собирает текст с заголовком, списками, ссылкой и упоминанием отправителя. |
 | [send_attachments.py](send_attachments.py) | Выберите `/image`, `/file`, `/audio` или `/video`. Бот загружает один файл из [files](files/) и повторно отправляет полученное вложение через `to_request()`. |
 | [attachments_from_user.py](attachments_from_user.py) | Отправьте фото или стикер. Бот назовёт тип вложения и вернёт его в тот же чат. |
