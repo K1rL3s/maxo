@@ -284,3 +284,14 @@ def test_methods_init_marks_deprecated_extra_export(document: MaxoDocument) -> N
     assert (
         "from .chats.get_chats import GetChats  # type: ignore[deprecated]\n" in source
     )
+
+
+def test_chat_participants_preserve_public_types() -> None:
+    document = build_profile(load("max-swagger.json", "max-swagger.yaml"))
+    generated = types.render(_model(document, "Chat"))
+    shipped = Path("src/maxo/types/chat.py").read_text(encoding="utf-8")
+
+    for source in (generated, shipped):
+        assert "from typing import Any" in source
+        assert "participants: Omittable[dict[str, Any] | None] = Omitted()" in source
+        assert "def unsafe_participants(self) -> dict[str, Any]:" in source

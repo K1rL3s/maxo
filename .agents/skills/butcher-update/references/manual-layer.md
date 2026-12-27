@@ -178,13 +178,13 @@ payload входящих и отправленных видео и аудио, �
   `tests/maxo/utils/test_attachments_facade.py`.
 - `tests/maxo/types/test_accessors.py` - проверки свойств `unsafe_*`.
 
-## Известное расхождение в `Chat.participants`
+## Проверка совместимости после генерации
 
-В спецификации указано `additionalProperties: integer`. Генератор выводит
-`dict[str, int]`, а в `src/maxo` остаётся `dict[str, Any]`. Сохрани это
-расхождение при сверке с `.butcher/check`.
+В обеих спецификациях значения словаря `Chat.participants` - целые числа.
+Чтобы maxo по-прежнему принимал и вложенные словари,
+`MODEL_FIELD_OVERRIDES` сохраняет тип поля `Omittable[dict[str, Any] | None]`
+и тип свойства `unsafe_participants` - `dict[str, Any]`.
 
-При обновлении контракта не правь файлы, которые не попали в разницу
-двух снимков. Изменение типа публичного поля может нарушить совместимость
-с пользовательским кодом. Для него нужны отдельное решение мейнтейнера,
-задача и коммит.
+`just butcher-test -k chat_participants` проверяет импорт `Any`, обе
+аннотации и значение поля по умолчанию в сгенерированном классе
+и в `src/maxo/types/chat.py`.
