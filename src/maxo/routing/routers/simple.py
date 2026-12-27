@@ -179,15 +179,20 @@ class Router(BaseRouter):
 
     def _set_started(self, *, started: bool) -> None:
         router_state = StartedRouterState if started else EmptyRouterState
+        if self.parent_router is not None and isinstance(self.state, router_state):
+            return
+
         observer_state = StartedObserverState if started else EmptyObserverState
         middleware_state = (
             StartedMiddlewareManagerState if started else EmptyMiddlewareManagerState
         )
+        seen: set[int] = set()
         pending: list[BaseRouter] = [self]
         while pending:
             router = pending.pop()
-            if isinstance(router.state, router_state):
+            if id(router) in seen:
                 continue
+            seen.add(id(router))
             router.state = router_state()
             for observer in router.observers.values():
                 observer.state = observer_state()

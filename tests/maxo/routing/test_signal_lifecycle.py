@@ -97,3 +97,36 @@ async def test_filtered_startup_still_rejects_cycles() -> None:
 
     with pytest.raises(CycleRoutersError):
         await dp.feed_signal(BeforeStartup())
+
+
+async def test_shutdown_unlocks_started_subtree_before_outer_middleware() -> None:
+    dp = Dispatcher()
+    branch = Router()
+    leaf = Router()
+    dp.include(branch)
+    branch.include(leaf)
+    await leaf.trigger(Ctx({"update": BeforeStartup()}))
+    with pytest.raises(StateError):
+        leaf.include(Router())
+
+    @dp.before_shutdown.middleware.outer()
+    async def stop(
+        update: BeforeShutdown,
+        ctx: Ctx,
+        next: NextMiddleware[BeforeShutdown],
+    ) -> None:
+        leaf.include(Router())
+
+    await dp.feed_signal(BeforeShutdown())
+    assert len(leaf.children_routers) == 1
+
+
+async def test_standalone_router_stops_at_cycle_before_filter() -> None:
+    router = Router()
+    router.include(router)
+    router.before_startup.filter(AlwaysFalseFilter())
+
+    await router.trigger(Ctx({"update": BeforeStartup()}))
+
+    with pytest.raises(StateError):
+        router.include(Router())
