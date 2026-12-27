@@ -44,14 +44,13 @@ def _make_old_message_with_kbd() -> OldMessage:
 
 
 def _make_old_message(
-    mid: str = "55",
     text: str | None = "old",
     attachments: list[Attachments] | None = None,
 ) -> OldMessage:
     return OldMessage(
         recipient=Recipient(chat_type=ChatType.DIALOG, user_id=1, chat_id=1),
-        message_id=mid,
-        sequence_id=int(mid),
+        message_id="55",
+        sequence_id=55,
         text=text,
         attachments=attachments or [],
     )
@@ -68,17 +67,12 @@ def _make_new_message(
     )
 
 
-def _make_old_media_message(
-    mid: str = "55",
-    token: str = "old-token",  # noqa: S107
-) -> OldMessage:
+def _make_old_media_message() -> OldMessage:
     return _make_old_message(
-        mid=mid,
-        text="old",
         attachments=[
             PhotoAttachment.factory(
                 photo_id=1,
-                token=token,
+                token=IMAGE_MEDIA_ID,
                 url="http://e.com/old.png",
             ),
         ],
@@ -132,13 +126,17 @@ async def test_remove_inline_kbd_skips_refetch(
     make_request: AsyncMock,
 ) -> None:
     make_request.return_value = response({"success": True})
+    old = _make_old_media_message()
+    old.attachments.append(InlineKeyboardAttachment.factory(buttons=[]))
 
-    await manager.remove_inline_kbd(api_bot, _make_old_message_with_kbd())
+    await manager.remove_inline_kbd(api_bot, old)
 
     edit = only_request(make_request)
     assert (edit.method, edit.url) == ("put", "messages")
     assert edit.query == {"message_id": "55"}
-    assert edit.body["attachments"] == []
+    assert edit.body["attachments"] == [
+        {"type": "image", "payload": {"token": IMAGE_MEDIA_ID}},
+    ]
 
 
 async def test_remove_kbd_no_update_skips_request(
@@ -452,7 +450,7 @@ async def test_show_message_edits_changed_content(
     elif change == "link_preview":
         new.link_preview_options = LinkPreviewOptions(is_disabled=True, url=None)
     elif change in {"add_media", "keep_media"}:
-        new.media = [_media_with_token("old-token")]
+        new.media = [_media_with_token(IMAGE_MEDIA_ID)]
     make_request.side_effect = [
         response({"success": True}),
         response(message_data("edited")),
@@ -465,6 +463,17 @@ async def test_show_message_edits_changed_content(
     assert edit.url == "messages"
     assert edit.query["message_id"] == old.message_id
     assert edit.body["text"] == new.text
+    attachments = edit.body["attachments"]
+    if change == "keyboard":
+        (keyboard,) = attachments
+        assert keyboard["type"] == "inline_keyboard"
+        assert keyboard["payload"]["buttons"][0][0]["payload"] == "p"
+    elif change in {"add_media", "keep_media"}:
+        (image,) = attachments
+        assert image["type"] == "image"
+        assert image["payload"]["token"] == IMAGE_MEDIA_ID
+    else:
+        assert attachments == []
     assert read.url == f"messages/{old.message_id}"
     assert result.text == "edited"
 
