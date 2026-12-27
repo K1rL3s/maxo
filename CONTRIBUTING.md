@@ -55,7 +55,7 @@ Python 3.14 и сохраняет отчёт в `coverage.xml`. Аргумент
 получает только `pytest tests/`.
 
 Рецепты `just` разбивают аргументы с пробелами на части. В таких случаях
-запускайте `uv run nox` вместо `just test-all`. Для выборочной проверки подойдёт
+запускайте `uv run --only-group tests nox`. Для выборочной проверки подойдёт
 `uv run pytest tests/ -k "test_concurrent_events or test_should_use_resumable"`.
 
 Чтобы проверить минимальные версии прямых зависимостей на всех версиях
@@ -70,7 +70,7 @@ uv run mypy --config-file pyproject.toml
 uv run codespell src examples
 PYTHONPATH=src uv run slotscheck -m maxo
 uv run bandit -c pyproject.toml src -r
-uv run nox
+uv run --only-group tests nox
 ```
 
 У Ruff включено `fix = true`, поэтому для проверки нужен `--no-fix`.
