@@ -1,4 +1,4 @@
-import datetime
+from datetime import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -21,7 +21,7 @@ async def test_render_time_select(mock_manager: DialogManager) -> None:
     await select.set_value(
         mock_manager.event,
         mock_manager,
-        datetime.time(0, 10),
+        time(0, 10),
     )
 
     keyboard_after = await select.render_keyboard(
@@ -58,13 +58,13 @@ class TestValue:
     async def test_set_and_get_value(self, mock_manager: DialogManager) -> None:
         select = TimeSelect("x")
 
-        await select.set_value(mock_manager.event, mock_manager, datetime.time(3, 15))
+        await select.set_value(mock_manager.event, mock_manager, time(3, 15))
 
-        assert select.get_value(mock_manager) == datetime.time(3, 15)
+        assert select.get_value(mock_manager) == time(3, 15)
 
     async def test_reset_value(self, mock_manager: DialogManager) -> None:
         select = TimeSelect("x")
-        await select.set_value(mock_manager.event, mock_manager, datetime.time(3, 15))
+        await select.set_value(mock_manager.event, mock_manager, time(3, 15))
 
         await select.set_value(mock_manager.event, mock_manager, None)
 
@@ -77,7 +77,7 @@ class TestValue:
         on_value_changed = AsyncMock()
         select = TimeSelect("x", on_value_changed=on_value_changed)
 
-        await select.set_value(mock_manager.event, mock_manager, datetime.time(1, 0))
+        await select.set_value(mock_manager.event, mock_manager, time(1, 0))
 
         on_value_changed.assert_awaited_once()
 
@@ -122,7 +122,7 @@ class TestCallbacks:
         await self.process(select, "h7", mock_manager)
         await self.process(select, "m25", mock_manager)
 
-        assert select.get_value(mock_manager) == datetime.time(7, 25)
+        assert select.get_value(mock_manager) == time(7, 25)
 
     async def test_unknown_callback_format(self, mock_manager: DialogManager) -> None:
         select = TimeSelect("x")
@@ -138,14 +138,14 @@ class TestManaged:
 
         assert managed.get_value() is None
 
-        await managed.set_value(datetime.time(12, 30))
+        await managed.set_value(time(12, 30))
 
-        assert managed.get_value() == datetime.time(12, 30)
+        assert managed.get_value() == time(12, 30)
 
 
 async def test_render_marks_selected_values(mock_manager: DialogManager) -> None:
     select = TimeSelect("x", minute_precision=30)
-    await select.set_value(mock_manager.event, mock_manager, datetime.time(1, 30))
+    await select.set_value(mock_manager.event, mock_manager, time(1, 30))
 
     keyboard = await select.render_keyboard({}, mock_manager)
     texts = [b.text for row in keyboard for b in row]

@@ -1,6 +1,6 @@
 import json
 from collections.abc import AsyncGenerator, Iterable
-from typing import Any
+from typing import Any, Self
 from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote
 
@@ -35,7 +35,7 @@ class _FakeResponse:
     async def read(self) -> bytes:
         return self._body
 
-    async def __aenter__(self) -> "_FakeResponse":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *_: object) -> None:
