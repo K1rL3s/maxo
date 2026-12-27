@@ -179,8 +179,10 @@ Long polling / webhook -> Dispatcher -> Router tree
   повторяют телеметрию официальных Go- и TS-клиентов
   (max-messenger/max-bot-api-client-go#173,
   max-messenger/max-bot-api-client-ts#321), в документации MAX их нет.
-  `UserAgentMiddleware` устанавливает их и `User-Agent` через
-  `request.header.setdefault`.
+  Для них и `User-Agent` мидлварь `UserAgentMiddleware` учитывает сначала
+  заголовки запроса, затем текущие заголовки сессии из
+  `default_client(session=...)` и только потом значения maxo.
+  Регистр имени не важен, пустая строка считается значением.
 - `upload_media` использует `bot.client`. Для `upload_media_resumable` и
   `download` бот открывает отдельные сессии aiohttp. `Bot.download`
   принимает URL или `AttachmentPayload` и пишет в файл либо возвращает

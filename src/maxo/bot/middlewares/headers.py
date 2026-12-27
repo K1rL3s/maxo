@@ -1,5 +1,7 @@
 import platform
+from collections.abc import Collection
 from dataclasses import replace
+from itertools import chain
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -18,16 +20,21 @@ CLIENT_HEADERS = {
 
 
 class UserAgentMiddleware(AsyncMiddleware):
-    __slots__ = ()
+    __slots__ = ("_session_headers",)
 
     async def handle(
         self,
         request: HTTPRequest,
         next_handler: AsyncHandler,
     ) -> HTTPResponse[Any]:
+        headers = {key.lower() for key in chain(request.header, self._session_headers)}
         for name, value in CLIENT_HEADERS.items():
-            request.header.setdefault(name, value)
+            if name.lower() not in headers:
+                request.header[name] = value
         return await next_handler(request)
+
+    def __init__(self, session_headers: Collection[str] = ()) -> None:
+        self._session_headers = session_headers
 
 
 class AuthMiddleware(AsyncMiddleware):
