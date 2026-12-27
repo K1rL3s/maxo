@@ -6,7 +6,6 @@ from functools import cache
 from typing import Any
 
 from adaptix import Chain, P, Retort, dumper, loader, name_mapping
-from adaptix.type_tools import exec_type_checking
 from unihttp.serializers.adaptix.marker_tools import for_marker
 from unihttp.serializers.adaptix.serialize import DEFAULT_RETORT
 
@@ -84,7 +83,6 @@ from maxo.types import (
     UserRemovedFromChat,
     VideoAttachment,
     VideoAttachmentRequest,
-    base,
 )
 
 _UPDATE_TAGS: Mapping[type, UpdateType] = {
@@ -184,8 +182,6 @@ def _load_datetime(time: int) -> datetime:
 
 
 def create_retort() -> Retort:
-    exec_type_checking(base)
-
     extended = DEFAULT_RETORT.extend(
         recipe=[
             TAG_PROVIDERS,

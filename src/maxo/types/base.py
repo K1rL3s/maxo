@@ -1,12 +1,10 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, Self, dataclass_transform
+from typing import Any, ClassVar, Self, dataclass_transform
 
+import maxo.bot
 from maxo.enums.update_type import UpdateType
 from maxo.errors import AttributeIsEmptyError
-
-if TYPE_CHECKING:
-    from maxo.bot.bot import Bot
 
 
 @dataclass_transform(
@@ -58,10 +56,10 @@ class FacadeMaxoType(MaxoType):
     сохраняют.
     """
 
-    _bot: "Bot | None" = field(default=None, repr=False, compare=False)
+    _bot: "maxo.bot.Bot | None" = field(default=None, repr=False, compare=False)
 
     @property
-    def bot(self) -> "Bot":
+    def bot(self) -> "maxo.bot.Bot":
         if self._bot is not None:
             return self._bot
 
@@ -70,7 +68,7 @@ class FacadeMaxoType(MaxoType):
             attr="_bot",
         )
 
-    def as_(self, bot: "Bot | None") -> Self:
+    def as_(self, bot: "maxo.bot.Bot | None") -> Self:
         """Привязывает бота к себе и ко всем вложенным `FacadeMaxoType`."""
         from maxo.types.binding import bind_bot  # noqa: PLC0415
 

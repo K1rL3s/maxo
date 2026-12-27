@@ -1,15 +1,15 @@
 import dataclasses
+import inspect
 import sys
 import typing
 from functools import cache
-from typing import TYPE_CHECKING
 
-from adaptix.type_tools import exec_type_checking
-
+import maxo.bot
+import maxo.types
 from maxo.types.base import FacadeMaxoType
 
-if TYPE_CHECKING:
-    from maxo.bot.bot import Bot
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
 
 
 @cache
@@ -17,14 +17,7 @@ def _field_classes(class_: type) -> dict[str, tuple[type | typing.TypeVar, ...]]
     if not dataclasses.is_dataclass(class_):
         return {}
 
-    try:
-        hints = typing.get_type_hints(class_)
-    except NameError:
-        for module_name in dict.fromkeys(base.__module__ for base in class_.__mro__):
-            if module_name != "builtins":
-                exec_type_checking(sys.modules[module_name])
-        hints = typing.get_type_hints(class_)
-
+    hints = _resolve_hints(class_)
     result: dict[str, tuple[type | typing.TypeVar, ...]] = {}
     for field in dataclasses.fields(class_):
         classes: list[type | typing.TypeVar] = []
@@ -79,7 +72,7 @@ def _fields_to_bind(class_: type) -> tuple[str, ...]:
     )
 
 
-def bind_bot[T](obj: T, bot: "Bot | None") -> T:
+def bind_bot[T](obj: T, bot: "maxo.bot.Bot | None") -> T:
     """Привязывает бота ко всем вложенным фасадам и возвращает объект."""
     stack: list[object] = [obj]
     seen: set[int] = set()
@@ -105,3 +98,29 @@ def bind_bot[T](obj: T, bot: "Bot | None") -> T:
                     stack.append(child)
 
     return obj
+
+
+def _resolve_hints(class_: type) -> dict[str, object]:
+    try:
+        return typing.get_type_hints(class_)
+    except NameError:
+        pass
+
+    exports = {name: getattr(maxo.types, name) for name in maxo.types.__all__}
+    exports.update(Bot=maxo.bot.Bot, maxo=maxo, types=maxo.types)
+    hints = {}
+    for base in reversed(class_.__mro__):
+        if sys.version_info >= (3, 14):
+            annotations = inspect.get_annotations(base, format=Format.FORWARDREF)
+        else:
+            annotations = inspect.get_annotations(base)
+        if not annotations:
+            continue
+        namespace = exports | vars(base) | vars(sys.modules[base.__module__])
+        owner = type(
+            base.__name__,
+            (),
+            {"__annotations__": annotations, "__type_params__": base.__type_params__},
+        )
+        hints.update(typing.get_type_hints(owner, namespace))
+    return hints

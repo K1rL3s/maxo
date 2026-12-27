@@ -1,17 +1,13 @@
 from asyncio import Future
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from maxo import Bot
+import maxo.dialogs
 from maxo.fsm import State
 from maxo.types import BaseUpdate, Recipient, User
 
 from .access import AccessSettings
 from .modes import ShowMode, StartMode
-
-if TYPE_CHECKING:
-    from maxo.dialogs.api.protocols.manager import DialogManager
-
 
 DIALOG_EVENT_NAME = "aiogd_update"
 
@@ -32,7 +28,7 @@ class DialogUpdateEvent(BaseUpdate):
     intent_id: str | None
     stack_id: str | None
     show_mode: ShowMode | None = None
-    bot: Bot
+    bot: maxo.Bot
 
     @property
     def event_type(self) -> str:
@@ -50,5 +46,5 @@ class DialogSwitchEvent(DialogUpdateEvent):
 
 
 class DialogFgEvent(DialogUpdateEvent):
-    entered: Future["DialogManager"]
+    entered: Future["maxo.dialogs.DialogManager"]
     exited: Future[None]
