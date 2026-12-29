@@ -114,7 +114,7 @@ tests = [
     "pytest-cov==7.1.0",
     "pytest-rerunfailures==16.7",
     "pytest-repeat==0.9.4",
-    "nox==2026.10.20",
+    "nox==2026.12.24",
     "nox-uv==0.8.3",
     "pytest-aiohttp==1.1.1",
     "httpx2==2.18.2",
