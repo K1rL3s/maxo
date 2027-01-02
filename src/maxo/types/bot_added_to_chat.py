@@ -14,7 +14,7 @@ class BotAddedToChat(MaxUpdate, ChatMethodsFacade):
         chat_id: ID чата или канала, куда был добавлен бот. Как получить ID - [на странице «Получение ID чата или канала»](https://dev.max.ru/docs-api/use-cases/getting-chat-id)
         is_channel: Указывает, что бот добавлен в канал, а не в чат
         type:
-        user: Пользователь, добавивший бота в чат. С ноября 2026 года поле встречается только в старых событиях
+        user: Пользователь, добавивший бота в чат. Для каналов поле не возвращается
     """
 
     type = UpdateType.BOT_ADDED
@@ -25,7 +25,7 @@ class BotAddedToChat(MaxUpdate, ChatMethodsFacade):
     """Указывает, что бот добавлен в канал, а не в чат"""
 
     user: Omittable[User] = Omitted()
-    """Пользователь, добавивший бота в чат. С ноября 2026 года поле встречается только в старых событиях"""
+    """Пользователь, добавивший бота в чат. Для каналов поле не возвращается"""
 
     @property
     def unsafe_user(self) -> User:

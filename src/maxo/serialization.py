@@ -11,6 +11,7 @@ from unihttp.serializers.adaptix.marker_tools import for_marker
 from unihttp.serializers.adaptix.serialize import DEFAULT_RETORT
 
 from maxo._internal.adaptix import concat_provider, has_tag_provider, is_subclass
+from maxo.bot.methods import SendScheduledMessage
 from maxo.bot.methods.base import MaxoMethod
 from maxo.bot.methods.markers import QueryMarker
 from maxo.enums import (
@@ -70,6 +71,10 @@ from maxo.types import (
     QuoteMarkup,
     RequestContactButton,
     RequestGeoLocationButton,
+    ScheduledMessageCreated,
+    ScheduledMessageEdited,
+    ScheduledMessageFailed,
+    ScheduledMessageRemoved,
     ShareAttachment,
     ShareAttachmentRequest,
     StickerAttachment,
@@ -105,6 +110,10 @@ _UPDATE_TAGS: Mapping[type, UpdateType] = {
     MessageCreated: UpdateType.MESSAGE_CREATED,
     MessageEdited: UpdateType.MESSAGE_EDITED,
     MessageRemoved: UpdateType.MESSAGE_REMOVED,
+    ScheduledMessageCreated: UpdateType.SCHEDULED_MESSAGE_CREATED,
+    ScheduledMessageEdited: UpdateType.SCHEDULED_MESSAGE_EDITED,
+    ScheduledMessageFailed: UpdateType.SCHEDULED_MESSAGE_FAILED,
+    ScheduledMessageRemoved: UpdateType.SCHEDULED_MESSAGE_REMOVED,
     UserAddedToChat: UpdateType.USER_ADDED,
     UserRemovedFromChat: UpdateType.USER_REMOVED,
 }
@@ -209,6 +218,10 @@ def create_retort() -> Retort:
                 chain=Chain.FIRST,
             ),
             loader(P[datetime], _load_datetime),
+            name_mapping(
+                SendScheduledMessage,
+                map={"idempotency_key": "Idempotency-key"},
+            ),
             name_mapping(UploadMediaResult, map={"file_id": "fileId"}),
             name_mapping(is_subclass(FacadeMaxoType), skip=["_bot"]),
             loader(P[is_subclass(FacadeMaxoType)]._bot, lambda v: v),  # noqa: SLF001

@@ -7,8 +7,10 @@ from maxo.bot.methods import (
     AnswerOnCallback,
     EditComment,
     EditMessage,
+    EditScheduledMessage,
     SendComment,
     SendMessage,
+    SendScheduledMessage,
 )
 from maxo.enums import TextFormat
 from maxo.omit import Omittable, Omitted, is_defined, is_omitted
@@ -43,8 +45,10 @@ METHODS_WITH_DEFAULTS = (
     AnswerOnCallback,
     EditComment,
     EditMessage,
+    EditScheduledMessage,
     SendComment,
     SendMessage,
+    SendScheduledMessage,
 )
 
 

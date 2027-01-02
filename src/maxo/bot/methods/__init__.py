@@ -32,6 +32,11 @@ from .messages.get_message_by_id import GetMessageById
 from .messages.get_messages import GetMessages
 from .messages.get_video_attachment_details import GetVideoAttachmentDetails
 from .messages.send_message import SendMessage
+from .scheduled_messages.delete_scheduled_message import DeleteScheduledMessage
+from .scheduled_messages.edit_scheduled_message import EditScheduledMessage
+from .scheduled_messages.get_scheduled_message_by_id import GetScheduledMessageById
+from .scheduled_messages.get_scheduled_messages import GetScheduledMessages
+from .scheduled_messages.send_scheduled_message import SendScheduledMessage
 from .subscriptions.get_subscriptions import GetSubscriptions
 from .subscriptions.get_updates import GetUpdates
 from .subscriptions.subscribe import Subscribe
@@ -47,11 +52,13 @@ __all__ = (
     "DeleteChat",
     "DeleteComment",
     "DeleteMessage",
+    "DeleteScheduledMessage",
     "EditBotInfo",
     "EditChat",
     "EditComment",
     "EditMessage",
     "EditMyCommands",
+    "EditScheduledMessage",
     "GetAdmins",
     "GetChat",
     "GetChatByLink",
@@ -64,6 +71,8 @@ __all__ = (
     "GetMessages",
     "GetMyInfo",
     "GetPinnedMessage",
+    "GetScheduledMessageById",
+    "GetScheduledMessages",
     "GetSubscriptions",
     "GetUpdates",
     "GetUploadUrl",
@@ -75,6 +84,7 @@ __all__ = (
     "SendAction",
     "SendComment",
     "SendMessage",
+    "SendScheduledMessage",
     "SetAdmins",
     "Subscribe",
     "UnpinMessage",

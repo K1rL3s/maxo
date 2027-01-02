@@ -34,6 +34,7 @@ from maxo.types import (
     MessageCreated,
     NewCommentBody,
     NewMessageBody,
+    NewScheduledMessageBody,
     OpenAppButton,
     UpdateList,
     UploadMediaResult,
@@ -573,7 +574,12 @@ def test_types_with_defaults_match_declared_fields() -> None:
     owning = owners("format") | owners("disable_link_preview")
     # `NewMessageBody` is reached through `AnswerOnCallback.message`;
     # `NewCommentBody` is in no method: comment methods spread it into fields
-    assert owning == {*METHODS_WITH_DEFAULTS, NewMessageBody, NewCommentBody}
+    assert owning == {
+        *METHODS_WITH_DEFAULTS,
+        NewMessageBody,
+        NewCommentBody,
+        NewScheduledMessageBody,
+    }
 
 
 def test_retort_loads_user_without_last_activity_time() -> None:

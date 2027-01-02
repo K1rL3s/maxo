@@ -22,7 +22,12 @@ from maxo.routing.events import MaxoUpdate
 from maxo.routing.filters import CommandStart
 from maxo.routing.signals import AfterStartup, BeforeStartup
 from maxo.serialization import get_retort
-from maxo.types import BotAddedToChat, BotAdminPermissionsChanged, UpdateList
+from maxo.types import (
+    BotAddedToChat,
+    BotAdminPermissionsChanged,
+    BotRemovedFromChat,
+    UpdateList,
+)
 
 
 class MainSG(StatesGroup):
@@ -146,12 +151,19 @@ async def test_bot_admin_permissions_changed_flags(
     assert events[1].chat_id == -20
 
 
-async def test_bot_added_without_user(
+@pytest.mark.parametrize(
+    ("event_type", "is_channel"),
+    [("bot_added", False), ("bot_added", True), ("bot_removed", True)],
+)
+async def test_membership_without_user(
+    event_type: str,
+    is_channel: bool,
     dp: Dispatcher,
     client: BotClient,
     message_manager: MockMessageManager,
 ) -> None:
     dp.bot_added_to_chat.handler(start)
+    dp.bot_removed_from_chat.handler(start)
     await dp.feed_signal(BeforeStartup(), client.bot)
     await dp.feed_signal(AfterStartup(), client.bot)
 
@@ -159,17 +171,18 @@ async def test_bot_added_without_user(
         {
             "updates": [
                 {
-                    "update_type": "bot_added",
+                    "update_type": event_type,
                     "timestamp": 1234567890,
                     "chat_id": client.chat.chat_id,
-                    "is_channel": False,
+                    "is_channel": is_channel,
                 },
             ],
         },
         UpdateList,
     )
     update = updates.updates[0]
-    assert isinstance(update, BotAddedToChat)
+    assert isinstance(update, (BotAddedToChat, BotRemovedFromChat))
+    assert update.type == event_type
     assert is_omitted(update.user)
     await dp.feed_update(MaxoUpdate(update=update), client.bot)
 

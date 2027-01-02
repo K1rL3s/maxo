@@ -8,51 +8,37 @@
 Обновляй обе версии контракта в корне проекта. Для генерации butcher
 объединяет данные с сайта и из репозитория MAX.
 
-- `max-swagger.json` - данные `dev.max.ru/docs-api`, которые загружает
-  `examples/swagger_watcher.py`. Здесь есть русские описания, свежие методы и
-  апдейты, права администратора и свёрнутые методы вроде `GET /chats`.
+- `max-swagger.json` - данные страниц методов и объектов `dev.max.ru/docs-api`.
+  Здесь есть русские описания, свежие методы и апдейты, права администратора
+  и свёрнутые методы вроде `GET /chats`.
 - `max-swagger.yaml` - схема из `max-messenger/api-schema`. Она дополняет
   данные сайта флагами `nullable`, `deprecated`, значениями
   `ChatStatus.suspended`, `mark_seen`, `view_stats` и параметрами `before`/`after`.
 
-Скачай обе версии в `.butcher`, чтобы ошибка загрузки не затёрла файлы
-в корне проекта.
+Скачай схему и индекс сайта в `.butcher`, чтобы ошибка загрузки не затёрла
+файлы в корне проекта.
 
 ```bash
 mkdir -p .butcher
 gh api repos/max-messenger/api-schema/contents/schema.yaml \
   -H "Accept: application/vnd.github.raw" > .butcher/schema.yaml
-
-uv run python - <<'PY'
-import asyncio, json, sys
-from pathlib import Path
-
-sys.path.insert(0, "examples")
-from aiohttp import ClientSession, ClientTimeout
-from swagger_watcher import REQUEST_HEADERS, fetch_openapi
-
-
-async def main() -> None:
-    async with ClientSession(
-        headers=REQUEST_HEADERS,
-        timeout=ClientTimeout(total=60),
-    ) as session:
-        spec = await fetch_openapi(session)
-    Path(".butcher/site-swagger.json").write_text(
-        json.dumps(spec, ensure_ascii=False, indent=4) + "\n",
-    )
-
-
-asyncio.run(main())
-PY
+curl -fsSL https://dev.max.ru/index.json -o .butcher/index.json
 ```
 
-После успешной загрузки замени `max-swagger.yaml` файлом
-`.butcher/schema.yaml` целиком.
-Сравни `.butcher/site-swagger.json` с `max-swagger.json` и перенеси только
-изменения сайта. Сохрани ручные правки Markdown и примеров curl, свёрнутые
-методы, оставленные для совместимости параметры и поля из YAML. Сверяйся с
-`.agents/skills/butcher-update/references/manual-layer.md`.
+В скачанной схеме замени длинные тире на дефисы. Если остались отличия,
+обнови `max-swagger.yaml` целиком.
+
+Сайт больше не встраивает OpenAPI в HTML. Вызов `fetch_openapi` из
+`examples/swagger_watcher.py` завершается ошибкой. В `.butcher/index.json`
+выбери ссылки `permalink` с путями `/docs-api/methods/` и `/docs-api/objects/`.
+Сверь таблицы параметров и описания на этих страницах с `max-swagger.json`.
+У методов в разделе «Результат» отдельные таблицы успеха и ошибки.
+Поля `code` и `message` из «Ответ с ошибкой» относятся к `Error`.
+
+Перенеси только изменения сайта. Сохрани ручные правки Markdown и примеров
+curl, свёрнутые методы, оставленные для совместимости параметры и поля из YAML.
+Сверяйся с `.agents/skills/butcher-update/references/manual-layer.md`,
+в том числе с разделом об отложенных сообщениях.
 
 В `merge.py` за основу взят JSON. Он задаёт описания и `required`. Из YAML
 добавляются недостающие пути, методы, схемы, свойства, параметры, члены enum
@@ -61,10 +47,13 @@ PY
 только в YAML, добавь в `max-swagger.json` его тип и русское описание.
 Сверь тип с YAML. При совпадении ключей приоритет у JSON.
 
-С ноября 2026 года в документации сайта у `BotAddedToChatUpdate` нет
-`user`, а в YAML поле ещё обязательно. В JSON оно оставлено необязательным
-для загрузки старых событий. Поле `AudioAttachment.transcription` отсутствует
-в описании сайта, но остаётся необязательным в YAML и в maxo.
+Для каналов MAX опускает `user` в `BotAddedToChatUpdate` с ноября 2026 года
+и в `BotRemovedFromChatUpdate` с декабря. В YAML поле ещё обязательно.
+В JSON оба поля необязательны. У `CommentRemovedUpdate` поле `user_id`
+может отсутствовать или быть `null`, если комментарий оставлен от имени канала.
+
+Поле `AudioAttachment.transcription` отсутствует в описании сайта, но остаётся
+необязательным в YAML и в maxo.
 
 MAX может опустить `User.username` или передать `null`. В обоих случаях
 maxo возвращает `None` для совместимости с обработчиками.
