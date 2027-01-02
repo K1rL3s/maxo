@@ -1,4 +1,3 @@
-from abc import abstractmethod
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -19,9 +18,7 @@ class ScheduledMessageMethodsFacade(ChatMethodsFacade):
     if TYPE_CHECKING:
 
         @property
-        @abstractmethod
-        def message(self) -> "ScheduledMessage":
-            raise NotImplementedError
+        def message(self) -> "ScheduledMessage": ...
 
     @property
     def chat_id(self) -> int:

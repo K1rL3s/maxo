@@ -64,7 +64,6 @@ class EditScheduledMessage(MaxoMethod[ScheduledMessage]):
     """
 
     def __post_init__(self) -> None:
-        MaxoMethod.__post_init__(self)
         self._validate_content()
 
     def build_http_request(self, request_dumper: RequestDumper) -> HTTPRequest:

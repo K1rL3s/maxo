@@ -14,12 +14,12 @@
 - [Хендлеры](https://maxo.readthedocs.io/ru/latest/pages/event-handling/handlers.html): Сигнатуры функций-обработчиков, контекст `Ctx`, внедрение зависимостей.
 - [Флаги](https://maxo.readthedocs.io/ru/latest/pages/event-handling/flags.html): Метаданные хендлеров: установка декоратором, при регистрации и фильтрами, чтение из мидлварей.
 - [FSM](https://maxo.readthedocs.io/ru/latest/pages/event-handling/fsm.html): Машина состояний, `StatesGroup`, `MemoryStorage`, `RedisStorage`.
-- [Фасады](https://maxo.readthedocs.io/ru/latest/pages/event-handling/facades.html): Объекты-обёртки над API для упрощённой работы с апдейтами.
-- [Ошибки](https://maxo.readthedocs.io/ru/latest/pages/event-handling/errors.html): Перехват исключений и обработка ошибок.
+- [Фасады](https://maxo.readthedocs.io/ru/latest/pages/event-handling/facades.html): Как отвечать на апдейты, отправлять медиа и редактировать сообщения методами фасадов.
+- [Ошибки](https://maxo.readthedocs.io/ru/latest/pages/event-handling/errors.html): Фильтры исключений и обработчики `router.error()`. Как получить исходное событие через `ErrorEvent.event` и обёртку `MaxoUpdate` через `ErrorEvent.update`.
 - [Сигналы](https://maxo.readthedocs.io/ru/latest/pages/event-handling/signals.html): Сигналы жизненного цикла (startup, shutdown).
 - [Long-polling](https://maxo.readthedocs.io/ru/latest/pages/event-handling/long-polling.html): Получение апдейтов через long-polling.
 - [Webhooks](https://maxo.readthedocs.io/ru/latest/pages/event-handling/webhooks.html): Вебхуки через `aiohttp` или `fastapi`.
-- [Инъекция бота в типы (BaseMethodsFacade)](https://maxo.readthedocs.io/ru/latest/pages/event-handling/bot-mixin.html): Как `MaxoType`-объекты получают доступ к `bot` и как настроить ретроту.
+- [Бот внутри типов (FacadeMaxoType)](https://maxo.readthedocs.io/ru/latest/pages/event-handling/bot-mixin.html): Привязка бота к апдейтам и сообщениям через `as_(bot)` и `maxo.types.bind_bot`, сериализация без поля `_bot`.
 
 ## Диалоги (maxo.dialogs)
 
@@ -42,8 +42,8 @@
 
 ## API Reference
 
-- [Bot API](https://maxo.readthedocs.io/ru/latest/pages/botapi/index.html): Полная API-справка по типам, методам, апдейтам и енумам, сгенерированная из официальной документации MAX.
-- [Bot](https://maxo.readthedocs.io/ru/latest/pages/botapi/bot.html): Класс `Bot`: запросы к API и параметры сессии.
+- [Bot API](https://maxo.readthedocs.io/ru/latest/pages/botapi/index.html): Справочник maxo по методам, типам, апдейтам и перечислениям MAX Bot API.
+- [Bot](https://maxo.readthedocs.io/ru/latest/pages/botapi/bot.html): Когда `bot.me()` обращается к API, как обновить кеш через `bot.get_my_info()` и кто закрывает HTTP-клиент. Прогрев сериализаторов `get_retort()` через `warm_up()` и обработка ошибок API.
 - [Types](https://maxo.readthedocs.io/ru/latest/pages/botapi/types.html): Модели данных API (сообщения, пользователи, чаты и др.).
 - [Methods](https://maxo.readthedocs.io/ru/latest/pages/botapi/methods.html): Методы платформы: отправка текста и медиа, клавиатуры.
 - [Omitted](https://maxo.readthedocs.io/ru/latest/pages/botapi/omitted.html): Различие «не передано» и `None` через sentinel `Omitted` и guard-функции.

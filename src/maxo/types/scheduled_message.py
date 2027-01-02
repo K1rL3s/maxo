@@ -3,8 +3,8 @@ from typing import Self
 
 from maxo.errors import AttributeIsEmptyError
 from maxo.omit import Omittable, Omitted, is_defined
-from maxo.types.base import MaxoType
-from maxo.types.facades.scheduled_message import ScheduledMessageMethodsFacade
+from maxo.types.base import FacadeMaxoType
+from maxo.types.facades import ScheduledMessageMethodsFacade
 from maxo.types.linked_message import LinkedMessage
 from maxo.types.message_body import MessageBody
 from maxo.types.message_stat import MessageStat
@@ -12,7 +12,7 @@ from maxo.types.recipient import Recipient
 from maxo.types.user import User
 
 
-class ScheduledMessage(MaxoType, ScheduledMessageMethodsFacade):
+class ScheduledMessage(FacadeMaxoType, ScheduledMessageMethodsFacade):
     """
     Отложенное сообщение или пост до отправки. При переносе времени отправки и при публикации идентификатор `body.mid` меняется
 

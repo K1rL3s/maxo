@@ -5,14 +5,14 @@ import pytest
 from maxo.enums import ChatStatus, ChatType
 from maxo.errors import AttributeIsEmptyError
 from maxo.routing.ctx import Ctx
+from maxo.routing.events import MaxoUpdate
 from maxo.routing.middlewares.update_context import (
     EVENT_CHAT_KEY,
     EVENT_FROM_USER_KEY,
     UPDATE_CONTEXT_KEY,
     UpdateContextMiddleware,
 )
-from maxo.routing.signals import MaxoUpdate
-from maxo.serialization import create_retort
+from maxo.serialization import get_retort
 from maxo.types import (
     BotAddedToChat,
     BotAdminPermissionsChanged,
@@ -585,7 +585,7 @@ async def test_enrich_enabled_fills_chat_and_event_chat_key() -> None:
 async def test_comment_removed_by_channel(
     fields: dict[str, int | None],
 ) -> None:
-    update = create_retort(warming_up=False).load(
+    update = get_retort().load(
         {
             "update_type": "comment_removed",
             "chat_id": -10,

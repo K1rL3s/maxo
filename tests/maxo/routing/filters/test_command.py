@@ -21,12 +21,11 @@ class BotInfoStub:
     username = "maxobot"
 
 
-class BotStateStub:
+class BotStub:
     info = BotInfoStub()
 
-
-class BotStub:
-    state = BotStateStub()
+    async def me(self) -> BotInfoStub:
+        return self.info
 
 
 def make_bot() -> Bot:
@@ -143,7 +142,7 @@ async def test_command_without_bot_rejects_only_mention() -> None:
     assert await command_filter(make_message_update("/start@maxobot"), Ctx({})) is False
 
 
-def make_linked_update(link_type: MessageLinkType, text: str) -> MessageCreated:
+def make_linked_update(link_type: MessageLinkType, text: str | None) -> MessageCreated:
     update = make_message_update(None)
     update.message.link = LinkedMessage(
         type=link_type,
@@ -152,12 +151,24 @@ def make_linked_update(link_type: MessageLinkType, text: str) -> MessageCreated:
     return update
 
 
-async def test_command_reads_text_of_forwarded_message() -> None:
-    ctx = Ctx({"bot": make_bot()})
+@pytest.mark.parametrize(
+    ("own_text", "expected_args"),
+    [(None, "10"), ("", "10"), ("/ban 20", "20")],
+)
+async def test_command_prefers_own_text_over_forward(
+    own_text: str | None,
+    expected_args: str,
+) -> None:
+    ctx = Ctx({})
     update = make_linked_update(MessageLinkType.FORWARD, "/ban 10")
+    update.message.body.text = own_text
 
     assert await Command("ban")(update, ctx) is True
-    assert ctx["command"].args == "10"
+    assert ctx["command"] == CommandObject(
+        prefix="/",
+        command="ban",
+        args=expected_args,
+    )
 
 
 async def test_command_ignores_text_of_replied_message() -> None:
@@ -191,3 +202,19 @@ async def test_command_with_at_prefix_skips_leading_mention() -> None:
     command = await Command("start", prefix="@").parse_command("@start now", None)
 
     assert command == CommandObject(prefix="@", command="start", args="now")
+
+
+@pytest.mark.parametrize(
+    ("own_text", "forwarded_text"),
+    [("note", "/ban 10"), (None, None), (None, "")],
+)
+async def test_command_rejects_non_command_text_or_empty_forward(
+    own_text: str | None,
+    forwarded_text: str | None,
+) -> None:
+    ctx = Ctx({})
+    update = make_linked_update(MessageLinkType.FORWARD, forwarded_text)
+    update.message.body.text = own_text
+
+    assert await Command("ban")(update, ctx) is False
+    assert "command" not in ctx

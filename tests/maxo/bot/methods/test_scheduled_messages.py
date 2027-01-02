@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 
-from maxo.bot.defaults import BotDefaults
+from maxo.bot.defaults import BotDefaults, apply_defaults
 from maxo.enums import TextFormat
 from maxo.errors import MaxBotBadRequestError
 from maxo.methods import (
@@ -12,7 +13,7 @@ from maxo.methods import (
     GetScheduledMessages,
     SendScheduledMessage,
 )
-from maxo.serialization import create_retort
+from maxo.serialization import get_retort
 from maxo.types import (
     NewScheduledMessageBody,
     ScheduledMessage,
@@ -43,7 +44,7 @@ MESSAGE = {
 }
 
 
-def test_send_scheduled_message() -> None:
+async def test_send_scheduled_message() -> None:
     bot = make_bot(
         defaults=BotDefaults(text_format=TextFormat.HTML, disable_link_preview=True),
     )
@@ -53,9 +54,20 @@ def test_send_scheduled_message() -> None:
         scheduled_at=WHEN,
         text="Пост",
     )
-    request = method.build_http_request(bot.retort)
+    try:
+        with patch.object(
+            bot.client,
+            "make_request",
+            return_value=response({"message": MESSAGE}),
+        ) as send:
+            result = await bot.call_method(method)
+    finally:
+        await bot.close()
+    send.assert_awaited_once()
+    request = send.await_args_list[0].args[0]
     assert (request.method, request.url) == ("post", "scheduled-messages")
-    assert request.header == {"Idempotency-key": KEY}
+    assert request.header["Idempotency-key"] == KEY
+    assert request.header["Authorization"] == bot.token
     assert request.query == {"chat_id": -10, "disable_link_preview": "true"}
     assert request.body == {
         "text": "Пост",
@@ -64,19 +76,16 @@ def test_send_scheduled_message() -> None:
         "link": None,
         "attachments": None,
     }
-    result = method.make_response(response({"message": MESSAGE}), bot.retort)
     assert isinstance(result, SendScheduledMessageResult)
     assert result.message.bot is bot
     assert result.message.unsafe_scheduled_at == WHEN
     assert result.message.unsafe_body.mid == "scheduled"
-    assert bot.retort.dump(result.message.unsafe_sender) == MESSAGE["sender"]
+    assert get_retort().dump(result.message.unsafe_sender) == MESSAGE["sender"]
 
 
 def test_scheduled_message_explicit_values() -> None:
-    retort = create_retort(
-        defaults=BotDefaults(text_format=TextFormat.HTML, disable_link_preview=True),
-        warming_up=False,
-    )
+    defaults = BotDefaults(text_format=TextFormat.HTML, disable_link_preview=True)
+    retort = get_retort()
     method = SendScheduledMessage(
         user_id=42,
         scheduled_at=WHEN,
@@ -84,19 +93,19 @@ def test_scheduled_message_explicit_values() -> None:
         notify=False,
         disable_link_preview=False,
     )
-    request = method.build_http_request(retort)
+    request = apply_defaults(method, defaults).build_http_request(retort)
     assert not request.header
     assert request.query == {"user_id": 42, "disable_link_preview": "false"}
     assert request.body["format"] is None
     assert request.body["notify"] is False
     body = retort.dump(NewScheduledMessageBody(scheduled_at=WHEN, text="Пост"))
     assert body["text"] == "Пост"
-    assert body["format"] == "html"
+    assert "format" not in body
     assert body["scheduled_at"] == WHEN_MS
 
 
 def test_get_scheduled_messages() -> None:
-    retort = create_retort(warming_up=False)
+    retort = get_retort()
     method = GetScheduledMessages(message_ids=["one", "two"])
     request = method.build_http_request(retort)
     assert (request.method, request.url) == ("get", "scheduled-messages")
@@ -118,7 +127,7 @@ def test_get_scheduled_messages() -> None:
 
 
 def test_get_scheduled_message_by_id() -> None:
-    retort = create_retort(warming_up=False)
+    retort = get_retort()
     method = GetScheduledMessageById(message_id="scheduled")
     request = method.build_http_request(retort)
     assert (request.method, request.url) == ("get", "scheduled-messages/scheduled")
@@ -129,17 +138,15 @@ def test_get_scheduled_message_by_id() -> None:
 
 
 def test_edit_scheduled_message() -> None:
-    retort = create_retort(
-        defaults=BotDefaults(text_format=TextFormat.MARKDOWN),
-        warming_up=False,
-    )
+    defaults = BotDefaults(text_format=TextFormat.MARKDOWN)
+    retort = get_retort()
     method = EditScheduledMessage(
         message_id="old",
         scheduled_at=WHEN,
         attachments=[],
         text="Пост",
     )
-    request = method.build_http_request(retort)
+    request = apply_defaults(method, defaults).build_http_request(retort)
     assert (request.method, request.url) == ("put", "scheduled-messages")
     assert request.query == {"message_id": "old"}
     assert request.body["attachments"] == []
@@ -152,7 +159,7 @@ def test_edit_scheduled_message() -> None:
 
 
 def test_delete_scheduled_message() -> None:
-    retort = create_retort(warming_up=False)
+    retort = get_retort()
     method = DeleteScheduledMessage(message_id="scheduled")
     request = method.build_http_request(retort)
     assert (request.method, request.url) == ("delete", "scheduled-messages")
@@ -185,4 +192,4 @@ def test_edit_rechecks_content_before_building_request() -> None:
     )
     method.text = None
     with pytest.raises(ValueError, match="text, attachments или link"):
-        method.build_http_request(create_retort(warming_up=False))
+        method.build_http_request(get_retort())

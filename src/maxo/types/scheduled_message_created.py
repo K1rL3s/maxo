@@ -2,7 +2,7 @@ from maxo.enums.update_type import UpdateType
 from maxo.errors import AttributeIsEmptyError
 from maxo.omit import Omittable, Omitted, is_defined
 from maxo.types.base import MaxUpdate
-from maxo.types.facades.scheduled_message import ScheduledMessageMethodsFacade
+from maxo.types.facades import ScheduledMessageMethodsFacade
 from maxo.types.scheduled_message import ScheduledMessage
 
 

@@ -1,14 +1,12 @@
-from unittest.mock import patch
+from collections.abc import AsyncIterator
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from maxo import Bot
 from maxo.enums import ChatType
-from maxo.methods import (
-    DeleteScheduledMessage,
-    EditScheduledMessage,
-    GetScheduledMessageById,
-    GetScheduledMessages,
-    SendScheduledMessage,
-)
+from maxo.errors import AttributeIsEmptyError
+from maxo.serialization import get_retort
 from maxo.types import (
     Message,
     MessageBody,
@@ -16,17 +14,17 @@ from maxo.types import (
     Recipient,
     ScheduledMessage,
     ScheduledMessageCreated,
-    ScheduledMessageList,
-    SendScheduledMessageResult,
-    SimpleQueryResult,
     User,
 )
 from tests.constants import NOW
 from tests.factories import make_bot
+from tests.maxo.bot.methods.conftest import response
 
 
-async def test_scheduled_message_facades() -> None:
-    bot = make_bot()
+async def test_scheduled_message_facades(
+    transport: tuple[Bot, AsyncMock],
+) -> None:
+    bot, send = transport
     message = ScheduledMessage(
         recipient=Recipient(chat_type=ChatType.CHANNEL, chat_id=-10),
         timestamp=NOW,
@@ -40,45 +38,51 @@ async def test_scheduled_message_facades() -> None:
         body=MessageBody(mid="published", seq=2),
     ).as_(bot)
     key = "abcdef01-2345-4678-9123-456789abcdef"
-    with patch.object(Bot, "call_method") as call:
-        call.return_value = SendScheduledMessageResult(message=message)
-        for source in (event, post):
-            call.reset_mock()
-            sent = await source.send_scheduled_message(
-                scheduled_at=NOW,
-                idempotency_key=key,
-                text="Пост",
-            )
-            assert sent is message
-            call.assert_awaited_once_with(
-                SendScheduledMessage(
-                    chat_id=-10,
-                    scheduled_at=NOW,
-                    idempotency_key=key,
-                    text="Пост",
-                ),
-            )
-
-        call.return_value = ScheduledMessageList(messages=[message])
-        assert (await message.get_scheduled_messages(count=2)).messages == [message]
-        call.assert_awaited_with(GetScheduledMessages(chat_id=-10, count=2))
-
-        call.return_value = message
-        assert await event.get_scheduled_message_by_id() is message
-        call.assert_awaited_with(GetScheduledMessageById(message_id="post"))
-        edited = await message.edit_scheduled_message(scheduled_at=NOW, text="Пост")
-        assert edited is message
-        call.assert_awaited_with(
-            EditScheduledMessage(message_id="post", scheduled_at=NOW, text="Пост"),
+    data = get_retort().dump(message)
+    send.return_value = response({"message": data})
+    for source in (event, post):
+        send.reset_mock()
+        sent = await source.send_scheduled_message(
+            scheduled_at=NOW,
+            idempotency_key=key,
+            text="Пост",
         )
+        assert sent == message
+        assert sent.bot is bot
+        send.assert_awaited_once()
+        request = send.await_args_list[0].args[0]
+        assert request.query == {"chat_id": -10}
+        assert request.header["Idempotency-key"] == key
+        assert request.body["text"] == "Пост"
 
-        call.return_value = SimpleQueryResult(success=True)
-        assert (await event.delete_scheduled_message()).success
-        call.assert_awaited_with(DeleteScheduledMessage(message_id="post"))
+    send.return_value = response({"messages": [data]})
+    listed = await message.get_scheduled_messages(count=2)
+    assert listed.messages == [message]
+    assert listed.messages[0] is not None
+    assert listed.messages[0].bot is bot
+    assert send.await_args_list[-1].args[0].query == {"chat_id": -10, "count": 2}
+
+    send.return_value = response(data)
+    assert await event.get_scheduled_message_by_id() == message
+    assert send.await_args_list[-1].args[0].url == "scheduled-messages/post"
+    edited = await message.edit_scheduled_message(scheduled_at=NOW, text="Пост")
+    assert edited == message
+    edit = send.await_args_list[-1].args[0]
+    assert edit.method == "put"
+    assert edit.query == {"message_id": "post"}
+    assert edit.body["text"] == "Пост"
+
+    send.return_value = response({"success": True})
+    assert (await event.delete_scheduled_message()).success
+    delete = send.await_args_list[-1].args[0]
+    assert delete.method == "delete"
+    assert delete.query == {"message_id": "post"}
 
 
-async def test_schedule_in_dialog_without_chat_id() -> None:
-    bot = make_bot()
+async def test_schedule_in_dialog_without_chat_id(
+    transport: tuple[Bot, AsyncMock],
+) -> None:
+    bot, send = transport
     incoming = MessageCreated(
         timestamp=NOW,
         message=Message(
@@ -98,11 +102,24 @@ async def test_schedule_in_dialog_without_chat_id() -> None:
         timestamp=NOW,
         body=MessageBody(mid="sent", seq=2),
     ).as_(bot)
-    with patch.object(Bot, "call_method") as call:
-        call.return_value = SendScheduledMessageResult(message=outgoing)
-        for event in (incoming, outgoing, sent):
-            call.reset_mock()
-            await event.send_scheduled_message(scheduled_at=NOW, text="Напоминание")
-            call.assert_awaited_once_with(
-                SendScheduledMessage(user_id=42, scheduled_at=NOW, text="Напоминание"),
-            )
+    send.return_value = response({"message": get_retort().dump(outgoing)})
+    for event in (incoming, outgoing, sent):
+        send.reset_mock()
+        await event.send_scheduled_message(scheduled_at=NOW, text="Напоминание")
+        send.assert_awaited_once()
+        assert send.await_args_list[0].args[0].query == {"user_id": 42}
+
+    send.reset_mock()
+    with pytest.raises(AttributeIsEmptyError):
+        await incoming.get_scheduled_messages()
+    send.assert_not_awaited()
+
+
+@pytest.fixture
+async def transport() -> AsyncIterator[tuple[Bot, AsyncMock]]:
+    bot = make_bot()
+    try:
+        with patch.object(bot.client, "make_request", new_callable=AsyncMock) as send:
+            yield bot, send
+    finally:
+        await bot.close()

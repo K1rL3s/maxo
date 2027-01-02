@@ -97,9 +97,9 @@ URL должны совпадать с тем, что вернул ``get_subscri
 
 **maxo** поддерживает несколько популярных веб-фреймворков "из коробки".
 
-.. tabs::
+.. tab-set::
 
-    .. tab:: aiohttp
+    .. tab-item:: aiohttp
 
         .. code-block:: python
 
@@ -153,7 +153,7 @@ URL должны совпадать с тем, что вернул ``get_subscri
                 logging.basicConfig(level=logging.DEBUG)
                 main()
 
-    .. tab:: FastAPI
+    .. tab-item:: FastAPI
 
         .. code-block:: python
 
@@ -251,6 +251,6 @@ URL должны совпадать с тем, что вернул ``get_subscri
 При использовании вебхуков жизненный цикл приложения (startup и shutdown) управляется веб-фреймворком. **maxo** предоставляет хуки ``on_startup`` и ``on_shutdown``, которые должны быть вызваны в соответствующие моменты.
 
 - ``on_startup``: Вызывает ``BeforeStartup`` и ``AfterStartup`` сигналы диспетчера, а также инициализирует сессию бота. Установку вебхука рекомендуется выполнять в обработчике ``after_startup`` через ``webhook_engine.set_webhook()``.
-- ``on_shutdown``: Вызывает ``BeforeShutdown`` и ``AfterShutdown``, а также корректно закрывает сессию бота.
+- ``on_shutdown``: Вызывает ``BeforeShutdown`` и ``AfterShutdown``, затем закрывает сессию бота.
 
 В примере с ``aiohttp`` адаптер делает это автоматически. В ``fastapi`` это нужно сделать вручную через ``lifespan`` менеджер.

@@ -7,8 +7,11 @@ from maxo.dialogs.test_tools import BotClient
 from maxo.enums import ChatType
 from maxo.errors import AttributeIsEmptyError
 from maxo.omit import is_omitted
-from maxo.routing.signals import BeforeStartup, MaxoUpdate
+from maxo.routing import MaxoUpdate
+from maxo.routing.middlewares.update_context import UpdateContext
+from maxo.routing.signals import BeforeStartup
 from maxo.routing.utils.collect_used_updates import collect_used_updates
+from maxo.serialization import get_retort
 from maxo.types import (
     MaxUpdate,
     MessageCreated,
@@ -16,10 +19,8 @@ from maxo.types import (
     ScheduledMessageEdited,
     ScheduledMessageFailed,
     ScheduledMessageRemoved,
-    UpdateContext,
     UpdateList,
 )
-from tests.factories import make_bot
 
 
 async def test_scheduled_message_events() -> None:
@@ -59,12 +60,11 @@ async def test_scheduled_message_events() -> None:
     ]
     assert set(collect_used_updates(dp)) == {event["update_type"] for event in events}
     data = {"updates": [{"timestamp": 0, **event} for event in events]}
-    updates = bot.retort.load(data, UpdateList).updates
+    updates = get_retort().load(data, UpdateList).updates
     created, edited, removed, failed = updates
     assert isinstance(created, ScheduledMessageCreated)
     assert created.unsafe_user_locale == "ru"
     assert created.message.unsafe_scheduled_at == datetime.fromtimestamp(1.234, UTC)
-    assert created.message.bot is bot
     assert isinstance(edited, ScheduledMessageEdited)
     assert is_omitted(edited.message.scheduled_at)
     with pytest.raises(AttributeIsEmptyError):
@@ -75,6 +75,7 @@ async def test_scheduled_message_events() -> None:
     assert failed.unsafe_reason == 1
     for update in updates:
         await dp.feed_update(MaxoUpdate(update=update), bot)
+    assert created.message.bot is bot
     assert [ctx.chat_id for ctx in contexts] == [-10] * 4
     assert [ctx.user_id for ctx in contexts] == [None, 42, 42, 42]
     assert all(ctx.type is ChatType.CHANNEL for ctx in contexts)
@@ -82,8 +83,7 @@ async def test_scheduled_message_events() -> None:
 
 
 def test_published_message_keeps_scheduled_id() -> None:
-    bot = make_bot()
-    update = bot.retort.load(
+    update = get_retort().load(
         {
             "update_type": "message_created",
             "timestamp": 0,

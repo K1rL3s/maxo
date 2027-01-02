@@ -1,28 +1,28 @@
 # AGENTS.md - butcher, кодогенерация maxo
 
-Дополняет корневой `AGENTS.md`. Butcher генерирует `src/maxo/types`,
-`src/maxo/enums`, `src/maxo/bot/methods` из `max-swagger.json` и
-`max-swagger.yaml` в корне - вместе они источник правды по контракту MAX Bot
-API.
+Дополняет корневой `AGENTS.md`. Butcher генерирует модели в `src/maxo/types`,
+перечисления в `src/maxo/enums` и методы в `src/maxo/bot/methods`.
 
-## Две публикации спеки
+## Две версии спецификации MAX Bot API
 
-MAX публикует контракт дважды, у каждой есть своё. Генерация идёт по их
-объединению, обновляются обе.
+Обновляй обе версии контракта в корне проекта. Для генерации butcher
+объединяет данные с сайта и из репозитория MAX.
 
-- `max-swagger.json` - `dev.max.ru/docs-api`, способом из
-  `examples/swagger_watcher.py`. Только там: русские описания, свежие методы и
-  апдейты, права администратора, свёрнутые методы вроде `GET /chats`.
-- `max-swagger.yaml` - репозиторий `max-messenger/api-schema`. Только там:
-  `nullable`, `deprecated`, `ChatStatus.suspended`, `mark_seen`, `view_stats`,
-  `before`/`after`.
+- `max-swagger.json` - данные `dev.max.ru/docs-api`, которые загружает
+  `examples/swagger_watcher.py`. Здесь есть русские описания, свежие методы и
+  апдейты, права администратора и свёрнутые методы вроде `GET /chats`.
+- `max-swagger.yaml` - схема из `max-messenger/api-schema`. Она дополняет
+  данные сайта флагами `nullable`, `deprecated`, значениями
+  `ChatStatus.suspended`, `mark_seen`, `view_stats` и параметрами `before`/`after`.
+
+Скачай обе версии в `.butcher`, чтобы ошибка загрузки не затёрла файлы
+в корне проекта.
 
 ```bash
-# yaml кладётся в корень целиком: ручного слоя в нём нет
+mkdir -p .butcher
 gh api repos/max-messenger/api-schema/contents/schema.yaml \
-  -H "Accept: application/vnd.github.raw" > max-swagger.yaml
+  -H "Accept: application/vnd.github.raw" > .butcher/schema.yaml
 
-# json с сайта - в сторону: в корневой файл переносится только дельта
 uv run python - <<'PY'
 import asyncio, json, sys
 from pathlib import Path
@@ -47,19 +47,19 @@ asyncio.run(main())
 PY
 ```
 
-`.butcher/site-swagger.json` сравнивается с `max-swagger.json`, переносится
-только дельта сайта. Осознанные расхождения с сайтом (исправленные
-markdown-заборы и curl-примеры, свёрнутые методы, оставленные параметры, поля
-из yaml) перечислены в `.agents/skills/butcher-update/references/manual-layer.md`
-и должны уцелеть.
+После успешной загрузки замени `max-swagger.yaml` файлом
+`.butcher/schema.yaml` целиком.
+Сравни `.butcher/site-swagger.json` с `max-swagger.json` и перенеси только
+изменения сайта. Сохрани ручные правки Markdown и примеров curl, свёрнутые
+методы, оставленные для совместимости параметры и поля из YAML. Сверяйся с
+`.agents/skills/butcher-update/references/manual-layer.md`.
 
-`merge.py` накладывает yaml на json. База - json: описания, `required` и ручные
-правки остаются его; из yaml добираются только отсутствующие в базе пути,
-методы, схемы, свойства, параметры, члены enum и флаги `nullable`/`deprecated`.
-Части `allOf` сопоставляются по порядку и только при равном числе. Описания в
-yaml английские, поэтому пришедшее только из yaml поле или параметр
-дописывается в `max-swagger.json` с русским описанием: текст из json, типы и
-флаги из yaml.
+В `merge.py` за основу взят JSON. Он задаёт описания и `required`. Из YAML
+добавляются недостающие пути, методы, схемы, свойства, параметры, члены enum
+и флаги `nullable`/`deprecated`. Части `allOf` сопоставляются по порядку,
+только если их количество совпадает. Для поля или параметра, который есть
+только в YAML, добавь в `max-swagger.json` его тип и русское описание.
+Сверь тип с YAML. При совпадении ключей приоритет у JSON.
 
 Для каналов MAX опускает `user` в `BotAddedToChatUpdate` с ноября 2026 года
 и в `BotRemovedFromChatUpdate` с декабря. В YAML поле ещё обязательно.
@@ -81,19 +81,20 @@ maxo возвращает `None` для совместимости с обраб
 ## Запуск
 
 ```bash
-just butcher --output-dir .butcher/gen   # вывод в сторону
+just butcher --output-dir .butcher/gen
 just butcher-test
 ```
 
-`--spec` - основная спека (путь или URL), `--extra-spec` - вторая публикация (по
-умолчанию `max-swagger.yaml`), `--extra-spec ""` отключает слияние. `.butcher` в
-`.gitignore`.
+`--spec` задаёт путь или URL основной спецификации, `--extra-spec` - второй
+(по умолчанию `max-swagger.yaml`). Чтобы отключить слияние, передай
+`--extra-spec=`. При записи `--extra-spec ""` команда `just butcher`
+теряет пустой аргумент. Каталог `.butcher` включён в `.gitignore`.
 
-**Генерацию всегда направляй в сторону через `--output-dir`.** Генератор
-перезаписывает файлы целиком и стирает ручной слой. Прямой вывод в `src/maxo`
-допустим только для полной перегенерации после изменения самого butcher: на
-чистом дереве, с восстановлением каждого фрагмента из `manual-layer.md` и
-полным прогоном проверок.
+**Для каждого снимка указывай новый пустой каталог в `--output-dir`.**
+Генератор перезаписывает файлы целиком и оставляет файлы исчезнувших типов.
+Без `--output-dir` он пишет в `src/maxo`. Такой запуск допустим только для
+полной перегенерации после изменения самого butcher на чистом дереве.
+Затем восстанови ручные правки по `manual-layer.md` и запусти все проверки.
 
 ## Устройство
 
@@ -122,13 +123,16 @@ IR строится с двумя обязательными флагами (`sp
 - `omit_optionals=True` - необязательное поле - `Omittable[...] = Omitted()`, не
   `T | None = None`. Дефолты свагера у полей моделей и методов игнорируются.
 
-Docstring'и (`render/docs.py`) печатаются как в спеке, кроме:
+`render/docs.py` разворачивает относительные ссылки, заменяет длинные тире
+дефисом и неразрывные пробелы обычными. При генерации документации учти
+остальные преобразования.
 
-- `<br/>`, `<br>`, `</br>` - перенос строки.
-- `collapse_list_blanks` убирает пустые строки перед пунктами списка (везде,
-  включая методы; ``` не трогает).
-- `reflow_lists` сдвигает плотный список за вводной на +4 - только у типов и
-  enum'ов, у методов списки перемешаны с curl-примерами.
+- `<br/>`, `<br>`, `</br>` превращаются в переносы строк.
+- `collapse_list_blanks` убирает пустые строки перед пунктами списка в
+  описаниях, включая методы. Блоки кода пропускает.
+- `reflow_lists` сдвигает список на 4 пробела, если он идёт сразу после
+  вводной строки. Это касается только типов и enum. В методах списки
+  перемешаны с примерами curl.
 - Поле без описания с типом-алиасом из `INLINE_ALIASES` берёт описание алиаса
   (`Subscribe.url` -> `SubscriptionUrl`).
 - Параметр с `deprecated` получает абзац `_Устаревший параметр_`
@@ -154,8 +158,11 @@ Docstring'и (`render/docs.py`) печатаются как в спеке, кр�
   (`AttachmentType.TEXT`, `ChatType.PRIVATE`, `ParseMode`, `ContentType`).
   Член, который есть хотя бы в одной публикации, сюда не пиши: будет дубль.
 - `TYPE_ALIASES` - алиасы уровня модуля (`CallbackQuery = MessageCallback`).
-- `CLASS_MIXINS` - фасады в базах классов; `FACADE_MODULES` - модуль каждого
-  фасада, из которого butcher генерирует импорт.
+- В `CLASS_MIXINS` укажи фасады модели. Импорты идут из `FACADES_MODULE`
+  (`maxo.types.facades`), поэтому экспортируй новый фасад из этого пакета.
+  Плоская схема с фасадами получает базу `FacadeMaxoType` из
+  `FACADE_ROOT_BASE_CLASS`. Явная база из `MODEL_BASE_OVERRIDES` или родитель
+  из схемы имеют приоритет.
 - `TYPES_EXTRA_EXPORTS` / `METHODS_EXTRA_EXPORTS` - ручные символы в
   сгенерированных `__init__.py`.
 - `INLINE_ALIASES`, `TIMESTAMP_HINTS` - скаляры, встраиваемые как тип, и слова,
@@ -165,10 +172,10 @@ Docstring'и (`render/docs.py`) печатаются как в спеке, кр�
   `items`).
 - `METHOD_FIELD_DESCRIPTIONS` - описание поля метода, когда одна wire-модель
   служит операциям с разной семантикой.
-- `MODEL_FIELD_OVERRIDES` (`FieldOverride`) - поле модели по `(класс, поле)`: тип,
-  принудительный `Omittable`, хвостовой комментарий. Ссылку на другую схему
-  меняет `ref=...`, не только `annotation`; `ref` сохраняет `nullable` поля,
-  `annotation` заменяет тип целиком.
+- `MODEL_FIELD_OVERRIDES` (`FieldOverride`) задаёт для пары `(класс, поле)`
+  тип, признак `omittable` и при необходимости директиву `type: ignore`.
+  Для ссылки на другую схему используй `ref=...`, чтобы сохранить `nullable`
+  поля. Параметр `annotation` заменяет тип целиком.
 - `DEPRECATED_METHODS` - сгенерированный метод, который MAX убрал, и текст
   предупреждения: класс получает `@deprecated(..., stacklevel=2)`. Сайт
   сообщает об удалении только прозой и вендорским полем `disable-notification`,
@@ -179,24 +186,27 @@ Docstring'и (`render/docs.py`) печатаются как в спеке, кр�
 
 ## Ручной слой
 
-Butcher не знает ручных файлов, методов вне свагера, `factory()`/`to_request()`,
-aiogram-алиасов, сужений с `# type: ignore` и полей вне спеки, и стирает их при
-генерации поверх. Перечень и зависимости - в
-`.agents/skills/butcher-update/references/manual-layer.md`; держи его
-актуальным. Без алиасов-свойств после генерации падает `just mypy`, без
-`factory()` - уже `import maxo`.
+При генерации поверх `src/maxo` теряются ручные правки в сгенерированных
+файлах, включая `factory()`, `to_request()`, свойства и сужения типов.
+Без алиасов-свойств падает `just mypy`, без фабрик медиа - уже `import maxo`.
+Отдельные ручные файлы остаются на диске. Оба списка и их зависимости держи
+в `.agents/skills/butcher-update/references/manual-layer.md`.
 
 ## Обновление контракта
 
-Переносится только дельта между генерациями по старой и новой спекам.
+Переноси только разницу между результатами генерации по старым и новым
+спецификациям.
 
-1. `git status --porcelain -- src/maxo/types src/maxo/enums src/maxo/bot/methods`
-   пуст.
-2. Скачай обе публикации, обнови `max-swagger.yaml` целиком, в
-   `max-swagger.json` перенеси дельту сайта.
-3. Снимок по старым спекам - до любых правок `overrides.py`: оверрайд
-   применяется к каждому снимку, где есть его класс, и правка существующего
-   класса, попавшая в оба снимка, выпадет из дельты.
+1. Убедись, что команда
+   `git status --porcelain -- src/maxo/types src/maxo/enums src/maxo/bot/methods`
+   ничего не выводит.
+2. Обнови оба файла по разделу «Две версии спецификации MAX Bot API».
+   Сохрани локальные правки спецификаций, если они есть.
+3. Если каталоги `before`, `after` или `check` в `.butcher` уже существуют,
+   выбери новые имена и подставь их во все команды ниже.
+   Снимок по старым спецификациям сделай до правок `overrides.py`.
+   Иначе изменения существующего класса попадут в оба снимка и исчезнут
+   из сравнения.
 
    ```bash
    mkdir -p .butcher
@@ -206,16 +216,18 @@ aiogram-алиасов, сужений с `# type: ignore` и полей вне 
      --extra-spec .butcher/spec-before.yaml --output-dir .butcher/before
    ```
 
-   Затем нужные оверрайды (`CLASS_MIXINS` для нового апдейта,
-   `MODEL_BASE_OVERRIDES` для новой базы) и снимок по новым спекам:
+   Запиши расхождения с `src/maxo` по командам `diff -rq` ниже,
+   подставив `before` вместо `check`.
+   Обнови оверрайды (`CLASS_MIXINS` для нового апдейта,
+   `MODEL_BASE_OVERRIDES` для новой базы) и сделай второй снимок.
 
    ```bash
    just butcher --output-dir .butcher/after
    diff -ru .butcher/before .butcher/after
    ```
 
-   Оверрайд, добавленный после `after`, требует перегенерации `after` и
-   повторного переноса затронутого типа.
+   Если после создания `after` добавил оверрайд, сделай новый снимок с ним
+   в пустом каталоге и заново перенеси изменения затронутого типа.
 4. Перенеси дельту в `src/maxo`: новый файл - целиком, изменённый - по ханкам
    (`patch -p2 -d src/maxo` по `diff -ru` работает, проверь `.orig`/`.rej`),
    исчезнувший - удали, проверив символ в `src/`, `tests/`, `docs/`,
@@ -229,63 +241,75 @@ aiogram-алиасов, сужений с `# type: ignore` и полей вне 
    diff -rq src/maxo/bot/methods .butcher/check/bot/methods
    ```
 
-   Набор расхождений, включая `Only in`, совпадает с набором до обновления плюс
-   осознанный новый ручной слой. Дрейф, где генератор точнее дерева
-   (`Chat.participants`), в рамках обновления не чинится.
+   Сравни расхождения, включая `Only in`, с теми, что были до обновления.
+   Новые расхождения допустимы только для запланированных ручных правок.
+   Если генератор указывает более точный тип, как для `Chat.participants`,
+   сохрани прежнее расхождение.
 6. `just butcher-test` (если менялся `butcher/`), `just lint`, `just mypy`,
    `just test`, `PYTHONPATH=src uv run python -c "import maxo"` (ловит циклы
    импортов).
 
-Ruff в прогоне в сторону ставит импорт ещё не существующего в `src/maxo` типа в
-отдельную third-party группу: isort считает модуль first-party, только если он
-есть на диске (`src = ["src", "examples", "tests"]`). Блок импортов не копируй
-вслепую, по затронутым файлам прогоняй `uv run ruff check --fix`.
+При генерации в отдельный каталог Ruff может отнести ещё не существующий
+в `src/maxo` тип к сторонним зависимостям. isort распознаёт локальный
+модуль, только если он есть на диске (`src = ["src", "examples", "tests"]`).
+После переноса проверь блоки импортов и запусти `uv run ruff check --fix`
+на затронутых файлах.
 
 ## Новый тип апдейта
 
-Генерация даёт только `maxo/types/<name>.py` и запись в union `Updates`.
-Остальное - руками, большинство пропусков падает молча:
+Помимо модели, экспортов и union `Updates`, которые создаст butcher,
+проверь ручные регистрации и документацию.
 
-- `overrides.CLASS_MIXINS` - фасад по полям апдейта: `message` ->
-  `MessageMethodsFacade`, `callback` -> `CallbackMethodsFacade`, иначе
-  `chat_id` -> `ChatMethodsFacade`.
-- `serialization.py` - `has_tag_provider(X, "update_type", UpdateType.X)`, без
-  него `LoadError` в рантайме.
+- Подбери фасады в `overrides.CLASS_MIXINS` по полям апдейта.
+  Для `chat_id` нужен `ChatMethodsFacade`, для сообщения -
+  `MessageMethodsFacade`. У `MessageCallback` сначала идёт
+  `CallbackMethodsFacade`, затем `MessageMethodsFacade`. У `CommentCreated`
+  и `CommentEdited` - `CommentMethodsFacade`.
+- `serialization.py` - запись в `_UPDATE_TAGS` (см. таблицу ниже).
 - `routing/routers/simple.py` - `UpdateObserver[X]()` и запись в `_observers`.
-- `routing/middlewares/update_context.py` - ветка `isinstance` для
-  `chat_id`/`user`/`user_id`, иначе тихо ломаются ключи FSM, диалоги и фильтры.
+- В `routing/middlewares/update_context.py` добавь ветку `isinstance`
+  для доступных в апдейте `chat_id`, `user`, `user_id` и типа чата.
+  От них зависят ключи FSM, диалоги и фильтры.
 - `docs/pages/botapi/updates.rst` (`autoclass`),
   `docs/pages/event-handling/routers.rst` (таблица событий),
   `examples/all_updates.py`.
+- `tests/maxo/routing/test_updates_registration.py` проверяет наличие
+  observer'а и уникальность типа для каждого члена `Updates`. Проверь также
+  на входном событии, что хендлер получает нужный `UpdateContext`.
 
 ## Новый полиморфный подтип
 
-Union-алиас собирается из `discriminator.mapping` сам, регистрация в retort -
-ручная: без неё подтип есть в аннотациях, но не грузится и не выгружается, и
-тесты этого не ловят. Подтип дописывается в `TAG_PROVIDERS` в
-`src/maxo/serialization.py`, в свою секцию `# ---> ... <---`:
+Butcher собирает union из `discriminator.mapping`. Для сериализации добавь
+в `src/maxo/serialization.py` пару «класс - значение enum», например
+`MessageCreated: UpdateType.MESSAGE_CREATED`. Из этих таблиц через
+`_TAG_GROUPS` собирается `TAG_PROVIDERS`. Проверь загрузку из JSON в union
+и обратное преобразование с тем же тегом.
 
-| Семейство          | База                | Свойство на проводе | Enum                    |
-|--------------------|---------------------|---------------------|-------------------------|
-| Апдейты            | `Update`            | `"update_type"`     | `UpdateType`            |
-| Вложения           | `Attachment`        | `"type"`            | `AttachmentType`        |
-| Вложения в запросе | `AttachmentRequest` | `"type"`            | `AttachmentRequestType` |
-| Элементы разметки  | `MarkupElement`     | `"type"`            | `MarkupElementType`     |
-| Кнопки             | `Button`            | `"type"`            | `ButtonType`            |
+| База                | Таблица                    | Поле JSON       | Enum                    |
+|---------------------|----------------------------|-----------------|-------------------------|
+| `Update`            | `_UPDATE_TAGS`              | `update_type`   | `UpdateType`            |
+| `Attachment`        | `_ATTACHMENT_TAGS`          | `type`          | `AttachmentType`        |
+| `AttachmentRequest` | `_ATTACHMENT_REQUEST_TAGS`  | `type`          | `AttachmentRequestType` |
+| `MarkupElement`     | `_MARKUP_TAGS`              | `type`          | `MarkupElementType`     |
+| `Button`            | `_BUTTON_TAGS`              | `type`          | `ButtonType`            |
 
-Свойство бери из `discriminator.propertyName` базы: у апдейтов на проводе
-`update_type`, хотя в классе это `type` (`ClassVar` в `MaxUpdate`).
+Имя поля JSON бери из `discriminator.propertyName` базовой схемы.
+У апдейтов это `update_type`, а в классе поле называется `type`
+(`ClassVar` в `MaxUpdate`).
 
-Новому вложению нужны `factory()` и `to_request()` у него и у пары
-`*Request`, свойство-хелпер и ветка `attachment_type` в `MessageBody`, а
-заливаемому через `UploadType` - запись в `MEDIA_ATTACHMENT_FACTORIES` в
-`types/facades/attachments.py`.
+Для входящего вложения реализуй `to_request()`, который возвращает парный
+`*Request`. Сверь `factory()` у обоих типов с аналогичными вложениями.
+Например, у геолокации фабрики нет. Проверь свойство для нового вложения
+в `MessageBody` и ветку в `attachment_type`. Для загрузки через `UploadType`
+добавь имя класса вложения в `_MEDIA` в `butcher/overrides.py`, а фабрику
+запроса - в `MEDIA_ATTACHMENT_FACTORIES` в `types/facades/attachments.py`.
+Из `_MEDIA` butcher строит `MediaAttachments` и `MediaAttachmentsRequests`.
 
 ## Разработка butcher
 
 - Ошибку генератора исправляй в upstream, не костылём в butcher; подъём
   закреплённой версии - отдельным изменением.
-- Butcher вне `mypy`, но под `ruff` с конфигом проекта.
+- `just mypy` и Ruff проверяют генератор вместе с его тестами.
 - Тесты butcher вне автосбора `pytest` (`testpaths = ["tests"]`), запуск -
   `just butcher-test`. Трансформация профиля закрывается тестом в
   `tests/test_profile.py`, форма вывода - в `tests/test_render.py`. Фикстура в
