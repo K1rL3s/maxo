@@ -140,7 +140,8 @@ API отвечает 400 `Field 'webApp' cannot be null`. Тип оставле�
 На сайте в описаниях `editMyCommands` и `getVideoAttachmentDetails`
 нарушена разметка блоков кода. У `getAdmins` стоят две обратные кавычки,
 у `sendMessage` - четыре. В `max-swagger.json` исправлены эти блоки
-и примеры curl для `getComments`, `sendComment`, `editComment`.
+и примеры curl для `getComments`, `sendComment`, `editComment` и `editMessage`.
+В примере `editMessage` на сайте в конце тела запроса стоит лишняя `}`.
 Сохрани исправления при обновлении, иначе ошибки попадут в docstring.
 
 Параметр `disable_link_preview` у `sendComment` из официальной спеки убран, но

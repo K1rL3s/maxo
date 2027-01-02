@@ -14,10 +14,7 @@ class EditMessage(MaxoMethod[SimpleQueryResult]):
     Редактирует сообщения и посты, отправленные ботом, в диалогах, групповых чатах и каналах
 
     #### Ограничения
-    - Есть особенности редактирования сообщений в диалогах с ботом, связанные со сроком давности:
-      - сообщения с кнопками [`inline_keyboard`](https://dev.max.ru/docs-api/use-cases/sending-messages/keyboard#Как%20добавить%20кнопки) редактируются независимо от срока давности
-      - остальные сообщения редактируются, если они отправлены менее 7 суток назад
-    - В групповых чатах и каналах любые сообщения редактируются независимо от срока давности
+    - Сообщения и посты, отправленные ботом в диалогах, групповых чатах и каналах, независимо от наличия вложений, можно отредактировать в течение **7 суток** с момента отправки. Если 7 суток прошло, запрос на редактирование вернёт ошибку
     - Можно редактировать не более двух сообщений в секунду в одном диалоге, групповом чате или канале. При превышении этого лимита сообщения следует ставить в очередь или делать задержку перед редактированием
 
     #### Пример запроса:
@@ -26,7 +23,7 @@ class EditMessage(MaxoMethod[SimpleQueryResult]):
     curl -X PUT "https://platform-api2.max.ru/messages?message_id=message_id" \
       -H "Authorization: {access_token}" \
       -H "Content-Type: application/json" \
-     -d '{
+      -d '{
       "text": "**Новый текст**",
       "attachments": [
         {
@@ -35,23 +32,22 @@ class EditMessage(MaxoMethod[SimpleQueryResult]):
             "buttons": [
               [
                 {
-                 "type": "link",
-                 "text": "Откройте сайт",
-                 "url": "https://example.com"
+                  "type": "link",
+                  "text": "Откройте сайт",
+                  "url": "https://example.com"
                 }
               ]
             ]
           }
         }
       ],
-       "link": {
-              "type": "reply",
-              "mid": "mid.message_id"
-        },
-       "notify": false,
-       "format": "markdown"
-       }
-     }'
+      "link": {
+        "type": "reply",
+        "mid": "mid.message_id"
+      },
+      "notify": false,
+      "format": "markdown"
+    }'
     ```
 
     Args:
